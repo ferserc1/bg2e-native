@@ -19,6 +19,7 @@ GPU remains independent of UI and scene namespaces.
 
 - [UserInterface](UserInterface.md), [quick start](quick_start.md), [reference](reference.md)
 - [Workspace](Workspace.md), [Window](Window.md), [menus](Menu.md)
+- [WorkspaceCollection and scoped actions](WorkspaceCollection.md)
 - [Toolbar/status](Toolbar_and_StatusBar.md), [Loader](Loader.md)
 - [PNG icons, Icon and IconManager](Icons.md), [Image](Image.md), [icon buttons](Button.md#icon-buttons)
 - [UI settings and toolbar preferences](Settings_Windows.md#toolbar-preferences)

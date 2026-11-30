@@ -16,6 +16,10 @@ This system is intentionally simpler than ImGui's docking system and uses absolu
 
 ---
 
+For an editor with several layouts, use
+[WorkspaceCollection](api/ui/WorkspaceCollection.md) to route actions and
+[see how Composer shares its document and viewport](architecture/workspaces.md).
+
 ## Initialization
 
 A workspace is initialized using:
@@ -48,7 +52,7 @@ _workspace.setup(
 );
 ```
 
-> Noe: The functions uiWidth() and uiHeight() are provided by the `bg2e::ui::UserInterfaceDelegate` interface. They return the current dimensions of the UI rendering area and are typically updated each frame based on the size of the application window. The Workspace system is designed to be used within a UiDelegate implementation, where these functions allow the layout to adapt automatically to window resizing. Using Workspace inside the UiDelegate ensures that all panels are positioned and sized consistently with the actual UI viewport.
+> Note: The functions uiWidth() and uiHeight() are provided by the `bg2e::ui::UserInterfaceDelegate` interface. They return the current dimensions of the UI rendering area and are typically updated each frame based on the size of the application window. The Workspace system is designed to be used within a UiDelegate implementation, where these functions allow the layout to adapt automatically to window resizing. Using Workspace inside the UiDelegate ensures that all panels are positioned and sized consistently with the actual UI viewport.
 >
 > For more information, check the [document about application delegate system](delegate_system.md)
 

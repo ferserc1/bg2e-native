@@ -31,3 +31,5 @@ This source-checked workflow is not a new executed backend/package test. The pro
 
 These checks describe the accepted instance workflow. Exact backend/package
 coverage is not inferred. See [full policy](../../apps/draw_composer.md#drawable-instances).
+
+For editable boolean solids, see [Author geometry in Composer](../../apps/composer/volume.md).

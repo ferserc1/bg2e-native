@@ -16,6 +16,14 @@ configuration-specific output. Preserve shader/asset relative paths and macOS
 bundled Vulkan libraries, ICD and layer resources. Code signing is disabled by
 the project, so a build is not a signed distribution.
 
+## Geometry builder dependency
+
+The engine privately links a vendored serial Manifold 3.5.5 static target.
+Geometry builder consumers include the `bg2e/geobuild` headers and link
+the engine. The SDK exposes no Manifold headers or link target. The
+distribution includes the license and third-party notices under
+`licenses/manifold`. See the [vendoring record](../../lib/third_party/manifold/UPSTREAM.md).
+
 ## Paired native shaders
 
 Engine shader sources are `shaders/src/draw` and `shaders/src/bake`, with explicit

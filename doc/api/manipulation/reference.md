@@ -73,6 +73,30 @@ requires a `TransformComponent`. `setCurrentTransform(node)` changes the one
 visible transform gizmo. Visibility/scales and handle types can be queried or
 configured through the static helpers declared by the header.
 
+## Linear snapping
+
+Header `<bg2e/math/linear_snapping.hpp>`. `LinearSnapSettings` defaults to
+disabled, Relative mode and a step of 0.05 scene units. A valid step is finite
+and positive. `LinearSnapGesture` captures the settings once and evaluates
+each signed displacement from the gesture baseline.
+
+- Relative mode rounds `delta / step` and scales back to scene units.
+- Absolute mode quantizes `startWorldCoordinate + delta` on the world grid
+  and returns the corresponding displacement. A nonaligned dimension axis
+  keeps its unsnapped displacement.
+- Disabled or invalid settings keep the input displacement.
+
+Call `SelectionManager::setLinearSnapSettings(settings)` to supply settings to
+selected scene gizmos, or `GizmoComponent::setLinearSnapSettings(settings)`
+for a tool-owned gizmo. Invalid settings are ignored. The gizmo captures the
+settings and axis mapping when a drag starts. Absolute translation uses
+world-aligned handles. Use `transformHandleMatrix(localFrame, handle, worldFrame)`
+consistently for drawing and picking: translation facets use the world frame
+supplied by the caller and other facets use the local frame.
+`worldAlignedTranslation()` reports the active translation alignment, or
+the idle absolute-mode policy. Volume dimensions use the same snap rule
+through [DimensionGesture](../geobuild/index.md#viewport-queries-and-dimensions).
+
 ## Overlay
 
 `GizmoAndSelectionRenderer` is an optional `draw::OverlayPass` supplied through

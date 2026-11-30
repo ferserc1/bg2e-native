@@ -10,6 +10,7 @@ low-level backend abstraction. Root `<bg2e/all.hpp>` exports the current modules
 - [Bake](bake/index.md): integrated/standalone UV jobs, settings and typed output.
 - [Application](app/index.md), [scene](scene/index.md), [DB](db/index.md).
 - [Manipulation](manipulation/index.md), [utilities](utils/index.md), [UI](ui/index.md).
+- [Geometry builder](geobuild/index.md) and [builder scene publication](scene/GeometryBuilderComponent.md).
 - [Reflection](reflection/index.md), [geometry](geo/index.md), [JSON](json/index.md).
 - [Editable text](scene/TextComponent.md): [CPU data](base/Text.md), [font resources](scene/TextFontComponent.md), [paragraph rasterization](base/TextRasterizer.md) and the [runnable beginner tutorial](../tutorials/text/README.md).
 

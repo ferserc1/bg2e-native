@@ -38,6 +38,16 @@ Identity-validated material commands that update both CPU/native state call
 `acknowledgeMaterialEdit(index)` so future preparation retains native identities.
 Standalone users must preserve the same synchronization and lifetime rules.
 
+## Geometry builder publication
+
+Publishing through [GeometryBuilderComponent](GeometryBuilderComponent.md)
+keeps the existing drawable identity for a nonempty replacement. The builder
+prepares appearances for the affected instances before exchanging shared
+geometry. Existing slot overrides follow index, surplus slots are removed,
+and additional slots start from the owner's replacement definitions.
+The scene keeps the same instance components. An empty builder publication
+cannot remove a drawable still referenced by instances.
+
 ## Persistence and Composer creation
 
 For the complete JSON schema and SDK import rules, see the

@@ -3,6 +3,8 @@
 For JSON fields and the BG2 dependency chain, see the
 [drawable scene format](../api/db/DrawableSceneFormat.md).
 
+- [Workspaces in Composer](workspaces.md) and [geometry builder architecture](geometry_builder.md).
+
 - [Command/memento editing](command-memento/index.md): reusable app history API,
   optional SDK sessions, and Composer's retained scene/resource integration.
 

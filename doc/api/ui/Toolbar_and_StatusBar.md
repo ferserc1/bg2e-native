@@ -192,6 +192,15 @@ This produces **Window > Settings** with two entries, followed by a separator
 and **Resources** in **Window**. The separator in the left toolbar layout is
 independent of that menu separator.
 
+### Workspace toolbars
+
+Use [WorkspaceCollection](WorkspaceCollection.md) when different layouts share
+one action catalog. Projection filters menu and customization entries using
+`ActionDefinition::workspaceMask`. Layout placement still uses explicit action
+IDs. The collection binds scoped shortcuts centrally, and each persistent
+toolbar loads a distinct preferences file. Direct toolbar registration uses
+the standalone shortcut path.
+
 ### Toolbar customization
 
 Call `enableCustomization()` after registering the actions and setting the

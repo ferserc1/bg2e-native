@@ -71,6 +71,8 @@ struct ShortcutData {
     bool shiftModifier = false;
     KeyEvent::Key key = KeyEvent::KeyUnknown;
     ShortcutHandler handler;      // std::function<void()>
+    bool cmdOrCtrlModifier = false;
+    bool allowInTextInput = true;
     std::string getShortcutString() const;   // "Ctrl+Shift+S", shown in the menu
 };
 ```
@@ -92,6 +94,13 @@ is drawn. `initShortcuts()` walks the tree and registers every `Action` /
   tree during `init()`.
 
 ---
+
+### Workspace-projected menus
+
+Menus created through [WorkspaceCollection](WorkspaceCollection.md) contain
+actions eligible for that slot. Their shortcuts are installed by the
+collection's `bindShortcuts` at initialization and dispatch for the active
+slot. The first-draw registration above applies to direct menu items.
 
 ## Building a data-driven menu
 

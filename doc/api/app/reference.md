@@ -61,9 +61,14 @@ The internal graphics execution interface is not an application API.
 | Symbol | Header | Description |
 |--------|--------|-------------|
 | `Shortcuts::ShortcutData` | `Shortcuts.hpp` | Modifier/key combination plus action handler. |
-| `Shortcuts` | `Shortcuts.hpp` | Registers shortcuts and receives key-down events from `MainLoop`. |
+| `Shortcuts` | `Shortcuts.hpp` | Receives key-down and key-up events from `MainLoop`. Tracks modifiers and dispatches on non-modifier key release. |
 
-Access the active registry through `MainLoop::shortcuts()`.
+Access the active registry through `MainLoop::shortcuts()`. Use
+`cmdOrCtrlModifier` for Command on macOS and Ctrl elsewhere.
+`ctrlModifier` denotes physical Ctrl. A
+[WorkspaceCollection](../ui/WorkspaceCollection.md) can bind managed actions
+to this router. It resolves the active workspace at dispatch, honors
+`allowInTextInput` and leaves directly registered shortcut mappers independent.
 
 ## Command history
 

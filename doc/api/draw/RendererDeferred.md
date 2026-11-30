@@ -44,6 +44,19 @@ color attachments and preserved opaque depth support subsequent operations. Debu
 inspect the last processed layer; `setInspectOpaqueLayer(true)` isolates opaque
 work. Debug output is not a whole-scene transparency composite.
 
+### Editor drawable exclusion
+
+`excludeEditorDrawable(std::weak_ptr<const scene::DrawableRenderComponent>)`
+sets an optional exclusion for the deferred renderer's scene queue.
+Pass an empty weak pointer to clear it. The renderer locks the component
+during extraction and passes its identity to
+`RenderQueueVisitor::excludeDrawable(const scene::DrawableRenderComponent*)`.
+A visitor used directly borrows the pointer for traversal and accepts
+`nullptr` to clear it. The filter skips that component's drawable items
+while still visiting the node and its descendants. It does not rewrite
+scene membership or serialized visibility. Composer uses it while drawing
+the Volume preview for a published owner.
+
 ## Transparent layer
 
 Transparent and solid-transparent submeshes are merged and stably sorted far to

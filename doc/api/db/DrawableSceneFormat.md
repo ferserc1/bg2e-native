@@ -42,6 +42,33 @@ independent edits. Instances referring to that path bind to the first shared
 resource for the path. Keep the original model definition available for
 instance imports.
 
+### Geometry builder
+
+A scene may store an ordinary `Drawable` and a
+[GeometryBuilderComponent](../scene/GeometryBuilderComponent.md)
+on the same node. The drawable holds the baked model reference and loads
+through the usual resource pipeline. An empty builder can have a recipe
+without a drawable. Consumers that skip the optional builder component
+can still load the baked model.
+
+The version 1 component object uses `type: "GeometryBuilderComponent"`,
+`schemaVersion: 1`, the common component attributes, and these fields:
+
+| Field | Representation |
+| --- | --- |
+| `nextPrimitiveId`, `nextGroupId` | Decimal strings for the next identities. The value `"18446744073709551616"` indicates an exhausted counter. |
+| `primitives` | Ordered objects with decimal string `id`, `name`, `kind`, `operation`, affine `transform` and `tessellation`. Kinds are `cube`, `cylinder`, `sphere`. The first operation is `seed`; subsequent operations are `union`, `subtract` or `intersect`. Tessellation is an empty object for cubes, has a decimal string `radialSegments` for cylinders and also `latitudeSegments` for spheres. |
+| `groups` | Ordered objects with decimal string `id` and `name`. Default material membership is implicit. |
+| `assignments` | Objects with decimal string `groupId`, `primitiveId`, source `patch` and `signature`. Signature version 1 stores `boundary` edges and optional matching evidence in the `triangles` array. A point has three binary64 coordinates encoded as 16-digit hexadecimal strings. |
+
+Patch names are `negativeX`/`positiveX`, `negativeY`/`positiveY`,
+`negativeZ`/`positiveZ`, `cylinderBottom`, `cylinderTop`,
+`cylinderSide` and `sphereExterior`. The signature is based on source
+topology and local coordinates. Revision-local face indices and editor
+preview colors are absent from the file. The native reader retains
+unsupported or malformed authored definitions for round-tripping and
+reports a recipe diagnostic while keeping available baked geometry.
+
 ### Drawable instance
 
 | Key | JSON type | Import behavior |

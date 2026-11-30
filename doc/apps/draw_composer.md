@@ -8,6 +8,14 @@ Run `bg2e_composer [--backend vulkan|metal]`; `--help` lists accepted arguments.
 
 Graphics preferences use `draw.bg2e_composer.graphics`, separately from document lighting and former application preference scopes. **Window > Settings > Graphics** exposes active renderer settings; changes persist automatically. JSON import/export is optional. **Window > Settings > User Interface** controls foreground/background scene FPS independently of UI presentation; a zero cap is unlimited.
 
+## Scene and Volume workspaces
+
+**Scene** edits the published document and its materials. **Volume** edits
+a private builder draft through the same viewport. Start with
+**Create Node > Volume** or open **Geometry Builder > Edit Volume** on a
+published owner. See the [Volume workflow](composer/volume.md) and
+[workspace architecture](../architecture/workspaces.md).
+
 ## Toolbar and Window menu
 
 Right-click a toolbar button or an empty area of the toolbar and choose
@@ -18,9 +26,10 @@ to the end. Move rows between the two sides or drag them back to **Available
 Tools** to remove them. Drag **Separator** from the catalog as many times
 as needed to create visual groups.
 
-The toolbar saves its appearance and layout across restarts, including empty
-sides and separator positions. **Restore Defaults** restores the original
-appearance and the two right-side buttons, **Model Properties** and **Scene**.
+Each workspace saves its appearance and layout across restarts, including
+empty sides and separator positions. **Restore Defaults** restores the active
+workspace's default appearance and buttons. Scene defaults to **Model Properties**
+and **Scene**, and Volume defaults to **Cancel** and **Apply**.
 When the window is too narrow to fit the active layout, **More Tools** exposes
 the remaining actions. See [toolbar customization](../api/ui/Toolbar_and_StatusBar.md#toolbar-customization).
 

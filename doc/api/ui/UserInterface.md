@@ -161,6 +161,17 @@ verify the UI is not capturing input before acting (see
 
 ---
 
+### Focus and hover helpers
+
+- `UserInterface::releaseInputFocus()` clears the active widget and current
+  window focus when a UI context exists. Composer calls it when the next
+  workspace is drawn. The application still owns gesture cancellation.
+- `UserInterface::lastItemHovered()` queries the last drawn item in the
+  current UI context, including disabled items.
+- `UserInterface::wantsMouse()` reads the current UI mouse-capture flag.
+  Composer uses it to clear viewport hover when the UI captures the mouse.
+  Both queries return false without a UI context.
+
 ## Draw draw integration
 
 `init(draw::Engine*)` configures UI rendering for Vulkan or Metal; Metal requires

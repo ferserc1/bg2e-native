@@ -19,7 +19,7 @@ exported with `BG2E_API`.
    - [Loader](#loader)
 2. [Windows and layout](#windows-and-layout)
    - [Window](#window)
-   - [Workspace](#workspace)
+   - [Workspace](#workspace) and [WorkspaceCollection](#workspacecollection)
    - [Menu / MenuItem](#menu--menuitem)
    - [Toolbar / ToolbarButton](#toolbar--toolbarbutton)
    - [StatusBar / StatusItem](#statusbar--statusitem)
@@ -65,6 +65,10 @@ Owns the ImGui context and its SDL2 platform and Vulkan/Metal GPU adapters. One 
 | Method | Description |
 |--------|-------------|
 | `void init(draw::Engine*)` | Creates the UI context/platform state and GPU backend adapter; loads `uiScale` from the `"ui"` preferences; calls `delegate->init()`. |
+| `static bool textInputActive()` | Reads text-input capture from the current context. |
+| `static void releaseInputFocus()` | Clears the active widget and window focus. |
+| `static bool lastItemHovered()` | Tests the latest item, including disabled items. |
+| `static bool wantsMouse()` | Reads the current UI mouse-capture flag. |
 | `void processEvent(SDL_Event*)` | Forwards the event to `ImGui_ImplSDL2_ProcessEvent`. Called by `MainLoop` **after** the input manager. |
 | `void newFrame(gpu::CommandBuffer&, gpu::SurfaceFrame&)` | Applies pending scale changes, starts the ImGui frame, calls the frame override or `delegate->drawUI()`, then `ImGui::Render()`. |
 | `void draw(gpu::CommandBuffer&, gpu::SurfaceFrame&)` | Records UI draw data through the GPU GUI renderer into the supplied surface frame. |
@@ -181,7 +185,7 @@ Fixed docked layout manager for `Window`s (not a `Window` itself).
 |--------|-------------|
 | `void setup(uint32_t width, uint32_t height, Window* toolBar, Window* leftPanel, Window* rightPanel, Window* bottomPanel, Window* statusBar = nullptr)` | Registers the windows (any may be `nullptr`) and positions them. |
 | `void setToolBarHeight(uint32_t logicalHeight)` | Sets the logical toolbar height and relayouts the workspace. |
-| `void resize(uint32_t width, uint32_t height)` | Re-runs the layout for a new viewport. Call from `swapchainResized`. |
+| `void resize(uint32_t width, uint32_t height)` | Re-runs the layout for a new viewport. Supply the current UI extent when it changes. |
 | `void draw()` | Draws toolbar + visible panels + status bar; detects UI scale changes. |
 | `bool isValid() const` | True once a non-zero viewport is set. |
 | `bool toolBarVisible() / leftPanelVisible() / rightPanelVisible() / bottomPanelVisible() / statusBarVisible()` | Per-element visibility queries. |
@@ -199,6 +203,19 @@ Fixed docked layout manager for `Window`s (not a `Window` itself).
 Defaults: left/right `{150, 500, 0.15}`, bottom `{100, 400, 0.20}`; toolbar
 height 60 px, status bar height 50 px (both scaled). `setup()` snapshots the
 UI scale; `draw()` relayouts when `UserInterface::getScale()` changes.
+
+### `WorkspaceCollection`
+
+**Headers:** `<bg2e/ui/Workspace.hpp>`, `<bg2e/ui/WorkspaceMask.hpp>` ·
+**Guide:** [WorkspaceCollection](WorkspaceCollection.md)
+
+| Member | Description |
+|--------|-------------|
+| `registerWorkspace(slot, workspace)`, `activate(slot)` | Register a borrowed layout under one bit and explicitly select a registered layout. |
+| `activeSlot()`, `activeWorkspace()` | Read the current bit and layout pointer. |
+| `registerActions(actions, separator)` | Register a validated batch of immutable shared or scoped actions. |
+| `configureToolbar(slot, toolbar, layout[, preferencesPath])` | Project a slot's action catalog, menu and saved or default layout onto a fresh toolbar. |
+| `bindShortcuts(shortcuts)` | Install active-slot key release dispatch for the current catalog. |
 
 ### `Menu` / `MenuItem`
 
@@ -252,6 +269,7 @@ plain (unscoped) enum; the type is inferred from the used constructor /
 | `iconPath`, `tooltip` | Optional icon source and toolbar help text. |
 | `execute`, `enabled`, `checked` | Execution callback, optional availability and optional checked state. |
 | `shortcut` | Optional key and modifier metadata. Action activation uses `execute`. |
+| `workspaceMask` | Eligible workspace bits when registered through a collection. Defaults to `WorkspaceAll`. |
 | `path` | Menu parents separated by a vertical bar. An empty path keeps the action in the toolbar catalog alone. |
 
 #### `ToolbarButton`

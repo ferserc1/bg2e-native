@@ -83,6 +83,13 @@ device->createBuffer() -> buf->createVertexBuffer(meshData().vertices)
 device->createBuffer() -> buf->createIndexBuffer(meshData().indices)
 ```
 
+### `void build(gpu::Device* device, const std::string& debugName)`
+
+Uses the same upload path with a required nonempty diagnostic name.
+The vertex and index buffers receive the suffixes `-vertices` and
+`-indices`. Use this overload to distinguish multiple editor or
+procedural meshes in native graphics diagnostics.
+
 ### `void draw(gpu::CommandBuffer* cmd)`
 
 Records the full draw sequence for all submeshes:

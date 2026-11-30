@@ -71,6 +71,13 @@ explain mismatched topology. Composer replacement prepares before/after instance
 appearances and retained geometry/default versions so undo restores both the old
 native realization and the correct originals for future instances.
 
+For geometry builder publication, the attached
+[GeometryBuilderComponent](../api/scene/GeometryBuilderComponent.md)
+coordinates the editable recipe, the baked owner and its instances at the
+same resource boundary. A nonempty replacement retains the handle and
+preserves appearances by slot index. Empty publication with dependent
+instances is rejected. See the [builder architecture](geometry_builder.md).
+
 ## Residency, history, jobs and frames
 
 The cache strongly retains zero-use entries until explicit unload/clear or context

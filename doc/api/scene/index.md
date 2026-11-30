@@ -13,6 +13,13 @@ Custom schema factories construct detached instances with the registered typeNam
 
 Applications own dirty state, history/bake invalidation and document/job identities. Queue mutations at stopped boundaries and validate membership when they execute. Graph primitives do not supply Composer's camera restrictions, worker services or batch transactions. See [safe updates](../../safe_update_scene.md) and [Composer](../../apps/draw_composer.md).
 
+## Geometry builders and captured camera input
+
+- [GeometryBuilderComponent](GeometryBuilderComponent.md) documents recipe ownership,
+  component placement and replacement of the baked drawable.
+- [OrbitCameraComponent capture](OrbitCameraComponent.md) documents input forwarding
+  for tools that arbitrate pointer gestures.
+
 ## Editable text
 
 - [TextFontComponent](TextFontComponent.md): scene-wide declaration collections, source paths and notices.
