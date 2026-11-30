@@ -291,7 +291,26 @@ void AppDelegate::processDocumentIo()
     try
     {
         using Kind = PendingIo::Kind;
+        if (operation.kind == Kind::CancelVolume)
+        {
+            if (volumeSessionActive() && document()->generation == operation.generation)
+            {
+                endVolumeSession();
+                _status = "Volume changes discarded";
+                requestSceneFrame();
+            }
+            return;
+        }
+        if (operation.saveVolume || operation.kind == Kind::ApplyVolume)
+        {
+            finishVolumePublication(operation);
+            return;
+        }
         const bool replacing = operation.kind == Kind::Open || operation.kind == Kind::New;
+        if (replacing)
+        {
+            endVolumeSession();
+        }
         const bool settled = flushDocumentCommands(true, replacing || operation.kind == Kind::Save);
         if (!settled)
         {
@@ -722,7 +741,7 @@ void AppDelegate::processDocumentIo()
     }
     catch (const std::exception& error)
     {
-        if (operation.kind == PendingIo::Kind::Save && !saveAttempted)
+        if (operation.kind == PendingIo::Kind::Save && !operation.saveVolume && !saveAttempted)
         {
             _stage->save(operation.path, operation.destinationConfirmed, true);
             _status = std::string("Recovery save attempted after: ") + error.what();
@@ -749,7 +768,7 @@ void AppDelegate::processDocumentIo()
     }
     catch (...)
     {
-        if (operation.kind == PendingIo::Kind::Save && !saveAttempted)
+        if (operation.kind == PendingIo::Kind::Save && !operation.saveVolume && !saveAttempted)
         {
             _stage->save(operation.path, operation.destinationConfirmed, true);
         }

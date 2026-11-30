@@ -337,6 +337,34 @@ void OrbitCameraComponent::mouseButtonUp(int /*button*/, int /*x*/, int /*y*/)
 
 void OrbitCameraComponent::mouseMove(int x, int y)
 {
+    movePointer(x, y, getOrbitAction());
+}
+
+void OrbitCameraComponent::moveCapturedButton(int button, int x, int y)
+{
+    const auto matches = [button](const MouseButtons& buttons)
+    {
+        return (button == 0) == buttons.left && (button == 1) == buttons.middle &&
+            (button == 2) == buttons.right;
+    };
+    auto action = OrbitAction::None;
+    if (matches(_rotationButtons))
+    {
+        action = OrbitAction::Rotate;
+    }
+    else if (matches(_panButtons))
+    {
+        action = OrbitAction::Pan;
+    }
+    else if (matches(_zoomButtons))
+    {
+        action = OrbitAction::Zoom;
+    }
+    movePointer(x, y, action);
+}
+
+void OrbitCameraComponent::movePointer(int x, int y, OrbitAction action)
+{
     if (!_enabled)
     {
         return;
@@ -357,7 +385,7 @@ void OrbitCameraComponent::mouseMove(int x, int y)
         orientation = glm::rotate(orientation, glm::radians(_targetRotation.x), glm::vec3(-1.0f, 0.0f, 0.0f));
         auto basis = math::BasisVectors(orientation, true);
 
-        switch (getOrbitAction())
+        switch (action)
         {
         case OrbitAction::Rotate:
             delta.x = delta.x * -1;

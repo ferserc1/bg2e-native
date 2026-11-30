@@ -1007,6 +1007,16 @@ std::shared_ptr<DrawableInstanceComponent> DrawableInstanceComponent::cloneForRe
 }
 
 
+void DrawableInstanceComponent::adoptBuilderReplacement(DrawableInstanceComponent& prepared) noexcept
+{
+    _state.swap(prepared._state);
+    std::swap(_use, prepared._use);
+    _revision = prepared._revision;
+    _ready = prepared._ready;
+    _retry = false;
+    _failureKey.clear();
+}
+
 bool DrawableInstanceComponent::synchronizeResourceRevision(const draw::Drawable& expected) noexcept
 {
     if (renderResource().get() != &expected || !_ready || !_state->deviceAvailable ||

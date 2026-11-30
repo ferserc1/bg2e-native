@@ -1145,6 +1145,22 @@ catch (...)
     return false;
 }
 
+bool StageScene::saveVolumeSnapshot(const std::filesystem::path& confirmedPath)
+{
+    auto previousPath = _document.savePath;
+    const bool previouslyIncomplete = _document.incompleteSave;
+    if (save(confirmedPath, true))
+    {
+        return true;
+    }
+    // A partial publication may have written a recoverable file. Keep that
+    // diagnostic and dirty flag, while keeping the confirmed destination.
+    _document.savePath.swap(previousPath);
+    _document.incompleteSave = _document.incompleteSave || previouslyIncomplete;
+    _document.synchronizeDirty();
+    return false;
+}
+
 bool StageScene::exportModels(const std::vector<std::shared_ptr<bg2e::scene::Node>>& nodes,
     const std::filesystem::path& destination, bool batch)
 {

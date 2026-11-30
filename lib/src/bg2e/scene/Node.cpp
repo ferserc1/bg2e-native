@@ -20,6 +20,7 @@
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/utils/utils.hpp>
 #include <bg2e/scene/TransformVisitor.hpp>
 
@@ -152,6 +153,7 @@ void Node::setComponentsOrdered(const std::vector<std::shared_ptr<Component>>& c
             throw std::invalid_argument("Component placement requires unique concrete types and valid owners");
         }
     }
+    GeometryBuilderComponent::validatePlacement(*this, components, false);
     // Prepare order and hook lists before changing membership.
     std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b)
     {
@@ -255,7 +257,7 @@ std::shared_ptr<Node> Node::clone() const
         }
         component->setPriority(comp->priority());
         component->setIgnoreSerialization(comp->ignoreSerialization());
-        copy->addComponent(std::move(component));
+        copy->addComponentImpl(std::move(component), true);
     }
 
     // Recursively deep copy the child subtree.
@@ -287,12 +289,37 @@ void Node::addComponent(Component* comp)
 
 void Node::addComponent(std::shared_ptr<Component> comp)
 {
+    addComponentImpl(std::move(comp), false);
+}
+
+void Node::addComponentImpl(std::shared_ptr<Component> comp, bool restoring)
+{
     if (!comp.get())
     {
         bg2e_log_warning << "Trying to add null component to node " << name() << bg2e_log_end;
         return;
     }
-    auto prevOwner = comp->_owner;
+    const auto* instance = comp.get();
+    auto* prevOwner = comp->_owner;
+    if (prevOwner && prevOwner != this && prevOwner->_components.contains(typeid(GeometryBuilderComponent).name()))
+    {
+        const auto* renderable = dynamic_cast<const DrawableRenderComponent*>(instance);
+        if (renderable && renderable->isSceneGeometry())
+        {
+            throw std::invalid_argument("Detach a geometry builder's Drawable owner before moving it");
+        }
+    }
+    if (typeid(*instance) == typeid(GeometryBuilderComponent) ||
+        (_components.contains(typeid(GeometryBuilderComponent).name()) &&
+            dynamic_cast<const DrawableRenderComponent*>(instance)))
+    {
+        auto placement = orderedComponents();
+        if (std::ranges::find(placement, comp) == placement.end())
+        {
+            placement.push_back(comp);
+            GeometryBuilderComponent::validatePlacement(*this, placement, restoring);
+        }
+    }
     if (prevOwner)
     {
         comp->willRemoveFromNode(prevOwner);
@@ -470,7 +497,7 @@ void Node::deserialize(std::shared_ptr<json::JsonNode> jsonData, const std::file
             auto* comp = ComponentFactoryRegistry::get().create(compData->node(), basePath);
             if (comp)
             {
-                addComponent(std::shared_ptr<Component>(comp));
+                addComponentImpl(std::shared_ptr<Component>(comp), true);
             }
         }
     }

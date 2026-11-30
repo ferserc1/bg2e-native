@@ -59,6 +59,10 @@ class BG2E_API Recipe {
   public:
     const std::vector<Operand>& operands() const;
     const Operand* find(PrimitiveId id) const;
+    PrimitiveId lastIssuedId() const;
+
+    // Restore stored order and the allocation counter without recycling IDs.
+    static std::optional<Recipe> restore(std::vector<Operand> operands, PrimitiveId lastIssuedId);
 
     // IDs start at one and are never recycled within a recipe. Invalid input,
     // a missing source, or ID exhaustion returns an empty optional.

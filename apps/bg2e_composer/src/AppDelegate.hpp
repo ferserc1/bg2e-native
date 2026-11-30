@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <string_view>
+
 #include <bg2e/scene/drawable_resources.hpp>
 #include "StageScene.hpp"
 #include "command/scene/MetadataCommands.hpp"
@@ -29,6 +31,11 @@
 #include "ImportServer.hpp"
 #include "ImportSettings.hpp"
 #include "workspaces/common/SnappingPreferences.hpp"
+#include "workspaces/volume/DraftHistory.hpp"
+#include "workspaces/volume/PreviewOverlay.hpp"
+#include "workspaces/volume/OperandHandles.hpp"
+#include "workspaces/volume/ViewportGestures.hpp"
+#include <bg2e/geobuild/RegionPicking.hpp>
 #include <unordered_map>
 
 #include <bg2e/app/InputDelegate.hpp>
@@ -42,6 +49,7 @@
 #include <bg2e/ui/Loader.hpp>
 #include <bg2e/ui/DrawableInstancesWindow.hpp>
 
+#include <chrono>
 #include <optional>
 #include <exception>
 #include <functional>
@@ -64,7 +72,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     bool mouseInputCaptured() const override
     {
-        return _selection && _selection->sceneInputBlocked();
+        return (_volume && (_volume->gesture.active() || _volume->handleDrag)) || (_selection && _selection->sceneInputBlocked());
     }
     void focusLost() override;
     void keyDown(const bg2e::app::KeyEvent& keyEvent) override;
@@ -228,6 +236,45 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     // Preparation returns an infallible activation for a ready destination.
     using PrepareWorkspace = std::function<std::function<void()>()>;
     bool queueWorkspaceTransition(PrepareWorkspace prepare);
+    bool volumeSessionActive() const;
+    bool volumeEntryAvailable() const;
+    const workspaces::volume::Draft* volumeDraft() const;
+    glm::mat4 volumeWorldMatrix() const;
+    std::string volumePreviewStatus() const;
+    bool editVolumeDraft(const std::function<bool(workspaces::volume::Draft&)>& edit);
+    void selectVolumeOperand(bg2e::geobuild::PrimitiveId id);
+    void hoverVolumeOperand(std::optional<bg2e::geobuild::PrimitiveId> id);
+    std::optional<bg2e::geobuild::PrimitiveId> viewportHoveredVolumeOperand() const;
+    bool volumeMaterialTool() const;
+    bool volumeGroupsAvailable() const;
+    std::size_t selectedVolumeSurfaceCount() const;
+    // The outer optional is empty for an empty or mixed selection.
+    std::optional<std::optional<bg2e::geobuild::GroupId>> volumeSelectionMaterial() const;
+    bool volumeMaterialNameAvailable(std::string_view name) const;
+    bool createAndApplyVolumeMaterial(std::string name);
+    bool applyVolumeMaterial(std::optional<bg2e::geobuild::GroupId> group);
+    void setVolumeMaterialTool(bool material);
+    workspaces::volume::HandleMode volumeHandleMode() const;
+    void setVolumeHandleMode(workspaces::volume::HandleMode mode);
+    bg2e::geobuild::DimensionHandle volumeDimensionHandle() const;
+    void selectVolumeDimensionHandle(bg2e::geobuild::DimensionHandle handle);
+    void clearVolumeViewportHover();
+    void cancelVolumeInteraction();
+    bool editVolumeTransform(bg2e::ui::EditPhase phase, bg2e::geobuild::PrimitiveId id, const glm::mat4& transform);
+    bool canEditVolume(bg2e::scene::Node* node) const;
+    void beginNewVolume();
+    void editVolume(std::weak_ptr<bg2e::scene::Node> target);
+    void cancelVolume();
+    void applyVolume();
+    bool volumePublicationAvailable() const;
+    void onSettleVolumeTransform(std::function<bool()> callback)
+    {
+        _settleVolumeTransform = std::move(callback);
+    }
+    void onVolumeWorkspaceChanged(std::function<void(bool)> callback)
+    {
+        _volumeWorkspaceChanged = std::move(callback);
+    }
 
     void onSceneShortcutScope(std::function<bool()> isActive)
     {
@@ -265,9 +312,11 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::shared_ptr<bg2e::scene::Node> createScene() override;
 
   private:
-    explicit AppDelegate(std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer> overlay);
+    AppDelegate(std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer> overlay,
+        std::shared_ptr<workspaces::volume::PreviewOverlay> volumeOverlay);
     static bg2e::draw::RendererConfiguration configuration(
-        const std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer>& overlay);
+        const std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer>& overlay,
+        const std::shared_ptr<workspaces::volume::PreviewOverlay>& volumeOverlay);
     void queueInput(std::function<void()> event);
     glm::ivec2 inputPosition(int x, int y) const;
     struct DeferredRead {
@@ -298,7 +347,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::filesystem::path chooseSavePath();
 
     struct PendingIo {
-        enum class Kind { Open, Save, New, Export, AnalyzeResources, CleanupResources, LoadDrawable, UnloadDrawable };
+        enum class Kind { Open, Save, ApplyVolume, CancelVolume, New, Export, AnalyzeResources, CleanupResources, LoadDrawable, UnloadDrawable };
         Kind kind = Kind::Open;
         std::filesystem::path path;
         bg2e::draw::DrawableResourceHandle drawable;
@@ -310,6 +359,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         bool ignoreResourceWarnings = false;
         bool batch = false;
         bool destinationConfirmed = false;
+        bool saveVolume = false;
         std::shared_ptr<bg2e::json::JsonNode> schema;
         bool replacementConfirmed = false;
         std::shared_ptr<bg2e::scene::Node> candidate;
@@ -375,6 +425,80 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     uint64_t _nextImportToken = 1;
     bool _importPaused = false;
     std::string _importStatus;
+
+    struct VolumeHandleDrag {
+        bg2e::geobuild::PrimitiveId operand;
+        glm::mat4 initial;
+        glm::mat4 latest;
+        glm::mat4 proxy;
+        glm::mat4 builderWorld;
+        glm::dmat4 worldToBuilder;
+        glm::ivec2 pointerStart;
+        bg2e::geobuild::ViewportRayInput viewAtPress;
+        std::optional<bg2e::geobuild::DimensionGesture> dimension;
+        std::optional<double> dimensionStart;
+    };
+    struct VolumeSession {
+        uint64_t generation;
+        std::weak_ptr<bg2e::scene::Node> documentRoot;
+        std::shared_ptr<bg2e::scene::Node> target;
+        bool newNode;
+        workspaces::volume::DraftHistory history;
+        bg2e::draw::DrawableResourceHandle output;
+        uint64_t outputRevision;
+        bg2e::manipulation::SelectionState selection;
+        std::weak_ptr<bg2e::scene::OrbitCameraComponent> orbit;
+        glm::vec2 cameraRotation{0};
+        glm::vec3 cameraCenter{0};
+        float cameraDistance = 0;
+        glm::mat4 cameraTransform{1};
+        std::optional<workspaces::volume::Draft> sample;
+        std::optional<bg2e::geobuild::PrimitiveId> hovered;
+        std::optional<bg2e::geobuild::PrimitiveId> viewportHovered;
+        std::vector<bg2e::geobuild::RegionId> selectedRegions;
+        std::optional<bg2e::geobuild::RegionId> hoveredRegion;
+        std::optional<bg2e::geobuild::SurfaceGroups> previewGroups;
+        bool materialTool = false;
+        workspaces::volume::HandleMode handleMode = workspaces::volume::HandleMode::Translate;
+        bg2e::geobuild::DimensionHandle dimensionHandle = bg2e::geobuild::DimensionHandle::PositiveX;
+        std::shared_ptr<workspaces::volume::OperandHandles> handles;
+        std::optional<VolumeHandleDrag> handleDrag;
+        workspaces::volume::ViewportGesture gesture;
+        workspaces::volume::OperandCycle cycle;
+        std::optional<glm::ivec2> pointer;
+        std::optional<bg2e::geobuild::ViewportRayInput> hoverInput;
+        std::uint64_t hoverRevision = 0;
+        std::shared_ptr<const bg2e::geobuild::OperandRevision> previewOperands;
+        std::shared_ptr<const bg2e::geobuild::LogicalRegions> previewRegions;
+        uint64_t draftRevision = 1;
+        uint64_t previewRevision = 0;
+        uint64_t previewOverlayEpoch = 0;
+        std::chrono::steady_clock::time_point lastPreview;
+        std::string previewStatus;
+    };
+    std::optional<VolumeSession> _volume;
+    std::function<void(bool)> _volumeWorkspaceChanged;
+    std::function<bool()> _settleVolumeTransform;
+    uint64_t _workspaceInputEpoch = 0;
+    void queueVolumeEntry(std::weak_ptr<bg2e::scene::Node> target, bool newNode);
+    void endVolumeSession();
+    void captureVolumeCamera(VolumeSession& session);
+    void finishVolumePublication(const PendingIo& operation);
+    void refreshVolumePreview();
+    void recordVolumeMaterials(bg2e::geobuild::SurfaceGroups groups);
+    void stepVolumeHistory(bool redo);
+    void volumeMouseDown(int button, int x, int y);
+    void volumeMouseMove(int x, int y);
+    void volumeMouseUp(int button, int x, int y, bool additive);
+    void cancelVolumeGesture();
+    void describeVolumeHandles();
+    bool beginVolumeHandle(glm::ivec2 position);
+    void moveVolumeHandle(glm::ivec2 position);
+    void endVolumeHandle(bool cancel);
+    void updateVolumePointer(glm::ivec2 position, bool click, bool additive = false);
+    std::optional<bg2e::geobuild::ViewportRayInput> volumeViewportInput(glm::ivec2 position);
+    std::optional<double> volumeOcclusionDistance(const bg2e::geobuild::ViewportRayInput& input);
+    std::shared_ptr<workspaces::volume::PreviewOverlay> _volumeOverlay;
 
     bool workspaceTransitionIdle() const;
     void processWorkspaceTransition();

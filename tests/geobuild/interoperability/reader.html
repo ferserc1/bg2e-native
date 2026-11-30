@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Geometry builder TypeScript interoperability probe</title>
+<pre id="result">Loading the relocated scene and standalone model…</pre>
+<script type="module">
+const result = document.querySelector('#result');
+const params = new URLSearchParams(location.search);
+
+function require(condition, message) {
+    if (!condition) {
+        throw new Error(message);
+    }
+}
+
+function find(node, name) {
+    if (node.name === name) {
+        return node;
+    }
+    for (const child of node.children) {
+        const match = find(child, name);
+        if (match) {
+            return match;
+        }
+    }
+}
+
+try {
+    for (const field of ['sdk', 'wasm', 'scene', 'model']) {
+        require(params.has(field), 'Missing query parameter ' + field);
+    }
+    const url = field => new URL(params.get(field), location.href).href;
+    const { db, scene } = await import(url('sdk'));
+    const loader = new db.Loader({}, { wasmBaseUrl: url('wasm') });
+    scene.registerComponents();
+    db.registerLoaderPlugin(new db.Bg2LoaderPlugin());
+    db.registerLoaderPlugin(new db.VitscnjLoaderPlugin());
+
+    const root = await loader.loadNode(url('scene'));
+    const wall = find(root, 'Split wall');
+    require(wall?.drawable, 'The scene did not provide a baked Drawable');
+    require(wall.component('GeometryBuilderComponent') === undefined, 'The builder type must remain unregistered');
+    const industrial = params.get('industrial') === '1';
+    const expectedPlacement = industrial ? [-3, 1.5, 0] : [7, 2, 3];
+    require([12, 13, 14].every((index, axis) => wall.transform?.matrix[index] === expectedPlacement[axis]),
+        'The scene placement changed');
+    if (industrial) {
+        const windowWall = find(root, 'Window wall');
+        const reference = find(root, 'Imported OBJ reference');
+        const replica = find(root, 'Wall instance')?.drawableInstance;
+        require(windowWall?.drawable?.items.length === 2 && reference?.drawable,
+            'The connected window wall or imported reference did not load');
+        require(windowWall.component('GeometryBuilderComponent') === undefined,
+            'The window builder type must remain unregistered');
+        require(replica?.items.length === 3 && replica.items[0].material.roughness === 0.875,
+            'The instance did not retain its independent appearance');
+        require(replica.items[0].material !== wall.drawable.items[0].material,
+            'The instance unexpectedly shares its material object with its owner');
+    }
+
+    const standalone = await loader.loadDrawable(url('model'));
+    const snapshot = drawable => drawable.items.map(({ polyList, material }) => ({
+        name: polyList.name,
+        position: Array.from(polyList.vertex),
+        uv0: Array.from(polyList.texCoord0),
+        uv1: Array.from(polyList.texCoord1),
+        indices: Array.from(polyList.index),
+        albedo: Array.from(material.albedo),
+        roughness: material.roughness
+    }));
+    const baked = snapshot(wall.drawable);
+    require(baked.map(slot => slot.name).join(',') === 'Default,Brick,Stone', 'Unexpected baked submesh names');
+    require(baked[1].roughness === 0.25 && baked[2].roughness === 0.75, 'The finishes changed');
+    require(Math.min(...baked.flatMap(slot => slot.position.filter((_, index) => index % 3 === 0))) === -3,
+        'The standalone mesh did not retain the owner-local pivot');
+    require(JSON.stringify(snapshot(standalone)) === JSON.stringify(baked),
+        'Scene and standalone versions disagree on positions, UVs, or finishes');
+    for (const drawable of [wall.drawable, standalone]) {
+        const image = drawable.items[1].material.albedoTexture?.imageData;
+        require(image?.width === 2 && image?.height === 2, 'The packaged checker texture did not load');
+    }
+
+    result.textContent = 'PASS: the scene and standalone wall loaded through bg2e-js with local geometry, UVs and finishes.';
+} catch (error) {
+    result.textContent = 'FAIL: ' + (error.stack ?? error);
+    throw error;
+}
+</script>

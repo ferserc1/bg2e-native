@@ -24,12 +24,28 @@
 
 #include <bg2e/app/PreferencesStore.hpp>
 #include <bg2e/app/MessageBox.hpp>
+#include <bg2e/reflection/Registration.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <stdexcept>
 #include <cstdio>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 
 namespace bg2e_composer {
+
+namespace {
+
+constexpr char editVolumeAction[] = "Edit Volume";
+
+bg2e::reflection::TypeRegistration<bg2e::scene::GeometryBuilderComponent> geometryBuilderInspector(
+    [](auto& type)
+    {
+        type.displayName("Geometry Builder");
+        // Composer handles the reflected action through the inspector intent.
+        type.action(editVolumeAction, [](bg2e::scene::GeometryBuilderComponent*) {});
+    });
+
+}
 
 bool AppDelegate::textEditIntent(const std::shared_ptr<bg2e::scene::Component>& component,
     bg2e::ui::EditPhase phase, uint64_t interaction, const std::any& value)
@@ -305,6 +321,16 @@ void AppDelegate::componentAction(const std::shared_ptr<bg2e::scene::Component>&
     using command::component::Action;
     if (!settleEditDrafts())
     {
+        return;
+    }
+    if (const auto builder = std::dynamic_pointer_cast<bg2e::scene::GeometryBuilderComponent>(component);
+        builder && intent.objectPath.empty() && intent.action == editVolumeAction)
+    {
+        auto* node = builder->ownerNode();
+        if (canEditVolume(node) && node->getComponent<bg2e::scene::GeometryBuilderComponent>() == builder.get())
+        {
+            editVolume(node->weak_from_this());
+        }
         return;
     }
     if (auto owner = std::dynamic_pointer_cast<bg2e::scene::DrawableComponent>(component);

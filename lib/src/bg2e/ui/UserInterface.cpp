@@ -28,6 +28,7 @@
 #include "detail/ImageRegistry.hpp"
 #include "detail/ToolbarConfiguration.hpp"
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdl2.h>
 
 #include <cmath>
@@ -321,6 +322,25 @@ bool UserInterface::textInputActive()
         (ImGui::GetIO().WantCaptureKeyboard && ImGui::IsAnyItemActive()));
 }
 
+
+void UserInterface::releaseInputFocus()
+{
+    if (ImGui::GetCurrentContext())
+    {
+        ImGui::ClearActiveID();
+        ImGui::SetWindowFocus(nullptr);
+    }
+}
+
+bool UserInterface::lastItemHovered()
+{
+    return ImGui::GetCurrentContext() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+}
+
+bool UserInterface::wantsMouse()
+{
+    return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
+}
 
 void UserInterface::processEvent(SDL_Event* event)
 {

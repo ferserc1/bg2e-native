@@ -49,6 +49,9 @@ class BG2E_API UserInterface {
     void init(draw::Engine*);
     bool initialized() const;
     static bool textInputActive();
+    static void releaseInputFocus();
+    static bool lastItemHovered();
+    static bool wantsMouse();
 
     void processEvent(SDL_Event* event);
 

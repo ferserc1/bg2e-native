@@ -22,6 +22,7 @@
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/TextFontComponent.hpp>
 #include <utility>
@@ -73,7 +74,7 @@ void AppDelegate::initializeTransformInteractions()
             }
             // Unknown/custom update writers require their own authored-state
             // adapter. Exact types prevent an overriding subclass slipping in.
-            // Instances, text and font declarations do not write the node
+            // Geometry recipes, instances, text and fonts do not write the node
             // transform; they use the ordinary authored matrix transaction.
             for (const auto& entry : node->components())
             {
@@ -81,7 +82,7 @@ void AppDelegate::initializeTransformInteractions()
                 const auto* component = entry.second.get();
                 const auto& type = typeid(*component);
                 if (type != typeid(TransformComponent) && type != typeid(DrawableComponent) &&
-                    type != typeid(DrawableInstanceComponent) &&
+                    type != typeid(DrawableInstanceComponent) && type != typeid(GeometryBuilderComponent) &&
                     type != typeid(TextComponent) && type != typeid(TextFontComponent) &&
                     type != typeid(CameraComponent) && type != typeid(LightComponent) &&
                     type != typeid(EnvironmentComponent) && type != typeid(OrbitCameraComponent) &&
@@ -212,6 +213,10 @@ void AppDelegate::focusLost()
         if (_settleUiInteractions)
         {
             _settleUiInteractions(false);
+        }
+        if (volumeSessionActive())
+        {
+            cancelVolumeGesture();
         }
         finishTransformInteraction(false);
     });

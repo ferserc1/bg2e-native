@@ -29,9 +29,16 @@ class BG2E_API RenderQueueVisitor : public scene::NodeVisitor {
     // Picking may retain a prepared empty/unavailable text's full rectangle;
     // normal raster/tracing extraction omits text without usable glyph coverage.
     void enqueue(scene::Node* root, Engine& engine, RenderQueue& queue, bool forPicking = false);
+    // Optional viewport-only exclusion by component identity.
+    void excludeDrawable(const scene::DrawableRenderComponent* component)
+    {
+        _excludedDrawable = component;
+    }
+
     void visit(scene::Node* node) override;
     void didVisit(scene::Node* node) override;
   private:
+    const scene::DrawableRenderComponent* _excludedDrawable = nullptr;
     RenderQueue* _queue = nullptr;
     bool _explicitEnvironment = false;
     bool _forPicking = false;

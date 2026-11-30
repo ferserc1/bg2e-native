@@ -81,6 +81,18 @@ class BG2E_API MeshGeneric {
 
     void build(gpu::Device* device)
     {
+        buildBuffers(device, "Mesh vertex buffer", "Mesh index buffer");
+    }
+
+    void build(gpu::Device* device, const std::string& debugName)
+    {
+        gpu::requireDebugName(debugName);
+        buildBuffers(device, debugName + "-vertices", debugName + "-indices");
+    }
+
+  private:
+    void buildBuffers(gpu::Device* device, const std::string& vertexName, const std::string& indexName)
+    {
         _uploadedBounds.clear();
         _uploadedRanges = _meshData.submeshes;
         for (const auto& submesh : _meshData.submeshes)
@@ -114,13 +126,14 @@ class BG2E_API MeshGeneric {
             }
             _uploadedBounds.push_back(valid ? bounds : std::nullopt);
         }
-        _vertexBuffer = device->createBuffer("Mesh vertex buffer");
+        _vertexBuffer = device->createBuffer(vertexName);
         _vertexBuffer->createVertexBuffer(_meshData.vertices);
 
-        _indexBuffer = device->createBuffer("Mesh index buffer");
+        _indexBuffer = device->createBuffer(indexName);
         _indexBuffer->createIndexBuffer(_meshData.indices);
     }
 
+  public:
     void draw(gpu::CommandBuffer* cmd)
     {
         cmd->bindVertexBuffer(0, _vertexBuffer.get(), 0);

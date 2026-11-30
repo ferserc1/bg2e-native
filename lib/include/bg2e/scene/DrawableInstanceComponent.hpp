@@ -89,6 +89,9 @@ class BG2E_API DrawableInstanceComponent final : public DrawableRenderComponent 
     void recordExportPublication(const std::filesystem::path& path, const std::vector<glm::mat4>& basis);
 
   private:
+    friend class GeometryBuilderComponent;
+    void adoptBuilderReplacement(DrawableInstanceComponent& prepared) noexcept;
+
     struct State;
     std::shared_ptr<State> _state;
     uint64_t _debugIdentity = 0;

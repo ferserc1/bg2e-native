@@ -118,6 +118,11 @@ void AppDelegate::enqueueImport(ImportRequest request)
             _importServer.fulfil(request.id, false, message);
         }
     };
+    if (volumeSessionActive())
+    {
+        fail("Leave the volume workspace before importing into the scene");
+        return;
+    }
     if (!_stage || !document() || request.filePath.empty())
     {
         fail("No scene or import source available");

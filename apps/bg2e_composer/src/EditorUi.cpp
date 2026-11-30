@@ -22,6 +22,8 @@
 #include "workspaces/scene/SceneWorkspace.hpp"
 
 #include <bg2e/app/MainLoop.hpp>
+#include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/ui/UserInterface.hpp>
 
 namespace bg2e_composer {
 
@@ -31,17 +33,105 @@ EditorUi::EditorUi(const std::shared_ptr<AppDelegate>& delegate)
       _scene(std::make_shared<workspaces::scene::SceneWorkspace>(delegate, _settings))
 {
     _workspaces.registerWorkspace(workspaces::SceneSlot, _scene->layout());
+    _workspaces.registerWorkspace(workspaces::GeometryBuilderSlot, _volume);
 }
 
 void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session)
 {
     _settings->init();
     _scene->init(engine, session, uiWidth(), uiHeight(), _workspaces);
+    _volumeToolbar.setTitle("Volume tools");
+    _volumeToolbar.options.noClose = true;
+    _volumeTools.setTitle("Volume");
+    _volumeTools.options.noClose = true;
+    _volumeTools.setDrawFunction([this] { drawVolumeTools(); });
+    _volume.setToolBarHeight(68);
+    _volume.leftPanelSize().min = 300;
+    _volume.setup(uiWidth(), uiHeight(), &_volumeToolbar, &_volumeTools, nullptr, nullptr);
+
+    const auto weak = _delegate;
+    _workspaces.registerActions({
+        {
+            .id = "volume.close-scene",
+            .label = "Close Scene",
+            .execute = [weak]
+            {
+                if (const auto delegate = weak.lock())
+                {
+                    delegate->newDocument();
+                }
+            },
+            .path = "File",
+            .workspaceMask = workspaces::GeometryBuilderSlot
+        },
+        {
+            .id = "volume.apply",
+            .label = "Apply",
+            .execute = [weak]
+            {
+                if (const auto delegate = weak.lock())
+                {
+                    delegate->applyVolume();
+                }
+            },
+            .enabled = [weak]
+            {
+                const auto delegate = weak.lock();
+                return delegate && delegate->volumePublicationAvailable();
+            },
+            .path = "Volume",
+            .workspaceMask = workspaces::GeometryBuilderSlot
+        },
+        {
+            .id = "volume.cancel",
+            .label = "Cancel",
+            .execute = [weak]
+            {
+                if (const auto delegate = weak.lock())
+                {
+                    delegate->cancelVolume();
+                }
+            },
+            .path = "Volume",
+            .workspaceMask = workspaces::GeometryBuilderSlot
+        },
+        {
+            .id = "volume.cancel-interaction",
+            .label = "Cancel Current Edit",
+            .execute = [weak]
+            {
+                if (const auto delegate = weak.lock())
+                {
+                    delegate->cancelVolumeInteraction();
+                }
+            },
+            .shortcut = {.key = bg2e::app::KeyEvent::KeyEscape},
+            .workspaceMask = workspaces::GeometryBuilderSlot
+        }
+    });
+    _workspaces.configureToolbar(workspaces::GeometryBuilderSlot, _volumeToolbar,
+        {.left = {}, .right = {"volume.cancel", "volume.apply"}},
+        bg2e::base::PlatformTools::settingsPath() / workspaces::GeometryBuilderToolbarPreferences);
     _workspaces.activate(workspaces::SceneSlot);
     _workspaces.bindShortcuts(bg2e::app::MainLoop::shortcuts());
 
     if (const auto delegate = _delegate.lock())
     {
+        delegate->onSettleVolumeTransform([weak = weak_from_this()]
+        {
+            const auto ui = weak.lock();
+            return !ui || !ui->_volumeTransformEdit || ui->_volumeTransformEdit->commit();
+        });
+        delegate->onVolumeWorkspaceChanged([weak = weak_from_this()](bool active)
+        {
+            if (const auto ui = weak.lock())
+            {
+                ui->_workspaces.activate(active ? workspaces::GeometryBuilderSlot : workspaces::SceneSlot);
+                ui->_releaseWorkspaceFocus = true;
+                ui->_newVolumeMaterialName.clear();
+                ui->_volumeTransformEdit.reset();
+            }
+        });
         delegate->onSceneShortcutScope([weak = weak_from_this()]
         {
             const auto ui = weak.lock();
@@ -62,6 +152,11 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
     }
 
     const auto delegate = _delegate.lock();
+    if (delegate && delegate->volumeSessionActive())
+    {
+        delegate->cancelVolume();
+        return true;
+    }
     return delegate && delegate->queueWorkspaceTransition(
         [weak = weak_from_this(), destination]() -> std::function<void()>
         {
@@ -80,7 +175,25 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
 
 void EditorUi::drawUI()
 {
-    if (_workspaces.activeWorkspace() == &_scene->layout())
+    if (_releaseWorkspaceFocus)
+    {
+        bg2e::ui::UserInterface::releaseInputFocus();
+        _releaseWorkspaceFocus = false;
+    }
+    if (_workspaces.activeWorkspace() == &_volume)
+    {
+        if (const auto delegate = _delegate.lock(); delegate && delegate->volumeSessionActive())
+        {
+            delegate->setLogicalExtent(uiWidth(), uiHeight());
+            _volume.resize(uiWidth(), uiHeight());
+            _volume.draw();
+            if (bg2e::ui::UserInterface::wantsMouse())
+            {
+                delegate->clearVolumeViewportHover();
+            }
+        }
+    }
+    else if (_workspaces.activeWorkspace() == &_scene->layout())
     {
         _scene->draw(uiWidth(), uiHeight());
     }

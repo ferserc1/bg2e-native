@@ -296,6 +296,8 @@ class BG2E_API OrbitCameraComponent : public Component {
     void mouseButtonDown(int button, int x, int y) override;
     void mouseButtonUp(int button, int x, int y) override;
     void mouseMove(int x, int y) override;
+    // Route a tool-owned pointer gesture using the button captured on press.
+    void moveCapturedButton(int button, int x, int y);
     void mouseWheel(int deltaX, int deltaY) override;
 
     void keyDown(const app::KeyEvent& keyEvent) override;
@@ -394,6 +396,7 @@ class BG2E_API OrbitCameraComponent : public Component {
     }
 
     OrbitAction getOrbitAction();
+    void movePointer(int x, int y, OrbitAction action);
 };
 
 }

@@ -276,6 +276,9 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     bool _steady = false;
 
     void sortComponents() const;
+
+  private:
+    void addComponentImpl(std::shared_ptr<Component> comp, bool restoring);
 };
 
 }

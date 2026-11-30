@@ -329,6 +329,10 @@ void AppDelegate::editSceneSettings(std::shared_ptr<bg2e::draw::RenderSettingsPr
 
 bool AppDelegate::historyActionAvailable(bool redo) const
 {
+    if (_volume)
+    {
+        return volumeSessionActive() && _volume->history.available(redo);
+    }
     if (!document() || !document()->commands || _pendingIo || _imports.busy() || _importPublicationPending || sceneLoading())
     {
         return false;
@@ -342,6 +346,10 @@ bool AppDelegate::historyActionAvailable(bool redo) const
 std::string AppDelegate::historyActionLabel(bool redo) const
 {
     const std::string label = redo ? "Redo" : "Undo";
+    if (_volume)
+    {
+        return label;
+    }
     if (!document() || !document()->commands)
     {
         return label;
@@ -619,6 +627,11 @@ bool AppDelegate::settleEditDrafts()
 
 void AppDelegate::undoEdit()
 {
+    if (_volume)
+    {
+        stepVolumeHistory(false);
+        return;
+    }
     if (document() && document()->commands && !_pendingIo && !sceneLoading() && !_imports.busy() &&
         !_importPublicationPending && settleEditDrafts())
     {
@@ -642,6 +655,11 @@ void AppDelegate::undoEdit()
 
 void AppDelegate::redoEdit()
 {
+    if (_volume)
+    {
+        stepVolumeHistory(true);
+        return;
+    }
     if (document() && document()->commands && !_pendingIo && !sceneLoading() && !_imports.busy() &&
         !_importPublicationPending && settleEditDrafts())
     {
@@ -698,7 +716,7 @@ void AppDelegate::sampleNavigation(bool trackChanges)
         _observedOrbit.reset();
         return;
     }
-    if (trackChanges && previous.get() == orbit &&
+    if (trackChanges && !_volume && previous.get() == orbit &&
         (orbit->rotation() != _observedRotation || orbit->center() != _observedCenter ||
             orbit->distance() != _observedDistance))
     {

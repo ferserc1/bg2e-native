@@ -131,6 +131,7 @@ class BG2E_API RendererDeferred : public Renderer {
 
     pipeline::FinalSettings& finalSettings();
     const RenderQueue& queue() const;
+    void excludeEditorDrawable(std::weak_ptr<const scene::DrawableRenderComponent> component);
     // Diagnostics only; change reuse flags at a synchronized update boundary.
     std::shared_ptr<pipeline::TracingSceneResources> tracingResources() const;
     std::shared_ptr<pipeline::SoftShadowPass> softShadows() const;
@@ -160,6 +161,7 @@ class BG2E_API RendererDeferred : public Renderer {
     }
 
   private:
+    std::weak_ptr<const scene::DrawableRenderComponent> _excludedEditorDrawable;
     struct DebugState;
     std::shared_ptr<DebugState> _debug;
     RendererDebugOptions _debugOptions;

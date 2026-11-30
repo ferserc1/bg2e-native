@@ -33,22 +33,26 @@
 namespace bg2e_composer {
 
 AppDelegate::AppDelegate()
-    : AppDelegate(std::make_shared<bg2e::manipulation::GizmoAndSelectionRenderer>())
+    : AppDelegate(std::make_shared<bg2e::manipulation::GizmoAndSelectionRenderer>(),
+        std::make_shared<workspaces::volume::PreviewOverlay>())
 {
 }
 
-AppDelegate::AppDelegate(std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer> overlay)
-    : DefaultRenderLoopDelegate(std::make_unique<bg2e::draw::RendererDeferred>(), configuration(overlay)),
-      _overlay(std::move(overlay))
+AppDelegate::AppDelegate(std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer> overlay,
+    std::shared_ptr<workspaces::volume::PreviewOverlay> volumeOverlay)
+    : DefaultRenderLoopDelegate(std::make_unique<bg2e::draw::RendererDeferred>(), configuration(overlay, volumeOverlay)),
+      _overlay(std::move(overlay)), _volumeOverlay(std::move(volumeOverlay))
 {
     setContinuousRendering(true);
 }
 
 bg2e::draw::RendererConfiguration AppDelegate::configuration(
-    const std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer>& overlay)
+    const std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer>& overlay,
+    const std::shared_ptr<workspaces::volume::PreviewOverlay>& volumeOverlay)
 {
     bg2e::draw::RendererConfiguration result;
     result.overlays.push_back(overlay);
+    result.overlays.push_back(volumeOverlay);
     result.resolution = std::make_shared<bg2e::draw::ResolutionSettings>();
     // Let the renderer retain the native backend upscaler, initially disabled.
     result.finalProcessor = std::make_shared<bg2e::draw::pipeline::SMAAProcessor>();
@@ -124,17 +128,18 @@ void AppDelegate::queueInput(std::function<void()> event)
         return;
     }
     const auto generation = document() ? document()->generation : 0;
+    const auto inputEpoch = _workspaceInputEpoch;
     // Preserve input/command ordering at the pre-acquisition boundary without
     // draining GPU submissions for CPU navigation or a no-op event. Picking and
     // resource-changing commands synchronize their own resource users.
-    enqueueCpuValueUpdate(rendererGeneration(), [this, weak = weak_from_this(), generation, event = std::move(event)](auto&)
+    enqueueCpuValueUpdate(rendererGeneration(), [this, weak = weak_from_this(), generation, inputEpoch, event = std::move(event)](auto&)
     {
         auto owner = weak.lock();
         if (!owner)
         {
             return;
         }
-        if (!document() || document()->generation != generation || commandFaulted())
+        if (!document() || document()->generation != generation || inputEpoch != _workspaceInputEpoch || commandFaulted())
         {
             return;
         }
@@ -157,7 +162,7 @@ void AppDelegate::queueInput(std::function<void()> event)
             invalidateLightmapSources();
             // The supervised gizmo transaction owns document state/history.
         }
-        else if (orbit && (orbit->rotation() != beforeRotation ||
+        else if (!_volume && orbit && (orbit->rotation() != beforeRotation ||
             orbit->center() != beforeCenter || orbit->distance() != beforeDistance))
         {
             invalidateLightmapSources();
@@ -189,7 +194,7 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
             finishTransformInteraction(false);
             return;
         }
-        if (!_selection->sceneInputBlocked())
+        if ((!_volume || !_volume->handleDrag) && !_selection->sceneInputBlocked())
         {
             if (auto controller = _stage->orbitCamera(); controller && controller->enabled())
             {
@@ -214,6 +219,11 @@ void AppDelegate::mouseMove(int x, int y)
 {
     queueInput([this, x, y]
     {
+        if (volumeSessionActive())
+        {
+            volumeMouseMove(x, y);
+            return;
+        }
         const auto p = inputPosition(x, y);
         if (_selection->mouseMove(_stage->sceneObject(), p.x, p.y))
         {
@@ -229,6 +239,11 @@ void AppDelegate::mouseButtonDown(int button, int x, int y)
 {
     queueInput([this, button, x, y]
     {
+        if (volumeSessionActive())
+        {
+            volumeMouseDown(button, x, y);
+            return;
+        }
         const auto p = inputPosition(x, y);
         if (_selection->mouseButtonDown(_stage->sceneObject(), button, p.x, p.y))
         {
@@ -242,8 +257,14 @@ void AppDelegate::mouseButtonDown(int button, int x, int y)
 
 void AppDelegate::mouseButtonUp(int button, int x, int y)
 {
-    queueInput([this, button, x, y]
+    const bool additive = bg2e::app::Keyboard::shiftPressed();
+    queueInput([this, button, x, y, additive]
     {
+        if (volumeSessionActive())
+        {
+            volumeMouseUp(button, x, y, additive);
+            return;
+        }
         const auto p = inputPosition(x, y);
         if (_selection->mouseButtonUp(_stage->sceneObject(), button, p.x, p.y, bg2e::app::Keyboard::shiftPressed()))
         {
@@ -259,6 +280,10 @@ void AppDelegate::mouseWheel(int dx, int dy)
 {
     queueInput([this, dx, dy]
     {
+        if (_volume && (_volume->gesture.active() || _volume->handleDrag))
+        {
+            return;
+        }
         if (!_selection->sceneInputBlocked())
         {
             if (auto controller = _stage->orbitCamera(); controller && controller->enabled())
@@ -518,7 +543,8 @@ void AppDelegate::fileDropped(const std::filesystem::path& path)
 
 void AppDelegate::saveDocument(bool saveAs)
 {
-    if (!_stage || !_stage->document().root || _pendingIo || sceneLoading())
+    if (!_stage || !_stage->document().root || _pendingIo || sceneLoading() ||
+        (_volume && !volumePublicationAvailable()))
     {
         return;
     }
@@ -529,7 +555,9 @@ void AppDelegate::saveDocument(bool saveAs)
     }
     PendingIo operation;
     operation.kind = PendingIo::Kind::Save;
-    operation.destinationConfirmed = saveAs || _stage->document().savePath.empty();
+    operation.generation = document()->generation;
+    operation.destinationConfirmed = saveAs || document()->savePath.empty();
+    operation.saveVolume = volumeSessionActive();
     operation.path = std::move(path);
     _pendingIo = std::move(operation);
     requestSceneFrame();
@@ -550,6 +578,7 @@ try
     {
         prepareFrame(); // Flush pending edits before deciding whether close needs a prompt.
     }
+    endVolumeSession();
     const bool settled = !_stage || flushDocumentCommands(true, true);
     if (!_stage || (!_stage->document().dirty && settled))
     {
@@ -627,6 +656,10 @@ void AppDelegate::prepareFrame()
             flag = false;
         }
     } reset{_preparing};
+    if (_volume && !volumeSessionActive())
+    {
+        endVolumeSession();
+    }
     if (!commandFaulted())
     {
         sampleNavigation(true);
@@ -665,6 +698,7 @@ void AppDelegate::prepareFrame()
         return;
     }
     processWorkspaceTransition();
+    refreshVolumePreview();
     processImports();
     processReadActions();
     if (_stage)
@@ -786,6 +820,8 @@ void AppDelegate::cleanup()
         _toolsCleanup = {};
     }
     _selectionChanged = {};
+    _volumeOverlay->setHandles({});
+    _volume.reset();
     _deferredReads.clear();
     _clipboard.reset();
     bg2e::manipulation::GizmoComponent::setCurrentTransform(nullptr);

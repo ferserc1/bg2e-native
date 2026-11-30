@@ -99,7 +99,7 @@ void RenderQueueVisitor::visit(scene::Node* node)
     {
         _world *= node->transform()->matrix();
     }
-    if (auto* component = node->drawableRender())
+    if (auto* component = node->drawableRender(); component && component != _excludedDrawable)
     {
         auto* instance = dynamic_cast<scene::DrawableInstanceComponent*>(component);
         auto* text = dynamic_cast<scene::TextComponent*>(component);

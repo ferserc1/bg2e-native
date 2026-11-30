@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_set>
 #include <utility>
 
 namespace bg2e::geobuild {
@@ -78,6 +79,31 @@ const Operand* Recipe::find(PrimitiveId id) const
 {
     const auto operand = std::ranges::find(_operands, id, &Operand::id);
     return operand == _operands.end() ? nullptr : &*operand;
+}
+
+PrimitiveId Recipe::lastIssuedId() const
+{
+    return _lastId;
+}
+
+std::optional<Recipe> Recipe::restore(std::vector<Operand> operands, PrimitiveId lastIssuedId)
+{
+    std::unordered_set<PrimitiveId> ids;
+    ids.reserve(operands.size());
+    for (std::size_t i = 0; i < operands.size(); ++i)
+    {
+        const auto& operand = operands[i];
+        if (operand.id == 0 || operand.id > lastIssuedId || !ids.insert(operand.id).second ||
+            !validPrimitive(operand.primitive) || operand.operation.has_value() != (i != 0) ||
+            (operand.operation && !validOperation(*operand.operation)))
+        {
+            return std::nullopt;
+        }
+    }
+    Recipe result;
+    result._operands = std::move(operands);
+    result._lastId = lastIssuedId;
+    return result;
 }
 
 std::optional<PrimitiveId> Recipe::add(Primitive primitive, BooleanOperation operation)

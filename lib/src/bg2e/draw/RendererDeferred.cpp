@@ -1024,6 +1024,8 @@ void RendererDeferred::update(const FrameContext& frame)
             _projection = inputs.camera ? inputs.camera->projectionMatrix() : glm::mat4{1};
         }
         RenderQueueVisitor visitor;
+        const auto excluded = _excludedEditorDrawable.lock();
+        visitor.excludeDrawable(excluded.get());
         visitor.enqueue(_scene.get(), *_engine, slot.queue);
     }
     else
@@ -1770,6 +1772,11 @@ pipeline::FinalSettings& RendererDeferred::finalSettings()
         throw std::logic_error("The injected final pass exposes its own settings API");
     }
     return pass->settings;
+}
+
+void RendererDeferred::excludeEditorDrawable(std::weak_ptr<const scene::DrawableRenderComponent> component)
+{
+    _excludedEditorDrawable = std::move(component);
 }
 
 const RenderQueue& RendererDeferred::queue() const

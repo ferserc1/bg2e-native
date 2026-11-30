@@ -114,6 +114,11 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
                     owner->saveDocument();
                 }
             },
+            .enabled = [weakDelegate]
+            {
+                const auto owner = weakDelegate.lock();
+                return owner && (!owner->volumeSessionActive() || owner->volumePublicationAvailable());
+            },
             .shortcut = {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyS},
             .path = "File",
             .workspaceMask = SharedSlots
@@ -127,6 +132,11 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
                 {
                     owner->saveDocument(true);
                 }
+            },
+            .enabled = [weakDelegate]
+            {
+                const auto owner = weakDelegate.lock();
+                return owner && (!owner->volumeSessionActive() || owner->volumePublicationAvailable());
             },
             .shortcut = {.ctrlModifier = true, .shiftModifier = true, .key = bg2e::app::KeyEvent::KeyS},
             .path = "File",
@@ -179,7 +189,7 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
                 .allowInTextInput = false
             },
             .path = "Edit",
-            .workspaceMask = SceneSlot
+            .workspaceMask = SharedSlots
         },
         {
             .id = "edit.redo",
@@ -208,7 +218,7 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
                 .allowInTextInput = false
             },
             .path = "Edit",
-            .workspaceMask = SceneSlot
+            .workspaceMask = SharedSlots
         },
         {
             .id = "edit.record-selection-history",
@@ -417,6 +427,24 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
 
     // Create Node
     workspaces.registerActions({
+        {
+            .id = "create.volume",
+            .label = "Volume",
+            .execute = [weakDelegate]
+            {
+                if (const auto owner = weakDelegate.lock())
+                {
+                    owner->beginNewVolume();
+                }
+            },
+            .enabled = [weakDelegate]
+            {
+                const auto owner = weakDelegate.lock();
+                return owner && owner->volumeEntryAvailable();
+            },
+            .path = "Create Node",
+            .workspaceMask = SceneSlot
+        },
         {
             .id = "create.group",
             .label = "Group",
