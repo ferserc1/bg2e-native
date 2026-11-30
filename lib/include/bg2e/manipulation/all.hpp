@@ -23,3 +23,4 @@
 #include <bg2e/manipulation/PickKind.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/manipulation/SelectionManager.hpp>
+#include <bg2e/manipulation/SnappingPreferences.hpp>

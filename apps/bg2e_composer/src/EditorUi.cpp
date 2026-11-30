@@ -23,6 +23,7 @@
 
 #include <bg2e/app/MainLoop.hpp>
 #include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/ui/SnappingWidget.hpp>
 #include <bg2e/ui/UserInterface.hpp>
 
 namespace bg2e_composer {
@@ -50,6 +51,29 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
     _volume.setup(uiWidth(), uiHeight(), &_volumeToolbar, &_volumeTools, nullptr, nullptr);
 
     const auto weak = _delegate;
+    const auto makeSnappingDrawer = [weak]
+    {
+        // Window copies its draw callback. Keep ImGui identity and input state
+        // on a persistent widget, with one instance per workspace.
+        return [weak, widget = std::make_shared<bg2e::ui::SnappingWidget>()]
+        {
+            if (const auto delegate = weak.lock())
+            {
+                auto& preferences = delegate->snappingPreferences();
+                auto settings = preferences.settings();
+                if (widget->draw(settings) && preferences.setSettings(settings))
+                {
+                    if (const auto selection = delegate->selection())
+                    {
+                        selection->setLinearSnapSettings(preferences.settings());
+                    }
+                }
+            }
+        };
+    };
+    _scene->layout().setViewportTools(makeSnappingDrawer());
+    _volume.setViewportTools(makeSnappingDrawer());
+
     _workspaces.registerActions({
         {
             .id = "volume.close-scene",

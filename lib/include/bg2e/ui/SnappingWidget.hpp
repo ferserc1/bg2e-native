@@ -18,25 +18,21 @@
 
 #pragma once
 
-#include <bg2e/app/Preferences.hpp>
+#include <bg2e/common.hpp>
 #include <bg2e/math/linear_snapping.hpp>
 
-namespace bg2e_composer::workspaces::common {
+#include <array>
 
-class SnappingPreferences {
+namespace bg2e::ui {
+
+class BG2E_API SnappingWidget {
   public:
-    SnappingPreferences();
-    explicit SnappingPreferences(bg2e::app::Preferences& preferences);
-
-    bg2e::math::LinearSnapSettings settings() const;
-    bg2e::math::LinearSnapGesture beginGesture() const;
-
-    // Invalid edits leave the last valid settings in memory and in storage.
-    bool setSettings(bg2e::math::LinearSnapSettings settings);
+    bool draw(math::LinearSnapSettings& settings);
 
   private:
-    bg2e::app::Preferences& _preferences;
-    bg2e::math::LinearSnapSettings _settings;
+    std::array<char, 64> _stepText{};
+    bool _editingStep = false;
+    bool _focusStep = false;
 };
 
 }

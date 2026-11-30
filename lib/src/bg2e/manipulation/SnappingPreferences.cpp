@@ -16,16 +16,9 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "SnappingPreferences.hpp"
+#include <bg2e/manipulation/SnappingPreferences.hpp>
 
-#include <bg2e/app/PreferencesStore.hpp>
-
-namespace bg2e_composer::workspaces::common {
-
-SnappingPreferences::SnappingPreferences()
-    : SnappingPreferences(bg2e::app::PreferencesStore::instance().preferences("draw.bg2e_composer.snapping"))
-{
-}
+namespace bg2e::manipulation {
 
 SnappingPreferences::SnappingPreferences(bg2e::app::Preferences& preferences)
     : _preferences(preferences)

@@ -70,3 +70,4 @@
 #include <bg2e/ui/SceneResourcesWindow.hpp>
 
 #include <bg2e/ui/DrawableInstancesWindow.hpp>
+#include <bg2e/ui/SnappingWidget.hpp>

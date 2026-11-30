@@ -193,18 +193,6 @@ void EditorUi::drawVolumeTools()
         delegate->setVolumeHandleMode(static_cast<workspaces::volume::HandleMode>(mode));
     }
 
-    auto& preferences = delegate->snappingPreferences();
-    auto snapping = preferences.settings();
-    uint32_t alignment = snapping.mode == math::LinearSnapMode::Absolute ? 1 : 0;
-    const bool snapChanged = ui::Button::checkBox("Linear snapping", &snapping.enabled);
-    const bool stepChanged = ui::Numeric::number("Linear step", &snapping.step);
-    const bool alignmentChanged = ui::Value::comboBox("Grid alignment", {"Relative", "Absolute (world axes)"}, alignment);
-    snapping.mode = alignment == 1 ? math::LinearSnapMode::Absolute : math::LinearSnapMode::Relative;
-    if ((snapChanged || stepChanged || alignmentChanged) && preferences.setSettings(snapping))
-    {
-        delegate->selection()->setLinearSnapSettings(snapping);
-    }
-
     for (const auto kind : {PrimitiveKind::Cube, PrimitiveKind::Cylinder, PrimitiveKind::Sphere})
     {
         if (ui::Button::button(std::string("Add ") + kindName(kind)))

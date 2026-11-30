@@ -20,6 +20,7 @@
 
 #include <bg2e/app/FileDialog.hpp>
 #include <bg2e/app/Keyboard.hpp>
+#include <bg2e/app/PreferencesStore.hpp>
 #include <bg2e/db/scene_save_dialog.hpp>
 #include <bg2e/app/MessageBox.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
@@ -41,7 +42,9 @@ AppDelegate::AppDelegate()
 AppDelegate::AppDelegate(std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer> overlay,
     std::shared_ptr<workspaces::volume::PreviewOverlay> volumeOverlay)
     : DefaultRenderLoopDelegate(std::make_unique<bg2e::draw::RendererDeferred>(), configuration(overlay, volumeOverlay)),
-      _overlay(std::move(overlay)), _volumeOverlay(std::move(volumeOverlay))
+      _overlay(std::move(overlay)),
+      _snappingPreferences(bg2e::app::PreferencesStore::instance().preferences("draw.bg2e_composer.snapping")),
+      _volumeOverlay(std::move(volumeOverlay))
 {
     setContinuousRendering(true);
 }

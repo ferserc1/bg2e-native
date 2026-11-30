@@ -60,6 +60,28 @@ void Workspace::setToolBarHeight(uint32_t logicalHeight)
     updateWindows();
 }
 
+void Workspace::setViewportTools(std::function<void()> drawFunction)
+{
+    if (!drawFunction)
+    {
+        _viewportTools.reset();
+        return;
+    }
+
+    auto& window = _viewportTools.emplace();
+    window.setDrawFunction(std::move(drawFunction));
+    window.options = Window::Options{
+        .noTitleBar = true,
+        .noScrollbar = true,
+        .noMenu = true,
+        .noMove = true,
+        .noResize = true,
+        .noCollapse = true,
+        .noClose = true,
+        .autoResize = true,
+        .anchorTopRight = true};
+}
+
 void Workspace::draw()
 {
     if (_uiScale != UserInterface::getScale())
@@ -91,6 +113,15 @@ void Workspace::draw()
     if (_statusBar && _drawStatusBar)
     {
         _statusBar->draw();
+    }
+
+    if (_viewportTools)
+    {
+        const int right = _rightPanel && _drawRightPanel && _rightPanel->isOpen()
+            ? std::max(0, _rightPanel->positionX()) : static_cast<int>(_viewportWidth);
+        const int top = _toolBar && _drawToolBar && _toolBar->isOpen() ? _toolBar->height() : 0;
+        _viewportTools->setPosition(right, top);
+        _viewportTools->draw();
     }
 }
 

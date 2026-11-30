@@ -21,7 +21,6 @@
 #include <bg2e/ui/Button.hpp>
 #include <bg2e/ui/Text.hpp>
 #include <bg2e/ui/Layout.hpp>
-#include <bg2e/ui/Numeric.hpp>
 #include <bg2e/ui/Value.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/ui/ReflectionWidget.hpp>
@@ -46,18 +45,6 @@ void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegat
     {
         return;
     }
-    auto& preferences = delegate->snappingPreferences();
-    auto snapping = preferences.settings();
-    uint32_t alignment = snapping.mode == math::LinearSnapMode::Absolute ? 1 : 0;
-    const bool enabledChanged = ui::Button::checkBox("Translation snapping", &snapping.enabled);
-    const bool stepChanged = ui::Numeric::number("Linear step", &snapping.step);
-    const bool alignmentChanged = ui::Value::comboBox("Grid alignment", {"Relative", "Absolute (world axes)"}, alignment);
-    snapping.mode = alignment == 1 ? math::LinearSnapMode::Absolute : math::LinearSnapMode::Relative;
-    if ((enabledChanged || stepChanged || alignmentChanged) && preferences.setSettings(snapping))
-    {
-        delegate->selection()->setLinearSnapSettings(snapping);
-    }
-
     const auto weak = _delegate;
     _sceneTree.setRootNode(document->root.get());
     _sceneTree.setSelectionManager(delegate->selection().get());

@@ -30,7 +30,7 @@
 #include "SceneImporter.hpp"
 #include "ImportServer.hpp"
 #include "ImportSettings.hpp"
-#include "workspaces/common/SnappingPreferences.hpp"
+#include <bg2e/manipulation/SnappingPreferences.hpp>
 #include "workspaces/volume/DraftHistory.hpp"
 #include "workspaces/volume/PreviewOverlay.hpp"
 #include "workspaces/volume/OperandHandles.hpp"
@@ -105,7 +105,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         bool sourceIsZUp = false);
     void exportSelectedModels();
 
-    workspaces::common::SnappingPreferences& snappingPreferences()
+    bg2e::manipulation::SnappingPreferences& snappingPreferences()
     {
         return _snappingPreferences;
     }
@@ -417,7 +417,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     SceneImporter _imports;
     ImportServer _importServer;
     ImportSettings _importSettings;
-    workspaces::common::SnappingPreferences _snappingPreferences;
+    bg2e::manipulation::SnappingPreferences _snappingPreferences;
     std::unordered_map<std::string, std::shared_ptr<command::scene::ImportRecord>> _imported;
     std::unordered_map<std::string, uint64_t> _latestImportTokens;
     bool _importPublicationPending = false;

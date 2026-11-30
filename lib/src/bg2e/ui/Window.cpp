@@ -52,9 +52,10 @@ void Window::draw(
     {
         ImGui::SetNextWindowPos(
             ImVec2(float(_posX), float(_posY)),
-            options.noMove ? 0 : ImGuiCond_FirstUseEver);
+            options.noMove ? 0 : ImGuiCond_FirstUseEver,
+            ImVec2(options.anchorTopRight ? 1.0f : 0.0f, 0.0f));
     }
-    if (_width > 0 && _height > 0)
+    if (!options.autoResize && _width > 0 && _height > 0)
     {
         ImGui::SetNextWindowSize(
             ImVec2(float(_width), float(_height)),
@@ -92,6 +93,11 @@ void Window::draw()
 void Window::updateFlags()
 {
     _windowFlags = 0;
+    if (options.autoResize)
+    {
+        _windowFlags |= ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
+    }
+
     if (options.noTitleBar)
     {
         _windowFlags |= ImGuiWindowFlags_NoTitleBar;

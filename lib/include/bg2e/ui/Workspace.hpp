@@ -23,6 +23,8 @@
 #include <bg2e/ui/Window.hpp>
 #include <bg2e/ui/WorkspaceMask.hpp>
 
+#include <functional>
+#include <optional>
 #include <unordered_map>
 
 namespace bg2e {
@@ -40,6 +42,10 @@ class BG2E_API Workspace {
 
     void resize(uint32_t width, uint32_t height);
     void setToolBarHeight(uint32_t logicalHeight);
+
+    // Draw an optional tools row below the toolbar, anchored to the right of the viewport.
+    // Pass an empty callback to remove it.
+    void setViewportTools(std::function<void()> drawFunction);
 
     // To use the workspace draw function, the workspace windows must have
     // a draw lambda function configured
@@ -245,6 +251,9 @@ class BG2E_API Workspace {
     void updateWindows();
 
     uint32_t getPanelSize(PanelSize& size, uint32_t vpSize);
+
+  private:
+    std::optional<Window> _viewportTools;
 };
 
 class BG2E_API WorkspaceCollection {

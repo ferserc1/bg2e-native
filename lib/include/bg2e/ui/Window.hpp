@@ -53,6 +53,8 @@ class BG2E_API Window {
         int minHeight = 0;
         int maxWidth = std::numeric_limits<int>::max();
         int maxHeight = std::numeric_limits<int>::max();
+        bool autoResize = false;
+        bool anchorTopRight = false;
     };
 
     Options options;
