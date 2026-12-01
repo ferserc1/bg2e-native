@@ -527,7 +527,8 @@ bool supportedProperty(Component& component, const bg2e::ui::ReflectionEditInten
             {
                 // Geometry Builder does not write the transform. This adapter
                 // captures the matrix independently of the recipe and output.
-                if (!supportedComponent(*entry.second) && typeid(*entry.second) != typeid(GeometryBuilderComponent))
+                const auto& ownedComponent = *entry.second;
+                if (!supportedComponent(ownedComponent) && typeid(ownedComponent) != typeid(GeometryBuilderComponent))
                 {
                     return false;
                 }

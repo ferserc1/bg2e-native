@@ -40,7 +40,10 @@ if(MSVC)
     target_compile_definitions(bg2e_manifold PRIVATE NOMINMAX)
     target_compile_options(bg2e_manifold PRIVATE /bigobj /fp:precise)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(bg2e_manifold PRIVATE -ffp-contract=off)
+    target_compile_options(bg2e_manifold PRIVATE
+        -ffp-contract=off
+        "$<$<CXX_COMPILER_ID:AppleClang,Clang>:-Wno-shorten-64-to-32>"
+    )
 endif()
 
 # bg2io

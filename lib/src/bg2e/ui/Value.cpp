@@ -20,6 +20,7 @@
 
 #include <cstring>
 #include <algorithm>
+#include <limits>
 
 #include <imgui.h>
 
@@ -127,6 +128,12 @@ bool Value::comboBox(
     bool sameLine,
     bool fitPreview)
 {
+    if (items.empty() || items.size() > std::numeric_limits<uint32_t>::max())
+    {
+        return false;
+    }
+
+    const auto itemCount = static_cast<uint32_t>(items.size());
     if (sameLine)
     {
         ImGui::SameLine();
@@ -138,18 +145,14 @@ bool Value::comboBox(
         flags |= ImGuiComboFlags_WidthFitPreview;
     }
     bool changed = false;
-    if (selected < 0)
+    if (selected >= itemCount)
     {
-        selected = 0;
-    }
-    if (selected >= items.size())
-    {
-        selected = items.size() - 1;
+        selected = itemCount - 1;
     }
     auto selectedLabel = std::to_string(selected) + ": " + items[selected];
     if (ImGui::BeginCombo(label.c_str(), selectedLabel.c_str(), flags))
     {
-        for (uint32_t idx = 0; idx < static_cast<uint32_t>(items.size()); ++idx)
+        for (uint32_t idx = 0; idx < itemCount; ++idx)
         {
             const bool isSelected = selected == idx;
             auto label = std::to_string(idx) + ": " + items[idx];

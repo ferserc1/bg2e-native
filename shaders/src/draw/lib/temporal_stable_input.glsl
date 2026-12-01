@@ -24,8 +24,8 @@ vec4 stableGICurrent(ivec2 pixel, vec3 centerPosition, vec3 centerNormal)
         return texelFetch(sampler2D(currentImage,nearestSampler),pixel,0);
     }
     vec2 currentUV = (vec2(pixel)+0.5)/vec2(dataBlock.extent.zw)+dataBlock.stableJitter.xy;
-    ivec2 centerReceiver = clamp(ivec2(currentUV*vec2(dataBlock.extent.xy)),ivec2(0),ivec2(dataBlock.extent.xy)-1);
 #if TEMPORAL_METADATA
+    ivec2 centerReceiver = clamp(ivec2(currentUV*vec2(dataBlock.extent.xy)),ivec2(0),ivec2(dataBlock.extent.xy)-1);
     uint centerToken = texelFetch(usampler2D(tokenImage,nearestSampler),centerReceiver,0).r;
 #endif
     vec2 q = currentUV*vec2(dataBlock.extent.zw)-0.5;

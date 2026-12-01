@@ -423,7 +423,7 @@ UvSurfaceDiagnostic UvSurfacePass::readDiagnostic(const UvSurfaceResult& result)
         {
             for (size_t pixel = 0; pixel < pixels; ++pixel)
             {
-                for (size_t channel = 0; channel < 4; ++channel)
+                for (glm::vec4::length_type channel = 0; channel < glm::vec4::length(); ++channel)
                 {
                     uint16_t bits;
                     std::memcpy(&bits,bytes.data()+(pixel*4+channel)*2,2);

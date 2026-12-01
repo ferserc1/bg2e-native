@@ -30,8 +30,8 @@ float4 stableGICurrent(int2 pixel, float3 centerPosition, float3 centerNormal,
         return currentImage.read(uint2(pixel));
     }
     float2 currentUV = (float2(pixel)+0.5)/float2(dataBlock.extent.zw)+dataBlock.stableJitter.xy;
-    int2 centerReceiver = clamp(int2(currentUV*float2(dataBlock.extent.xy)),int2(0),int2(dataBlock.extent.xy)-1);
 #if TEMPORAL_METADATA
+    int2 centerReceiver = clamp(int2(currentUV*float2(dataBlock.extent.xy)),int2(0),int2(dataBlock.extent.xy)-1);
     uint centerToken = tokenImage.read(uint2(centerReceiver)).r;
 #endif
     float2 q = currentUV*float2(dataBlock.extent.zw)-0.5;
