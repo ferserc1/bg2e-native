@@ -105,5 +105,32 @@ void Layout::endChild()
     ImGui::EndChild();
 }
 
+bool Layout::beginTable(const std::string& id, std::initializer_list<const char*> headers)
+{
+    if (headers.size() == 0 || !ImGui::BeginTable(id.c_str(), static_cast<int>(headers.size()),
+        ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings))
+    {
+        return false;
+    }
+    for (auto header = headers.begin(); header != headers.end(); ++header)
+    {
+        const auto sizing = header + 1 == headers.end() ? ImGuiTableColumnFlags_WidthStretch :
+            ImGuiTableColumnFlags_WidthFixed;
+        ImGui::TableSetupColumn(*header, sizing);
+    }
+    ImGui::TableHeadersRow();
+    return true;
+}
+
+void Layout::nextTableColumn()
+{
+    ImGui::TableNextColumn();
+}
+
+void Layout::endTable()
+{
+    ImGui::EndTable();
+}
+
 }
 }

@@ -134,7 +134,7 @@ bool AppDelegate::beginVolumeHandle(glm::ivec2 position)
     {
         auto* camera = _stage->camera();
         if (!camera || !_volume->handles->beginTransform(std::get<manipulation::TransformHandle>(*target),
-            *camera, gizmoCursor(*input, *camera)))
+            *camera, gizmoCursor(*input, *camera), _snappingPreferences.settings()))
         {
             return false;
         }

@@ -215,7 +215,8 @@ void OperandHandles::append(std::vector<draw::pipeline::OverlayDraw>& result,
     }
 }
 
-bool OperandHandles::beginTransform(TransformHandle handle, const scene::CameraComponent& camera, glm::ivec2 cursor)
+bool OperandHandles::beginTransform(TransformHandle handle, const scene::CameraComponent& camera,
+    glm::ivec2 cursor, math::LinearSnapSettings snapping)
 {
     auto copy = std::dynamic_pointer_cast<scene::CameraComponent>(camera.clone());
     if (_camera->camera())
@@ -225,6 +226,7 @@ bool OperandHandles::beginTransform(TransformHandle handle, const scene::CameraC
     _camera->addComponent(copy);
     _camera->transform()->setMatrix(glm::inverse(camera.viewMatrix()));
     _privateScene.setMainCamera(copy.get());
+    _gizmo->setLinearSnapSettings(snapping);
     _gizmo->beginTransform(handle, cursor.x, cursor.y);
     return transforming();
 }

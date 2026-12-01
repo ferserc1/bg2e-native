@@ -54,8 +54,11 @@ class EditorUi final : public bg2e::ui::UserInterfaceDelegate, public std::enabl
     std::string _newVolumeMaterialName;
     bool _releaseWorkspaceFocus = false;
     std::unique_ptr<bg2e::ui::EditSession> _volumeTransformEdit;
+
+    void drawVolumeViewportTools(AppDelegate& delegate);
     void drawVolumeTools();
     void drawVolumeMaterials(AppDelegate& delegate);
+
     bg2e::ui::WorkspaceCollection _workspaces;
 };
 

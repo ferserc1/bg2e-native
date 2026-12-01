@@ -132,6 +132,12 @@ class BG2E_API Vector {
         float max = 0.0f,
         bool sameLine = false);
 
+    static bool dragVec3(
+        const std::string& label,
+        glm::dvec3& value,
+        float speed = 0.1f,
+        bool sameLine = false);
+
     static bool dragVec4(
         const std::string& label,
         float* value,

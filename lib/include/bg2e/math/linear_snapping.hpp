@@ -28,11 +28,13 @@ struct LinearSnapSettings {
     bool enabled = false;
     LinearSnapMode mode = LinearSnapMode::Relative;
     double step = 0.05;
+    double angleStepDegrees = 22.5;
 
     bool valid() const
     {
         return (mode == LinearSnapMode::Relative || mode == LinearSnapMode::Absolute) &&
-            std::isfinite(step) && step > 0.0;
+            std::isfinite(step) && step > 0.0 &&
+            std::isfinite(angleStepDegrees) && angleStepDegrees > 0.0;
     }
 };
 

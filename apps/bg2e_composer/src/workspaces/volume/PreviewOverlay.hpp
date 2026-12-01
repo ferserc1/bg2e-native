@@ -73,6 +73,7 @@ class PreviewOverlay final : public bg2e::draw::pipeline::OverlayPass {
 
     bg2e::draw::Engine* _engine = nullptr;
     std::uint64_t _epoch = 0;
+    bg2e::draw::pipeline::MeshOverlayPass _solidGraphics;
     bg2e::draw::pipeline::MeshOverlayPass _graphics;
     bg2e::draw::pipeline::MeshOverlayPass _boundaries;
     std::vector<OperandMeshes> _operands;

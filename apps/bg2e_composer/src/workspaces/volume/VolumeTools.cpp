@@ -24,14 +24,16 @@
 #include <bg2e/ui/Button.hpp>
 #include <bg2e/ui/Group.hpp>
 #include <bg2e/ui/Image.hpp>
-#include <bg2e/ui/Numeric.hpp>
+#include <bg2e/ui/Layout.hpp>
 #include <bg2e/ui/Text.hpp>
 #include <bg2e/ui/UserInterface.hpp>
 #include <bg2e/ui/Value.hpp>
+#include <bg2e/ui/Vector.hpp>
 
 #include <algorithm>
 #include <any>
 #include <array>
+#include <utility>
 
 namespace bg2e_composer {
 
@@ -81,23 +83,13 @@ glm::dmat3 rotationFrame(const glm::mat4& transform)
 bool transformControls(Primitive& primitive, const glm::dmat4& world, DimensionHandle selected)
 {
     auto& matrix = primitive.localTransform;
-    constexpr std::array names{"X", "Y", "Z"};
-    bool changed = false;
-    for (int axis = 0; axis < 3; ++axis)
-    {
-        changed = ui::Numeric::drag(std::string("Position ") + names[axis], &matrix[3][axis], 0.02f) || changed;
-    }
+    bool changed = ui::Vector::dragVec3("Position", &matrix[3].x, 0.02f);
 
     const auto frame = rotationFrame(matrix);
     glm::dvec3 angles;
     glm::extractEulerAngleXYZ(glm::dmat4(frame), angles.x, angles.y, angles.z);
     angles = glm::degrees(angles);
-    bool rotated = false;
-    for (int axis = 0; axis < 3; ++axis)
-    {
-        rotated = ui::Numeric::drag(std::string("Rotation ") + names[axis], &angles[axis], 0.25f) || rotated;
-    }
-    if (rotated)
+    if (ui::Vector::dragVec3("Rotation", angles, 0.25f))
     {
         const auto radians = glm::radians(angles);
         const auto rotation = glm::dmat3(glm::eulerAngleXYZ(radians.x, radians.y, radians.z)) * glm::transpose(frame);
@@ -108,17 +100,32 @@ bool transformControls(Primitive& primitive, const glm::dmat4& world, DimensionH
         changed = true;
     }
 
+    std::array<DimensionHandle, 3> handles;
+    glm::dvec3 originalExtents{0.0};
     for (int axis = 0; axis < 3; ++axis)
     {
-        const auto handle = static_cast<int>(selected) / 2 == axis ?
+        handles[axis] = static_cast<int>(selected) / 2 == axis ?
             selected : static_cast<DimensionHandle>(2 * axis + 1);
-        const auto gesture = DimensionGesture::begin(primitive, handle, world, {});
-        if (gesture)
+        if (const auto gesture = DimensionGesture::begin(primitive, handles[axis], world, {}))
         {
-            auto extent = gesture->anchor().extent;
-            if (ui::Numeric::drag(std::string("Dimension ") + names[axis], &extent, 0.02f))
+            originalExtents[axis] = gesture->anchor().extent;
+        }
+    }
+
+    auto extents = originalExtents;
+    if (ui::Vector::dragVec3("Dimension", extents, 0.02f))
+    {
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (extents[axis] == originalExtents[axis])
             {
-                if (const auto transformed = gesture->setExtent(extent))
+                continue;
+            }
+
+            // Start from the current matrix so edits to multiple axes compose.
+            if (const auto gesture = DimensionGesture::begin(primitive, handles[axis], world, {}))
+            {
+                if (const auto transformed = gesture->setExtent(extents[axis]))
                 {
                     matrix = *transformed;
                     changed = true;
@@ -129,6 +136,30 @@ bool transformControls(Primitive& primitive, const glm::dmat4& world, DimensionH
     return changed;
 }
 
+}
+
+void EditorUi::drawVolumeViewportTools(AppDelegate& delegate)
+{
+    using workspaces::volume::HandleMode;
+    struct Tool {
+        const char* label;
+        HandleMode mode;
+    };
+    constexpr Tool tools[] = {
+        {"Translate", HandleMode::Translate},
+        {"Rotate", HandleMode::Rotate},
+        {"Dimensions", HandleMode::Dimensions}
+    };
+    const auto activeMode = delegate.volumeHandleMode();
+    bool sameLine = false;
+    for (const auto& tool : tools)
+    {
+        if (bg2e::ui::Button::button(tool.label, sameLine, tool.mode == activeMode))
+        {
+            delegate.setVolumeHandleMode(tool.mode);
+        }
+        sameLine = true;
+    }
 }
 
 void EditorUi::drawVolumeTools()
@@ -171,11 +202,12 @@ void EditorUi::drawVolumeTools()
     {
         delegate->setVolumeMaterialTool(false);
     }
-    if (ui::Button::button("Surface Materials", false, material || !groupsAvailable))
+    if (ui::Button::button("Surface Materials", true, material || !groupsAvailable))
     {
         session.cancel();
         delegate->setVolumeMaterialTool(true);
     }
+    ui::Text::separator();
     const auto status = delegate->volumePreviewStatus();
     if (!status.empty())
     {
@@ -187,15 +219,10 @@ void EditorUi::drawVolumeTools()
         return;
     }
 
-    auto mode = static_cast<uint32_t>(delegate->volumeHandleMode());
-    if (ui::Value::comboBox("Viewport tool", {"Translate", "Rotate", "Dimensions"}, mode))
-    {
-        delegate->setVolumeHandleMode(static_cast<workspaces::volume::HandleMode>(mode));
-    }
-
+    ui::Text::text("Add:");
     for (const auto kind : {PrimitiveKind::Cube, PrimitiveKind::Cylinder, PrimitiveKind::Sphere})
     {
-        if (ui::Button::button(std::string("Add ") + kindName(kind)))
+        if (ui::Button::button(kindName(kind), true))
         {
             session.cancel();
             delegate->editVolumeDraft([kind](auto& draft)
@@ -210,29 +237,68 @@ void EditorUi::drawVolumeTools()
         }
     }
 
+    ui::Text::separator();
     const auto* draft = delegate->volumeDraft();
     std::optional<PrimitiveId> selected;
     std::optional<PrimitiveId> hovered;
+    std::optional<std::pair<PrimitiveId, std::size_t>> move;
     const auto viewportHovered = delegate->viewportHoveredVolumeOperand();
-    for (const auto& operand : draft->recipe.operands())
+    if (ui::Layout::beginTable("Volume primitives", {"Primitive", "Operation", "Actions"}))
     {
-        ui::Group::pushId(std::to_string(operand.id));
-        const auto label = operand.primitive.label.empty() ? kindName(operand.primitive.kind) : operand.primitive.label;
-        if (ui::Button::button(label + " · " + operationName(operand.operation), false, operand.id == draft->activeOperand))
+        const auto& operands = draft->recipe.operands();
+        for (std::size_t index = 0; index < operands.size(); ++index)
         {
-            selected = operand.id;
+            const auto& operand = operands[index];
+            ui::Group::pushId(std::to_string(operand.id));
+            const auto trackHover = [&]
+            {
+                if (ui::UserInterface::lastItemHovered())
+                {
+                    hovered = operand.id;
+                }
+            };
+            ui::Layout::nextTableColumn();
+            ui::Text::text(kindName(operand.primitive.kind));
+            trackHover();
+
+            ui::Layout::nextTableColumn();
+            ui::Text::text(operationName(operand.operation));
+            trackHover();
+
+            ui::Layout::nextTableColumn();
+            const auto label = operand.primitive.label.empty() ? kindName(operand.primitive.kind) : operand.primitive.label;
+            if (ui::Button::button(label + "###Select", false, operand.id == draft->activeOperand))
+            {
+                selected = operand.id;
+            }
+            trackHover();
+            if (ui::Button::button("Up", true, index == 0))
+            {
+                move = std::pair{operand.id, index - 1};
+            }
+            trackHover();
+            if (ui::Button::button("Down", true, index + 1 == operands.size()))
+            {
+                move = std::pair{operand.id, index + 1};
+            }
+            trackHover();
+            if (operand.id == viewportHovered)
+            {
+                ui::Text::text("←", true);
+            }
+            ui::Group::popId();
         }
-        if (ui::UserInterface::lastItemHovered())
-        {
-            hovered = operand.id;
-        }
-        if (operand.id == viewportHovered)
-        {
-            ui::Text::text("←", true);
-        }
-        ui::Group::popId();
+        ui::Layout::endTable();
     }
+
     delegate->hoverVolumeOperand(hovered);
+    if (move)
+    {
+        session.cancel();
+        const auto [operandId, destination] = *move;
+        delegate->editVolumeDraft([&](auto& next) { return next.recipe.move(operandId, destination); });
+        draft = delegate->volumeDraft();
+    }
     if (selected)
     {
         session.cancel();
@@ -252,7 +318,6 @@ void EditorUi::drawVolumeTools()
         return;
     }
     const auto index = static_cast<std::size_t>(active - operands.begin());
-    const auto count = operands.size();
     const auto operation = active->operation;
     auto primitive = active->primitive;
     auto edit = [&](const std::function<bool(workspaces::volume::Draft&)>& action)
@@ -260,16 +325,9 @@ void EditorUi::drawVolumeTools()
         session.cancel();
         delegate->editVolumeDraft(action);
     };
-    if (ui::Button::button("Move Up", false, index == 0))
-    {
-        edit([&](auto& next) { return next.recipe.move(id, index - 1); });
-        return;
-    }
-    if (ui::Button::button("Move Down", true, index + 1 == count))
-    {
-        edit([&](auto& next) { return next.recipe.move(id, index + 1); });
-        return;
-    }
+    ui::Text::separator();
+    const auto label = primitive.label.empty() ? kindName(primitive.kind) : primitive.label;
+    ui::Text::text("Selected Primitive: " + label);
     if (ui::Button::button("Duplicate"))
     {
         edit([&](auto& next)

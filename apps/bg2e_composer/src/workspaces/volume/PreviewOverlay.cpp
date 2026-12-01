@@ -122,13 +122,16 @@ glm::vec4 groupPreviewColor(std::optional<geobuild::GroupId> group)
 }
 
 PreviewOverlay::PreviewOverlay(std::filesystem::path shaderRoot)
-    : _graphics({.shaderRoot = shaderRoot, .highlightLines = false, .highlightDepthTest = true}),
+    : _solidGraphics({.shaderRoot = shaderRoot, .highlightShader = "draw/volume_preview/normal",
+          .highlightLines = false, .highlightDepthTest = true, .highlightBlend = false}),
+      _graphics({.shaderRoot = shaderRoot, .highlightLines = false, .highlightDepthTest = true}),
       _boundaries({.shaderRoot = std::move(shaderRoot), .highlightDepthTest = true})
 {
 }
 
 void PreviewOverlay::initialize(draw::Engine& engine, const draw::pipeline::OverlayConfiguration& config)
 {
+    _solidGraphics.initialize(engine, config);
     _graphics.initialize(engine, config);
     _boundaries.initialize(engine, config);
     _engine = &engine;
@@ -144,6 +147,7 @@ void PreviewOverlay::attachScene(std::shared_ptr<scene::Node>)
 
 void PreviewOverlay::resize(const draw::pipeline::OverlayConfiguration& config)
 {
+    _solidGraphics.resize(config);
     _graphics.resize(config);
     _boundaries.resize(config);
 }
@@ -364,7 +368,7 @@ std::uint64_t PreviewOverlay::epoch() const
 
 void PreviewOverlay::record(const draw::pipeline::OverlayContext& context)
 {
-    draw::pipeline::OverlayDrawList draws, boundaries;
+    draw::pipeline::OverlayDrawList solid, draws, boundaries;
     if (_solid || !_operands.empty())
     {
         for (const auto& item : context.queue.items())
@@ -374,7 +378,12 @@ void PreviewOverlay::record(const draw::pipeline::OverlayContext& context)
         if (_solid)
         {
             draws.occluders.push_back({_solid, 0, _world, {1, 1, 1, 1}});
-            if (!_materialTool || _regionColors.empty())
+            if (!_materialTool)
+            {
+                solid.occluders = draws.occluders;
+                solid.highlights.push_back({_solid, 0, _world});
+            }
+            else if (_regionColors.empty())
             {
                 draws.highlights.push_back({_solid, 0, _world, groupPreviewColor(std::nullopt)});
             }
@@ -431,6 +440,7 @@ void PreviewOverlay::record(const draw::pipeline::OverlayContext& context)
         _handles->append(draws.transformGizmos, context.view, context.projection);
     }
     // Empty draws also retire this frame slot's previous preview geometry.
+    _solidGraphics.record(context, solid);
     _graphics.record(context, draws);
     _boundaries.record(context, boundaries);
 }
@@ -439,6 +449,7 @@ void PreviewOverlay::cleanup()
 {
     _boundaries.cleanup();
     _graphics.cleanup();
+    _solidGraphics.cleanup();
     _handles.reset();
     clear();
     _engine = nullptr;

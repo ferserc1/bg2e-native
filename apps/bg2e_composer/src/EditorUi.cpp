@@ -23,6 +23,7 @@
 
 #include <bg2e/app/MainLoop.hpp>
 #include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/ui/Layout.hpp>
 #include <bg2e/ui/SnappingWidget.hpp>
 #include <bg2e/ui/UserInterface.hpp>
 
@@ -72,7 +73,15 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
         };
     };
     _scene->layout().setViewportTools(makeSnappingDrawer());
-    _volume.setViewportTools(makeSnappingDrawer());
+    _volume.setViewportTools([this, drawSnapping = makeSnappingDrawer()]
+    {
+        if (const auto delegate = _delegate.lock(); delegate && !delegate->volumeMaterialTool())
+        {
+            drawVolumeViewportTools(*delegate);
+            bg2e::ui::Layout::sameLine();
+        }
+        drawSnapping();
+    });
 
     _workspaces.registerActions({
         {

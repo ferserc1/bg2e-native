@@ -44,7 +44,7 @@ class OperandHandles {
         const glm::mat4& view, const glm::mat4& projection) const;
 
     bool beginTransform(bg2e::manipulation::TransformHandle handle, const bg2e::scene::CameraComponent& camera,
-        glm::ivec2 cursor);
+        glm::ivec2 cursor, bg2e::math::LinearSnapSettings snapping);
     void updateTransform(glm::ivec2 cursor);
     void endTransform(bool cancel);
     bool transforming() const;

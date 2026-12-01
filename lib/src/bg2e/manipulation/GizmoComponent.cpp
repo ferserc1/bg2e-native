@@ -579,7 +579,8 @@ void GizmoComponent::beginTransform(TransformHandle handle, int mouseX, int mous
     // For rotation: compute initial intersection with the perpendicular plane
     if (handle >= TransformHandle::RotateX && handle <= TransformHandle::RotateZ)
     {
-        auto node = _ownerReference.lock();
+        _rotationSnapStepRadians = _linearSnapSettings.enabled
+            ? glm::radians(_linearSnapSettings.angleStepDegrees) : 0.0;
         auto scene = node->scene();
         _initialIntersection = intersectPlane(scene, _worldAxis, _initialWorldPos, mouseX, mouseY);
     }
@@ -657,6 +658,19 @@ void GizmoComponent::updateTransform(scene::Scene* scene, int mouseX, int mouseY
         float angle = std::atan2(
             glm::dot(_worldAxis, glm::cross(v0, v1)),
             glm::dot(v0, v1));
+        if (_rotationSnapStepRadians > 0.0)
+        {
+            const double snapped = std::round(angle / _rotationSnapStepRadians) * _rotationSnapStepRadians;
+            if (snapped == 0.0)
+            {
+                transform->setMatrix(_initialLocalMatrix);
+                break;
+            }
+            if (std::isfinite(snapped))
+            {
+                angle = static_cast<float>(snapped);
+            }
+        }
         glm::mat3 R_delta = glm::mat3(glm::rotate(glm::mat4(1.0f), angle, _localAxis));
         auto t = scene::TransformComponent::extractTranslation(_initialLocalMatrix);
         auto newRotation = R_delta * _localRotation;
@@ -775,6 +789,7 @@ void GizmoComponent::finishTransform(bool cancel)
     }
 
     _linearSnapGesture.reset();
+    _rotationSnapStepRadians = 0.0;
     _worldGridAxis = -1;
     _activeHandle = TransformHandle::None;
     _transformReference.reset();

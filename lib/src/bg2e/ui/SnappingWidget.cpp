@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <locale>
@@ -158,7 +159,33 @@ bool SnappingWidget::draw(math::LinearSnapSettings& settings)
         settings.mode = absolute ? math::LinearSnapMode::Absolute : math::LinearSnapMode::Relative;
         changed = true;
     }
-    ImGui::SetItemTooltip("Align snapping to the world axes");
+    ImGui::SetItemTooltip("Align linear snapping to the world axes");
+
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Angle");
+    ImGui::SameLine();
+    const auto anglePreview = std::format("{}°", settings.angleStepDegrees);
+    if (ImGui::BeginCombo("##Angle step", anglePreview.c_str(),
+        ImGuiComboFlags_WidthFitPreview | ImGuiComboFlags_PopupAlignLeft))
+    {
+        for (const double step : {90.0, 45.0, 22.5, 11.25})
+        {
+            const bool selected = settings.angleStepDegrees == step;
+            const auto label = std::format("{}°", step);
+            if (ImGui::Selectable(label.c_str(), selected))
+            {
+                settings.angleStepDegrees = step;
+                changed |= !selected;
+            }
+            if (selected)
+            {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+
     ImGui::PopID();
     return changed;
 }

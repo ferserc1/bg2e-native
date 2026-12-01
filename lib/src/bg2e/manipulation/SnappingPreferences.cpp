@@ -35,6 +35,12 @@ SnappingPreferences::SnappingPreferences(bg2e::app::Preferences& preferences)
     {
         _settings = loaded;
     }
+    loaded = _settings;
+    loaded.angleStepDegrees = preferences.get<double>("angleStepDegrees", _settings.angleStepDegrees);
+    if (loaded.valid())
+    {
+        _settings = loaded;
+    }
 }
 
 bg2e::math::LinearSnapSettings SnappingPreferences::settings() const
@@ -57,6 +63,7 @@ bool SnappingPreferences::setSettings(bg2e::math::LinearSnapSettings settings)
     _preferences.set<bool>("enabled", settings.enabled);
     _preferences.set("mode", settings.mode == bg2e::math::LinearSnapMode::Absolute ? "absolute" : "relative");
     _preferences.set<double>("linearStep", settings.step);
+    _preferences.set<double>("angleStepDegrees", settings.angleStepDegrees);
     _settings = settings;
     return true;
 }

@@ -21,6 +21,7 @@
 #include <bg2e/common.hpp>
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 
 namespace bg2e {
@@ -47,6 +48,10 @@ class BG2E_API Layout {
     static float getContentRegionAvailHeight();
     static void beginChild(const std::string& id, float width = 0.0f, float height = 0.0f, bool border = true);
     static void endChild();
+
+    static bool beginTable(const std::string& id, std::initializer_list<const char*> headers);
+    static void nextTableColumn();
+    static void endTable();
 };
 
 }

@@ -248,6 +248,7 @@ class BG2E_API GizmoComponent : public scene::DrawableComponent {
 
     math::LinearSnapSettings _linearSnapSettings;
     std::optional<math::LinearSnapGesture> _linearSnapGesture;
+    double _rotationSnapStepRadians = 0.0;
     glm::vec3 _localUnitsPerWorldUnit{0.0f};
     int _worldGridAxis = -1;
 

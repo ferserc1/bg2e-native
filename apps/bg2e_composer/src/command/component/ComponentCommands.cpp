@@ -21,6 +21,7 @@
 #include <bg2e/reflection/Registry.hpp>
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <cstdio>
 #include <algorithm>
@@ -524,7 +525,9 @@ bool supportedProperty(Component& component, const bg2e::ui::ReflectionEditInten
         {
             for (const auto& entry : node->components())
             {
-                if (!supportedComponent(*entry.second))
+                // Geometry Builder does not write the transform. This adapter
+                // captures the matrix independently of the recipe and output.
+                if (!supportedComponent(*entry.second) && typeid(*entry.second) != typeid(GeometryBuilderComponent))
                 {
                     return false;
                 }

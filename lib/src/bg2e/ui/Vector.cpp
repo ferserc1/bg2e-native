@@ -249,6 +249,19 @@ bool Vector::dragVec3(
     return ImGui::DragFloat3(label.c_str(), value, speed, min, max);
 }
 
+bool Vector::dragVec3(
+    const std::string& label,
+    glm::dvec3& value,
+    float speed,
+    bool sameLine)
+{
+    if (sameLine)
+    {
+        ImGui::SameLine();
+    }
+    return ImGui::DragScalarN(label.c_str(), ImGuiDataType_Double, &value.x, 3, speed);
+}
+
 bool Vector::dragVec4(
     const std::string& label,
     float* value,
