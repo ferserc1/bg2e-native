@@ -57,6 +57,7 @@ class EditorUi final : public bg2e::ui::UserInterfaceDelegate, public std::enabl
 
     void drawVolumeViewportTools(AppDelegate& delegate);
     void drawVolumeTools();
+    void editVolumePrimitive(bool duplicate);
     void drawVolumeMaterials(AppDelegate& delegate);
 
     bg2e::ui::WorkspaceCollection _workspaces;

@@ -20,7 +20,10 @@
 #include "workspaces/volume/ViewportOcclusion.hpp"
 
 #include <bg2e/draw/RendererDeferred.hpp>
+#include <bg2e/gpu/Device.hpp>
+#include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
+#include <bg2e/scene/TransformComponent.hpp>
 
 #include <algorithm>
 
@@ -30,6 +33,140 @@ namespace {
 
 using Event = workspaces::volume::ViewportGesture::Event;
 
+std::shared_ptr<bg2e::scene::Node> makeVolumeAnalysisNode(bg2e::draw::Engine& engine,
+    const bg2e::geobuild::EvaluatedGeometry& geometry, const glm::mat4& world)
+{
+    using namespace bg2e;
+    auto mesh = std::make_shared<draw::Drawable::Mesh>();
+    mesh->vertices.reserve(geometry.positions.size());
+    for (const auto& position : geometry.positions)
+    {
+        geo::Vertex vertex{};
+        vertex.position = glm::vec3(position);
+        mesh->vertices.push_back(vertex);
+    }
+    mesh->indices.assign(geometry.indices.begin(), geometry.indices.end());
+    mesh->submeshes.push_back({0, static_cast<uint32_t>(mesh->indices.size())});
+
+    auto drawable = std::make_shared<draw::Drawable>();
+    drawable->setName("volume-view-analysis-result");
+    drawable->setMesh(std::move(mesh));
+    drawable->setRayTracingEnabled(false);
+    drawable->load(&engine);
+
+    auto node = std::make_shared<scene::Node>("Volume preview");
+    node->addComponent(new scene::TransformComponent(world));
+    node->addComponent(new scene::DrawableComponent(std::move(drawable)));
+    return node;
+}
+
+}
+
+bool AppDelegate::volumeViewAvailable(VolumeViewAction action) const
+{
+    const auto* draft = volumeDraft();
+    if (!draft || _pendingIo || _workspaceTransition || _volume->handleDrag || _volume->gesture.active() ||
+        !_stage->orbitCamera() || !_stage->camera() || !_stage->camera()->projection())
+    {
+        return false;
+    }
+    if (action == VolumeViewAction::Reset)
+    {
+        return true;
+    }
+    if (_volume->previewRevision != _volume->draftRevision)
+    {
+        return false;
+    }
+    if (action == VolumeViewAction::FrameSelection)
+    {
+        return draft->activeOperand && _volume->previewOperands && draft->recipe.find(*draft->activeOperand);
+    }
+    return _engine && _engine->device() && _volume->previewRegions &&
+        !_volume->previewRegions->geometry->indices.empty();
+}
+
+void AppDelegate::changeVolumeView(VolumeViewAction action)
+{
+    if (!volumeViewAvailable(action))
+    {
+        return;
+    }
+    enqueueRendererUpdate(rendererGeneration(),
+        [weak = weak_from_this(), epoch = _workspaceInputEpoch, action](bg2e::draw::Renderer& renderer)
+    {
+        const auto owner = weak.lock();
+        if (!owner || owner->_workspaceInputEpoch != epoch || !owner->volumeViewAvailable(action))
+        {
+            return;
+        }
+        auto& session = *owner->_volume;
+        session.viewStatus.clear();
+        try
+        {
+            switch (action)
+            {
+            case VolumeViewAction::Reset:
+                owner->_stage->resetCamera();
+                break;
+            case VolumeViewAction::FrameSelection:
+            {
+                const auto& previews = session.previewOperands->previews();
+                const auto id = *owner->volumeDraft()->activeOperand;
+                const auto preview = std::ranges::find(previews, id, &bg2e::geobuild::OperandPreview::id);
+                if (preview == previews.end() || preview->positions.empty())
+                {
+                    return;
+                }
+                const glm::dmat4 world(owner->volumeWorldMatrix());
+                auto min = glm::dvec3(world * glm::dvec4(preview->positions.front(), 1.0));
+                auto max = min;
+                for (const auto& position : preview->positions)
+                {
+                    const auto point = glm::dvec3(world * glm::dvec4(position, 1.0));
+                    min = glm::min(min, point);
+                    max = glm::max(max, point);
+                }
+                if (!owner->_stage->frameBounds(glm::vec3((min + max) * 0.5), glm::vec3((max - min) * 0.5)))
+                {
+                    session.viewStatus = "Could not frame the active primitive";
+                    return;
+                }
+                break;
+            }
+            case VolumeViewAction::AnalyzeBestView:
+            {
+                auto& engine = *owner->_engine;
+                bg2e::gpu::Device::ResourceUpdateScope resources(*engine.device());
+                const auto node = makeVolumeAnalysisNode(engine, *session.previewRegions->geometry,
+                    owner->volumeWorldMatrix());
+                const auto samples = owner->_stage->analyzeBestView(node.get());
+                const auto* best = bg2e::utils::ViewpointAnalyzer::bestSample(samples);
+                if (!best || !best->analysis.visiblePixelCount)
+                {
+                    session.viewStatus = "Camera analysis found no visible volume geometry";
+                    return;
+                }
+                owner->_stage->applyViewpoint(best->camera);
+                session.viewStatus = "Applied the best of " + std::to_string(samples.size()) + " views";
+                break;
+            }
+            }
+        }
+        catch (const std::exception& error)
+        {
+            session.viewStatus = error.what();
+            return;
+        }
+        owner->sampleNavigation(false);
+        owner->clearVolumeViewportHover();
+        renderer.invalidateHistories();
+    });
+}
+
+std::string AppDelegate::volumeViewStatus() const
+{
+    return volumeSessionActive() ? _volume->viewStatus : std::string{};
 }
 
 std::optional<bg2e::geobuild::PrimitiveId> AppDelegate::viewportHoveredVolumeOperand() const

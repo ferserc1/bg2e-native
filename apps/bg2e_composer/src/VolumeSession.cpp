@@ -65,6 +65,13 @@ std::string AppDelegate::volumePreviewStatus() const
     return _volume->previewStatus;
 }
 
+bool AppDelegate::volumePrimitiveEditAvailable() const
+{
+    const auto* draft = volumeDraft();
+    return draft && !_pendingIo && !_workspaceTransition && !_volume->handleDrag && !_volume->materialTool &&
+        draft->activeOperand && draft->recipe.find(*draft->activeOperand);
+}
+
 bool AppDelegate::editVolumeDraft(const std::function<bool(workspaces::volume::Draft&)>& edit)
 {
     if (!volumeSessionActive() || _volume->handleDrag || !edit)
@@ -439,6 +446,7 @@ void AppDelegate::queueVolumeEntry(std::weak_ptr<bg2e::scene::Node> target, bool
             self->captureVolumeCamera(session);
             self->_volume.emplace(std::move(session));
             ++self->_workspaceInputEpoch;
+            self->_spaceNavigation = false;
             self->_selection->deselect();
             self->sampleNavigation(false);
             if (self->_volumeWorkspaceChanged)
@@ -449,18 +457,30 @@ void AppDelegate::queueVolumeEntry(std::weak_ptr<bg2e::scene::Node> target, bool
     });
 }
 
+AppDelegate::VolumeCameraPose AppDelegate::VolumeCameraPose::capture(bg2e::scene::OrbitCameraComponent& camera)
+{
+    const auto* transform = camera.ownerNode()->transform();
+    return {camera.rotation(), camera.center(), camera.distance(), transform ? transform->matrix() : glm::mat4(1)};
+}
+
+void AppDelegate::VolumeCameraPose::restore(bg2e::scene::OrbitCameraComponent& camera) const
+{
+    camera.cancelInput();
+    camera.setRotation(rotation);
+    camera.setCenter(center);
+    camera.setDistance(distance);
+    if (auto* component = camera.ownerNode()->transform())
+    {
+        component->setMatrix(transform);
+    }
+}
+
 void AppDelegate::captureVolumeCamera(VolumeSession& session)
 {
     if (auto* camera = _stage->orbitCamera())
     {
         session.orbit = std::static_pointer_cast<bg2e::scene::OrbitCameraComponent>(camera->shared_from_this());
-        session.cameraRotation = camera->rotation();
-        session.cameraCenter = camera->center();
-        session.cameraDistance = camera->distance();
-        if (const auto* transform = camera->ownerNode()->transform())
-        {
-            session.cameraTransform = transform->matrix();
-        }
+        session.sceneCameraPose = VolumeCameraPose::capture(*camera);
         camera->cancelInput();
     }
 }
@@ -550,7 +570,27 @@ void AppDelegate::finishVolumePublication(const PendingIo& operation)
         auto savedDraft = session.history.current();
         savedDraft.groups = builder->surfaceGroups();
         savedHistory.emplace(std::move(savedDraft));
-        return changed ? _stage->saveVolumeSnapshot(path) : _stage->save(path, true);
+        const auto saveScene = [&]
+        {
+            return changed ? _stage->saveVolumeSnapshot(path) : _stage->save(path, true);
+        };
+        const auto camera = session.orbit.lock();
+        if (!camera || camera.get() != _stage->orbitCamera())
+        {
+            return saveScene();
+        }
+        // Serialize the authored camera even though the Volume viewport stays open.
+        struct RestoreVolumeView {
+            scene::OrbitCameraComponent& camera;
+            VolumeCameraPose pose;
+
+            ~RestoreVolumeView()
+            {
+                pose.restore(camera);
+            }
+        } restoreView{*camera, VolumeCameraPose::capture(*camera)};
+        session.sceneCameraPose.restore(*camera);
+        return saveScene();
     };
 
     bool success = false;
@@ -585,7 +625,6 @@ void AppDelegate::finishVolumePublication(const PendingIo& operation)
         session.history = std::move(*savedHistory);
         session.output = outputHandle();
         session.outputRevision = session.output.geometryRevision();
-        captureVolumeCamera(session);
         _resourceAnalysis.reset();
         sampleNavigation(false);
         _status = "Saved " + document()->savePath.filename().string();
@@ -645,18 +684,12 @@ void AppDelegate::endVolumeSession()
         deferred->excludeEditorDrawable({});
     }
     ++_workspaceInputEpoch;
+    _spaceNavigation = false;
     if (currentDocument)
     {
         if (const auto camera = session->orbit.lock(); camera && camera.get() == _stage->orbitCamera())
         {
-            camera->cancelInput();
-            camera->setRotation(session->cameraRotation);
-            camera->setCenter(session->cameraCenter);
-            camera->setDistance(session->cameraDistance);
-            if (auto* transform = camera->ownerNode()->transform())
-            {
-                transform->setMatrix(session->cameraTransform);
-            }
+            session->sceneCameraPose.restore(*camera);
         }
         if (!session->newNode && _stage->contains(session->target.get()))
         {

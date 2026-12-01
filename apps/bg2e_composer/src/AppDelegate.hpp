@@ -30,6 +30,7 @@
 #include "SceneImporter.hpp"
 #include "ImportServer.hpp"
 #include "ImportSettings.hpp"
+#include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/manipulation/SnappingPreferences.hpp>
 #include "workspaces/volume/DraftHistory.hpp"
 #include "workspaces/volume/PreviewOverlay.hpp"
@@ -77,6 +78,15 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     void focusLost() override;
     void keyDown(const bg2e::app::KeyEvent& keyEvent) override;
     void keyUp(const bg2e::app::KeyEvent& keyEvent) override;
+
+    bool acceptTransformAction(bg2e::app::KeyEvent::Key key);
+
+    bool sceneTransformModeAvailable() const;
+    bg2e::manipulation::TransformGizmoMode sceneTransformMode() const;
+    void setSceneTransformMode(bg2e::manipulation::TransformGizmoMode mode);
+
+    bool volumeHandleModeAvailable() const;
+    void requestVolumeHandleMode(workspaces::volume::HandleMode mode);
 
     void mouseMove(int x, int y) override;
     void mouseButtonDown(int button, int x, int y) override;
@@ -242,6 +252,12 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     glm::mat4 volumeWorldMatrix() const;
     std::string volumePreviewStatus() const;
     bool editVolumeDraft(const std::function<bool(workspaces::volume::Draft&)>& edit);
+    bool volumePrimitiveEditAvailable() const;
+
+    enum class VolumeViewAction { Reset, FrameSelection, AnalyzeBestView };
+    bool volumeViewAvailable(VolumeViewAction action) const;
+    void changeVolumeView(VolumeViewAction action);
+    std::string volumeViewStatus() const;
     void selectVolumeOperand(bg2e::geobuild::PrimitiveId id);
     void hoverVolumeOperand(std::optional<bg2e::geobuild::PrimitiveId> id);
     std::optional<bg2e::geobuild::PrimitiveId> viewportHoveredVolumeOperand() const;
@@ -341,6 +357,17 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     glm::uvec2 _logicalExtent{0};
     std::function<void()> _toolsCleanup;
     std::function<bool()> _sceneShortcutScope;
+    bg2e::manipulation::TransformGizmoMode _sceneTransformMode = bg2e::manipulation::TransformGizmoMode::Transform;
+    struct TransformKeyPress {
+        uint64_t workspaceEpoch;
+        bool camera;
+        bool released = false;
+    };
+    friend class EditorUi;
+    void reconcileTransformKeys();
+    bool _drawingWorkspaceUi = false;
+    std::unordered_map<bg2e::app::KeyEvent::Key, TransformKeyPress> _transformKeys;
+    bool _spaceNavigation = false;
     std::function<void()> _selectionChanged;
     std::shared_ptr<bg2e::draw::MaterialBase> _clipboard;
     void requestOpen(const std::filesystem::path& path);
@@ -438,6 +465,15 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         std::optional<bg2e::geobuild::DimensionGesture> dimension;
         std::optional<double> dimensionStart;
     };
+    struct VolumeCameraPose {
+        glm::vec2 rotation{0};
+        glm::vec3 center{0};
+        float distance = 0;
+        glm::mat4 transform{1};
+
+        static VolumeCameraPose capture(bg2e::scene::OrbitCameraComponent& camera);
+        void restore(bg2e::scene::OrbitCameraComponent& camera) const;
+    };
     struct VolumeSession {
         uint64_t generation;
         std::weak_ptr<bg2e::scene::Node> documentRoot;
@@ -448,10 +484,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         uint64_t outputRevision;
         bg2e::manipulation::SelectionState selection;
         std::weak_ptr<bg2e::scene::OrbitCameraComponent> orbit;
-        glm::vec2 cameraRotation{0};
-        glm::vec3 cameraCenter{0};
-        float cameraDistance = 0;
-        glm::mat4 cameraTransform{1};
+        VolumeCameraPose sceneCameraPose;
         std::optional<workspaces::volume::Draft> sample;
         std::optional<bg2e::geobuild::PrimitiveId> hovered;
         std::optional<bg2e::geobuild::PrimitiveId> viewportHovered;
@@ -475,6 +508,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         uint64_t previewOverlayEpoch = 0;
         std::chrono::steady_clock::time_point lastPreview;
         std::string previewStatus;
+        std::string viewStatus;
     };
     std::optional<VolumeSession> _volume;
     std::function<void(bool)> _volumeWorkspaceChanged;

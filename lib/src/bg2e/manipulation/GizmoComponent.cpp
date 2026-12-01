@@ -383,6 +383,35 @@ scene::Node* GizmoComponent::currentTransformNode()
     return nullptr;
 }
 
+void GizmoComponent::setTransformMode(TransformGizmoMode mode)
+{
+    if (!isTransforming())
+    {
+        _transformMode = mode;
+    }
+}
+
+bool GizmoComponent::transformModeAllows(TransformHandle handle) const
+{
+    switch (_transformMode)
+    {
+    case TransformGizmoMode::Translate:
+        return handle >= TransformHandle::TranslateX && handle <= TransformHandle::TranslateZ;
+    case TransformGizmoMode::Rotate:
+        return handle >= TransformHandle::RotateX && handle <= TransformHandle::RotateZ;
+    case TransformGizmoMode::Scale:
+        return handle >= TransformHandle::ScaleX && handle <= TransformHandle::ScaleUniform;
+    case TransformGizmoMode::Transform:
+        return true;
+    }
+    return false;
+}
+
+bool GizmoComponent::transformSubmeshVisible(const std::string& name, const std::string& groupName) const
+{
+    return transformModeAllows(handleForSubmesh(name, groupName)) && isTransformSubmeshVisible(name, groupName);
+}
+
 bool GizmoComponent::isScaleUniformVisible()
 {
     return _scaleUniformVisible;
@@ -419,7 +448,7 @@ bool GizmoComponent::isTransformSubmeshVisible(const std::string& name, const st
     {
         return _scaleAxisVisible;
     }
-    return true; // translate* and rotate* are always visible
+    return true;
 }
 
 TransformHandle GizmoComponent::handleForSubmesh(const std::string& name, const std::string& groupName)
@@ -496,6 +525,10 @@ uint32_t GizmoComponent::transformSubmeshIdentifier(uint32_t submeshIndex)
 
 void GizmoComponent::beginTransform(TransformHandle handle, int mouseX, int mouseY)
 {
+    if (!transformModeAllows(handle))
+    {
+        return;
+    }
     if (isTransforming())
     {
         cancelTransform();

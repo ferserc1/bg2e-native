@@ -208,6 +208,9 @@ void AppDelegate::initializeTransformInteractions()
 
 void AppDelegate::focusLost()
 {
+    // A letter released after focus returns must not activate a stale tool.
+    _transformKeys.clear();
+    _spaceNavigation = false;
     queueInput([this]
     {
         if (_settleUiInteractions)
@@ -218,10 +221,44 @@ void AppDelegate::focusLost()
         {
             cancelVolumeGesture();
         }
+        else if (auto* controller = _stage->orbitCamera())
+        {
+            controller->cancelInput();
+        }
         finishTransformInteraction(false);
     });
 }
 
+
+bool AppDelegate::sceneTransformModeAvailable() const
+{
+    return _stage && !_volume && !_workspaceTransition && !_pendingIo && _selection &&
+        !_selection->sceneInputBlocked();
+}
+
+bg2e::manipulation::TransformGizmoMode AppDelegate::sceneTransformMode() const
+{
+    return _sceneTransformMode;
+}
+
+void AppDelegate::setSceneTransformMode(bg2e::manipulation::TransformGizmoMode mode)
+{
+    queueInput([this, mode]
+    {
+        if (!sceneTransformModeAvailable() || _sceneTransformMode == mode)
+        {
+            return;
+        }
+        _sceneTransformMode = mode;
+        if (auto* node = bg2e::manipulation::GizmoComponent::currentTransformNode())
+        {
+            if (auto* gizmo = node->getComponent<bg2e::manipulation::GizmoComponent>())
+            {
+                gizmo->setTransformMode(mode);
+            }
+        }
+    });
+}
 
 void AppDelegate::finishTransformInteraction(bool commit)
 {

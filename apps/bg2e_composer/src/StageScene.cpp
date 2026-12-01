@@ -294,11 +294,16 @@ bool StageScene::frameNode(bg2e::scene::Node* node)
         return false;
     }
     const bg2e::scene::BoundingBox bounds(node);
-    if (!bounds.isValid())
+    return bounds.isValid() && frameBounds(bounds.center(), bounds.halfSize());
+}
+
+bool StageScene::frameBounds(const glm::vec3& center, const glm::vec3& halfSize)
+{
+    if (!camera() || !camera()->projection() || !orbitCamera())
     {
         return false;
     }
-    const float radius = std::max(glm::length(bounds.halfSize()), 0.01f);
+    const float radius = std::max(glm::length(halfSize), 0.01f);
     const auto viewport = camera()->projection()->viewport();
     const float aspect = viewport.width > 0 && viewport.height > 0 ?
         float(viewport.width) / float(viewport.height) : 1.0f;
@@ -311,10 +316,14 @@ bool StageScene::frameNode(bg2e::scene::Node* node)
         return false;
     }
     bg2e::utils::CameraCandidate candidate;
-    candidate.target = bounds.center();
+    candidate.target = center;
     candidate.distance = distance;
-    const auto direction = glm::normalize(_camera->worldPosition() - candidate.target);
-    candidate.position = candidate.target + direction * distance;
+    auto direction = _camera->worldPosition() - candidate.target;
+    if (glm::dot(direction, direction) <= 1e-12f)
+    {
+        direction = glm::vec3(glm::inverse(camera()->viewMatrix())[2]);
+    }
+    candidate.position = candidate.target + glm::normalize(direction) * distance;
     applyViewpoint(candidate);
     return true;
 }

@@ -164,7 +164,9 @@ bool SelectionManager::pickDrawObject(scene::Node* root, const glm::mat4& view,
         }
         for (uint32_t i = 0; i < resource->submeshesCount(); ++i)
         {
-            if (transform && !GizmoComponent::isTransformSubmeshVisible(resource->submeshName(i), resource->submeshGroupName(i)))
+            if (transform && (!resource->submeshVisibility(i) ||
+                !resource->drawMaterial(i)->materialAttributes().visible() ||
+                !gizmo->transformSubmeshVisible(resource->submeshName(i), resource->submeshGroupName(i))))
             {
                 continue;
             }

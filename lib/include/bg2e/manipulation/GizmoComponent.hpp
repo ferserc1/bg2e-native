@@ -72,6 +72,8 @@ enum class TransformHandle
     ScaleUniform
 };
 
+enum class TransformGizmoMode { Translate, Rotate, Scale, Transform };
+
 enum class TransformEditPhase { Begin, Update, Commit, Cancel };
 
 // Begin is delivered before mutation and may veto admission. Update/Commit
@@ -161,16 +163,22 @@ class BG2E_API GizmoComponent : public scene::DrawableComponent {
     static void setCurrentTransform(scene::Node* node);
     static scene::Node* currentTransformNode();
 
+    // Per-instance tool mode. Changes during an active drag are ignored.
+    void setTransformMode(TransformGizmoMode mode);
+    [[nodiscard]] TransformGizmoMode transformMode() const
+    {
+        return _transformMode;
+    }
+    [[nodiscard]] bool transformSubmeshVisible(const std::string& name, const std::string& groupName) const;
+
     // Scale sub-control visibility. Uniform (global) and per-axis (component)
-    // scale handles can be hidden independently. Rotation and translation
-    // controls are always visible. Mirrors the per-type visibility API below.
+    // scale handles can be hidden independently across all instances.
     static bool isScaleUniformVisible();
     static void setScaleUniformVisible(bool visible);
     static bool isScaleAxisVisible();
     static void setScaleAxisVisible(bool visible);
 
-    // Returns whether a transform-gizmo submesh must be drawn, honoring the
-    // scale-control visibility flags. name/groupName come from the submesh.
+    // Applies the shared scale-control flags independently of the instance mode.
     static bool isTransformSubmeshVisible(const std::string& name, const std::string& groupName);
 
     // Maps a transform-gizmo submesh name to the handle it represents, using the
@@ -235,6 +243,8 @@ class BG2E_API GizmoComponent : public scene::DrawableComponent {
     bool _resourceUpdatePending = false;
     GizmoType _currentGizmoType = GizmoType::None;
     bool _transformVisible = false;
+    TransformGizmoMode _transformMode = TransformGizmoMode::Transform;
+    bool transformModeAllows(TransformHandle handle) const;
 
     // Pick identifiers per transform-gizmo submesh (lazily allocated).
     std::vector<uint32_t> _transformSubmeshIds;

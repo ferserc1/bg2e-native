@@ -48,6 +48,7 @@ class StageScene {
 
     void resetCamera();
     bool frameNode(bg2e::scene::Node* node);
+    bool frameBounds(const glm::vec3& center, const glm::vec3& halfSize);
     std::vector<bg2e::utils::ViewSample> analyzeBestView(bg2e::scene::Node* node);
     void applyViewpoint(const bg2e::utils::CameraCandidate& candidate);
     bg2e::scene::OrbitCameraComponent* orbitCamera() const;

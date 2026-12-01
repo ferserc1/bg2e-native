@@ -100,6 +100,12 @@ void OperandHandles::describe(const geobuild::Primitive& primitive, const glm::m
     _mode = mode;
     _selected = selected;
     _gizmo->setLinearSnapSettings(snapping);
+    if (mode != HandleMode::Dimensions)
+    {
+        using manipulation::TransformGizmoMode;
+        _gizmo->setTransformMode(mode == HandleMode::Translate ?
+            TransformGizmoMode::Translate : TransformGizmoMode::Rotate);
+    }
     if (!transforming())
     {
         const auto frame = operandProxyFrame(primitive.localTransform, world);
@@ -168,12 +174,11 @@ std::vector<OperandHandles::HandleDraw> OperandHandles::draws(const glm::mat4& v
         _gizmo->renderTransform(axes, view, projection, GizmoType::Transform) : frame;
     for (uint32_t sub = 0; sub < resource->submeshesCount(); ++sub)
     {
-        const auto handle = GizmoComponent::handleForSubmesh(resource->submeshName(sub), resource->submeshGroupName(sub));
-        const bool visible = _mode == HandleMode::Translate ?
-            handle >= TransformHandle::TranslateX && handle <= TransformHandle::TranslateZ :
-            handle >= TransformHandle::RotateX && handle <= TransformHandle::RotateZ;
-        if (visible)
+        const auto& name = resource->submeshName(sub);
+        const auto& group = resource->submeshGroupName(sub);
+        if (_gizmo->transformSubmeshVisible(name, group))
         {
+            const auto handle = GizmoComponent::handleForSubmesh(name, group);
             const auto transform = _gizmo->transformHandleMatrix(frame, handle, translation) * resource->submeshTransform(sub);
             const auto color = resource->drawMaterial(sub)->materialAttributes().albedo();
             result.push_back({handle, {resource->drawMesh(), sub, transform, {color.r, color.g, color.b, 1}}});

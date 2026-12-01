@@ -23,6 +23,7 @@
 
 #include <bg2e/app/MainLoop.hpp>
 #include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/ui/Button.hpp>
 #include <bg2e/ui/Layout.hpp>
 #include <bg2e/ui/SnappingWidget.hpp>
 #include <bg2e/ui/UserInterface.hpp>
@@ -72,7 +73,34 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
             }
         };
     };
-    _scene->layout().setViewportTools(makeSnappingDrawer());
+    _scene->layout().setViewportTools([weak, drawSnapping = makeSnappingDrawer()]
+    {
+        if (const auto delegate = weak.lock())
+        {
+            using bg2e::manipulation::TransformGizmoMode;
+            struct Tool {
+                const char* label;
+                TransformGizmoMode mode;
+            };
+            constexpr Tool tools[] = {
+                {"Translate", TransformGizmoMode::Translate},
+                {"Rotate", TransformGizmoMode::Rotate},
+                {"Scale", TransformGizmoMode::Scale},
+                {"Transform", TransformGizmoMode::Transform}
+            };
+            const auto activeMode = delegate->sceneTransformMode();
+            const bool available = delegate->sceneTransformModeAvailable();
+            for (const auto& tool : tools)
+            {
+                if (bg2e::ui::Button::button(tool.label, false, !available || tool.mode == activeMode))
+                {
+                    delegate->setSceneTransformMode(tool.mode);
+                }
+                bg2e::ui::Layout::sameLine();
+            }
+        }
+        drawSnapping();
+    });
     _volume.setViewportTools([this, drawSnapping = makeSnappingDrawer()]
     {
         if (const auto delegate = _delegate.lock(); delegate && !delegate->volumeMaterialTool())
@@ -83,20 +111,46 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
         drawSnapping();
     });
 
+    const auto weakUi = weak_from_this();
+    const auto primitiveEditAvailable = [weak]
+    {
+        const auto delegate = weak.lock();
+        return delegate && delegate->volumePrimitiveEditAvailable();
+    };
     _workspaces.registerActions({
         {
-            .id = "volume.close-scene",
-            .label = "Close Scene",
-            .execute = [weak]
+            .id = "volume.duplicate-primitive",
+            .label = "Duplicate Primitive",
+            .execute = [weakUi]
             {
-                if (const auto delegate = weak.lock())
+                if (const auto ui = weakUi.lock())
                 {
-                    delegate->newDocument();
+                    ui->editVolumePrimitive(true);
                 }
             },
-            .path = "File",
+            .enabled = primitiveEditAvailable,
+            .shortcut = {.key = bg2e::app::KeyEvent::KeyD, .cmdOrCtrlModifier = true, .allowInTextInput = false},
+            .path = "Edit",
             .workspaceMask = workspaces::GeometryBuilderSlot
         },
+        {
+            .id = "volume.remove-primitive",
+            .label = "Remove Primitive",
+            .execute = [weakUi]
+            {
+                if (const auto ui = weakUi.lock())
+                {
+                    ui->editVolumePrimitive(false);
+                }
+            },
+            .enabled = primitiveEditAvailable,
+            .shortcut = {.key = bg2e::app::KeyEvent::KeyBackspace, .allowInTextInput = false},
+            .path = "Edit",
+            .workspaceMask = workspaces::GeometryBuilderSlot
+        }
+    });
+
+    _workspaces.registerActions({
         {
             .id = "volume.apply",
             .label = "Apply",
@@ -208,6 +262,21 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
 
 void EditorUi::drawUI()
 {
+    const auto delegate = _delegate.lock();
+    if (!delegate)
+    {
+        return;
+    }
+    delegate->reconcileTransformKeys();
+    struct WorkspaceUiScope {
+        bool& active;
+        ~WorkspaceUiScope()
+        {
+            active = false;
+        }
+    } scope{delegate->_drawingWorkspaceUi};
+    delegate->_drawingWorkspaceUi = true;
+
     if (_releaseWorkspaceFocus)
     {
         bg2e::ui::UserInterface::releaseInputFocus();
@@ -215,7 +284,7 @@ void EditorUi::drawUI()
     }
     if (_workspaces.activeWorkspace() == &_volume)
     {
-        if (const auto delegate = _delegate.lock(); delegate && delegate->volumeSessionActive())
+        if (delegate->volumeSessionActive())
         {
             delegate->setLogicalExtent(uiWidth(), uiHeight());
             _volume.resize(uiWidth(), uiHeight());

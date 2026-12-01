@@ -22,6 +22,8 @@
 
 #include <bg2e/base/PlatformTools.hpp>
 
+#include <utility>
+
 namespace bg2e_composer::workspaces::scene {
 
 void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
@@ -146,6 +148,22 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
 
     workspaces.registerActions({
         {
+            .id = "volume.close-scene",
+            .label = "Close Scene",
+            .execute = [weakDelegate]
+            {
+                if (const auto delegate = weakDelegate.lock())
+                {
+                    delegate->newDocument();
+                }
+            },
+            .path = "File",
+            .workspaceMask = GeometryBuilderSlot
+        }
+    }, MenuSeparator::AfterAction);
+
+    workspaces.registerActions({
+        {
             .id = "file.quit",
             .label = "Quit",
             .execute = [weakDelegate]
@@ -157,7 +175,7 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
             },
             .shortcut = {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyQ},
             .path = "File",
-            .workspaceMask = SceneSlot
+            .workspaceMask = SharedSlots
         }
     });
 
@@ -251,6 +269,7 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
                     owner->duplicateSelection();
                 }
             },
+            .shortcut = {.key = bg2e::app::KeyEvent::KeyD, .cmdOrCtrlModifier = true, .allowInTextInput = false},
             .path = "Edit",
             .workspaceMask = SceneSlot
         },
@@ -264,6 +283,7 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
                     owner->removeSelection();
                 }
             },
+            .shortcut = {.key = bg2e::app::KeyEvent::KeyBackspace, .allowInTextInput = false},
             .path = "Edit",
             .workspaceMask = SceneSlot
         }
@@ -362,6 +382,59 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
         }
     });
 
+    using bg2e::app::KeyEvent;
+    using bg2e::manipulation::TransformGizmoMode;
+    using volume::HandleMode;
+    const auto transformAction = [weakDelegate](const char* id, const char* label, KeyEvent::Key key, auto mode,
+        auto available, auto current, auto select, bg2e::ui::WorkspaceMask workspace)
+    {
+        return bg2e::ui::ActionDefinition{
+            .id = id,
+            .label = label,
+            .execute = [weakDelegate, key, mode, select]
+            {
+                if (const auto owner = weakDelegate.lock(); owner && owner->acceptTransformAction(key))
+                {
+                    ((*owner).*select)(mode);
+                }
+            },
+            .enabled = [weakDelegate, available]
+            {
+                const auto owner = weakDelegate.lock();
+                return owner && ((*owner).*available)();
+            },
+            .checked = [weakDelegate, mode, current]
+            {
+                const auto owner = weakDelegate.lock();
+                return owner && ((*owner).*current)() == mode;
+            },
+            .shortcut = {.key = key, .allowInTextInput = false},
+            .path = "Edit|Transform",
+            .workspaceMask = workspace
+        };
+    };
+    const auto sceneTool = [&](const char* id, const char* label, KeyEvent::Key key, TransformGizmoMode mode)
+    {
+        return transformAction(id, label, key, mode, &AppDelegate::sceneTransformModeAvailable,
+            &AppDelegate::sceneTransformMode, &AppDelegate::setSceneTransformMode, SceneSlot);
+    };
+    const auto volumeTool = [&](const char* id, const char* label, KeyEvent::Key key, HandleMode mode)
+    {
+        return transformAction(id, label, key, mode, &AppDelegate::volumeHandleModeAvailable,
+            &AppDelegate::volumeHandleMode, &AppDelegate::requestVolumeHandleMode, GeometryBuilderSlot);
+    };
+    // These keys are routed in AppDelegate before Workspace shortcuts run.
+    // In particular, Space reserves W/E for camera navigation for that press.
+    workspaces.registerActions({
+        sceneTool("edit.transform.translate", "Translate", KeyEvent::KeyW, TransformGizmoMode::Translate),
+        sceneTool("edit.transform.rotate", "Rotate", KeyEvent::KeyE, TransformGizmoMode::Rotate),
+        sceneTool("edit.transform.scale", "Scale", KeyEvent::KeyR, TransformGizmoMode::Scale),
+        sceneTool("edit.transform.all", "Transform", KeyEvent::KeyT, TransformGizmoMode::Transform),
+        volumeTool("volume.transform.translate", "Translate", KeyEvent::KeyW, HandleMode::Translate),
+        volumeTool("volume.transform.rotate", "Rotate", KeyEvent::KeyE, HandleMode::Rotate),
+        volumeTool("volume.transform.dimensions", "Dimensions", KeyEvent::KeyR, HandleMode::Dimensions)
+    });
+
     // View
     workspaces.registerActions({
         {
@@ -423,6 +496,37 @@ void SceneWorkspace::registerActions(bg2e::ui::WorkspaceCollection& workspaces)
             .path = "View",
             .workspaceMask = SceneSlot
         }
+    });
+
+    using VolumeViewAction = AppDelegate::VolumeViewAction;
+    const auto volumeViewAction = [weakDelegate](const char* id, const char* label, VolumeViewAction action,
+        bg2e::app::Shortcuts::ShortcutData shortcut = {})
+    {
+        return bg2e::ui::ActionDefinition{
+            .id = id,
+            .label = label,
+            .execute = [weakDelegate, action]
+            {
+                if (const auto owner = weakDelegate.lock())
+                {
+                    owner->changeVolumeView(action);
+                }
+            },
+            .enabled = [weakDelegate, action]
+            {
+                const auto owner = weakDelegate.lock();
+                return owner && owner->volumeViewAvailable(action);
+            },
+            .shortcut = std::move(shortcut),
+            .path = "View",
+            .workspaceMask = GeometryBuilderSlot
+        };
+    };
+    workspaces.registerActions({
+        volumeViewAction("volume.reset-camera", "Reset camera", VolumeViewAction::Reset),
+        volumeViewAction("volume.frame-selection", "Frame selection", VolumeViewAction::FrameSelection),
+        volumeViewAction("volume.analyze-best-view", "Analyze best view", VolumeViewAction::AnalyzeBestView,
+            {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyF, .allowInTextInput = false})
     });
 
     // Create Node

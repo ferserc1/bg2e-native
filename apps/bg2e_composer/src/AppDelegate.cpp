@@ -27,8 +27,9 @@
 #include <bg2e/draw/pipeline/SMAAProcessor.hpp>
 #include <bg2e/utils/ViewpointAnalyzer.hpp>
 
-#include <exception>
 #include <algorithm>
+#include <exception>
+#include <iterator>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 
 namespace bg2e_composer {
@@ -92,6 +93,7 @@ std::shared_ptr<bg2e::scene::Node> AppDelegate::createScene()
         {
             if (auto gizmo = node->getComponent<bg2e::manipulation::GizmoComponent>())
             {
+                gizmo->setTransformMode(owner->_sceneTransformMode);
                 gizmo->synchronizeResources();
             }
         }
@@ -175,6 +177,59 @@ void AppDelegate::queueInput(std::function<void()> event)
     });
 }
 
+namespace {
+
+using bg2e::app::KeyEvent;
+
+constexpr KeyEvent::Key TransformKeys[] = {KeyEvent::KeyW, KeyEvent::KeyE, KeyEvent::KeyR, KeyEvent::KeyT};
+
+}
+
+bool AppDelegate::acceptTransformAction(KeyEvent::Key key)
+{
+    // Menu clicks share the action with the shortcut, but only keyboard
+    // activation must consume a matching viewport key press.
+    if (_drawingWorkspaceUi)
+    {
+        return true;
+    }
+    const auto press = _transformKeys.find(key);
+    if (press == _transformKeys.end() || !press->second.released)
+    {
+        return false;
+    }
+    const auto input = _transformKeys.extract(press).mapped();
+    return !input.camera && input.workspaceEpoch == _workspaceInputEpoch;
+}
+
+void AppDelegate::reconcileTransformKeys()
+{
+    // ImGui can capture a release after the viewport received the press. Clear
+    // the camera input in that case, without dispatching a W/E/R/T shortcut.
+    const auto* keyboard = SDL_GetKeyboardState(nullptr);
+    if (_spaceNavigation && !keyboard[SDL_SCANCODE_SPACE])
+    {
+        keyUp(KeyEvent(KeyEvent::KeySpace));
+    }
+    for (const auto key : TransformKeys)
+    {
+        const auto press = _transformKeys.find(key);
+        if (press == _transformKeys.end())
+        {
+            continue;
+        }
+        const auto symbol = static_cast<SDL_Keycode>(key - KeyEvent::KeyA + SDLK_a);
+        if (!keyboard[SDL_GetScancodeFromKey(symbol)])
+        {
+            if (!press->second.released)
+            {
+                keyUp(KeyEvent(key));
+            }
+            _transformKeys.erase(press);
+        }
+    }
+}
+
 void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
 {
     // Capture modifiers before deferring input: they may have been released by
@@ -189,6 +244,33 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
         _sceneShortcutScope && !_sceneShortcutScope())
     {
         return;
+    }
+    const auto key = keyEvent.key();
+    if (key == KeyEvent::KeySpace)
+    {
+        _spaceNavigation = true;
+    }
+    if (std::ranges::find(TransformKeys, key) != std::end(TransformKeys))
+    {
+        // W/E/R/T belong to the transform tools. W/E also control the orbit
+        // camera during Space navigation. Keep the route chosen on key-down
+        // through repeats and release, since workspace shortcuts run on key-up.
+        const auto press = _transformKeys.find(key);
+        if (press != _transformKeys.end() && !press->second.released)
+        {
+            return;
+        }
+        const bool camera = _spaceNavigation && (key == KeyEvent::KeyW || key == KeyEvent::KeyE);
+        if (!camera && (bg2e::app::Keyboard::shiftPressed() || bg2e::app::Keyboard::altPressed()))
+        {
+            _transformKeys.erase(key);
+            return;
+        }
+        _transformKeys.insert_or_assign(key, TransformKeyPress{_workspaceInputEpoch, camera});
+        if (!camera)
+        {
+            return;
+        }
     }
     queueInput([this, keyEvent]
     {
@@ -209,10 +291,30 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
 
 void AppDelegate::keyUp(const bg2e::app::KeyEvent& keyEvent)
 {
+    const auto key = keyEvent.key();
+    if (const auto press = _transformKeys.find(key); press != _transformKeys.end())
+    {
+        press->second.released = true;
+        if (!press->second.camera)
+        {
+            return;
+        }
+    }
+    if (key == KeyEvent::KeySpace)
+    {
+        _spaceNavigation = false;
+    }
     queueInput([this, keyEvent]
     {
         if (auto controller = _stage->orbitCamera())
         {
+            if (keyEvent.key() == KeyEvent::KeySpace)
+            {
+                // Stop W/E camera movement on Space release. Each letter's
+                // press still belongs to the camera until that letter comes up.
+                controller->keyUp(KeyEvent(KeyEvent::KeyW));
+                controller->keyUp(KeyEvent(KeyEvent::KeyE));
+            }
             controller->keyUp(keyEvent);
         }
     });
@@ -581,6 +683,17 @@ try
     {
         prepareFrame(); // Flush pending edits before deciding whether close needs a prompt.
     }
+    using Box = bg2e::app::MessageBox;
+    if (volumeSessionActive() &&
+        (_volume->newNode || !_volume->history.atBaseline() || _volume->sample))
+    {
+        const int choice = Box::showWarning("Unsaved volume", "Discard the volume draft and continue quitting?",
+            {{0, "Cancel", Box::Esc}, {1, "Discard"}});
+        if (choice != 1)
+        {
+            return false;
+        }
+    }
     endVolumeSession();
     const bool settled = !_stage || flushDocumentCommands(true, true);
     if (!_stage || (!_stage->document().dirty && settled))
@@ -588,7 +701,6 @@ try
         _quitConfirmed = true;
         return true;
     }
-    using Box = bg2e::app::MessageBox;
     const int choice = Box::showWarning("Unsaved document", "Save changes before closing?",
         {{0, "Cancel", Box::Esc}, {1, "Discard"}, {2, "Save", Box::Return}});
     if (choice == 1)

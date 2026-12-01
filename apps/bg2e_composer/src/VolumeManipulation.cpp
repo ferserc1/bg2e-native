@@ -42,12 +42,33 @@ workspaces::volume::HandleMode AppDelegate::volumeHandleMode() const
     return volumeSessionActive() ? _volume->handleMode : workspaces::volume::HandleMode::Translate;
 }
 
+bool AppDelegate::volumeHandleModeAvailable() const
+{
+    return volumeSessionActive() && !_pendingIo && !_workspaceTransition && !_volume->materialTool &&
+        !_volume->handleDrag && !_volume->gesture.active();
+}
+
+void AppDelegate::requestVolumeHandleMode(workspaces::volume::HandleMode mode)
+{
+    queueInput([this, mode]
+    {
+        if (volumeHandleModeAvailable())
+        {
+            setVolumeHandleMode(mode);
+        }
+    });
+}
+
 void AppDelegate::setVolumeHandleMode(workspaces::volume::HandleMode mode)
 {
     if (volumeSessionActive() && _volume->handleMode != mode)
     {
         cancelVolumeGesture();
         _volume->handleMode = mode;
+        if (_volume->handles)
+        {
+            describeVolumeHandles();
+        }
     }
 }
 

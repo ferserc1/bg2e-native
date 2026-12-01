@@ -151,15 +151,58 @@ void EditorUi::drawVolumeViewportTools(AppDelegate& delegate)
         {"Dimensions", HandleMode::Dimensions}
     };
     const auto activeMode = delegate.volumeHandleMode();
+    const bool available = delegate.volumeHandleModeAvailable();
     bool sameLine = false;
     for (const auto& tool : tools)
     {
-        if (bg2e::ui::Button::button(tool.label, sameLine, tool.mode == activeMode))
+        if (bg2e::ui::Button::button(tool.label, sameLine, !available || tool.mode == activeMode))
         {
-            delegate.setVolumeHandleMode(tool.mode);
+            delegate.requestVolumeHandleMode(tool.mode);
         }
         sameLine = true;
     }
+}
+
+void EditorUi::editVolumePrimitive(bool duplicate)
+{
+    const auto delegate = _delegate.lock();
+    if (!delegate || !delegate->volumePrimitiveEditAvailable())
+    {
+        return;
+    }
+    if (_volumeTransformEdit)
+    {
+        _volumeTransformEdit->cancel();
+    }
+    delegate->editVolumeDraft([duplicate](auto& draft)
+    {
+        if (!draft.activeOperand)
+        {
+            return false;
+        }
+        const auto id = *draft.activeOperand;
+        if (duplicate)
+        {
+            const auto copy = draft.recipe.duplicate(id);
+            if (copy)
+            {
+                draft.activeOperand = copy;
+            }
+            return copy.has_value();
+        }
+
+        const auto& operands = draft.recipe.operands();
+        const auto active = std::ranges::find(operands, id, &bg2e::geobuild::Operand::id);
+        const auto index = static_cast<std::size_t>(active - operands.begin());
+        if (!draft.recipe.remove(id))
+        {
+            return false;
+        }
+        const auto& remaining = draft.recipe.operands();
+        draft.activeOperand = remaining.empty() ? std::nullopt :
+            std::optional{remaining[std::min(index, remaining.size() - 1)].id};
+        return true;
+    });
 }
 
 void EditorUi::drawVolumeTools()
@@ -212,6 +255,11 @@ void EditorUi::drawVolumeTools()
     if (!status.empty())
     {
         ui::Text::text(status);
+    }
+    const auto viewStatus = delegate->volumeViewStatus();
+    if (!viewStatus.empty())
+    {
+        ui::Text::text(viewStatus);
     }
     if (delegate->volumeMaterialTool())
     {
@@ -317,7 +365,6 @@ void EditorUi::drawVolumeTools()
     {
         return;
     }
-    const auto index = static_cast<std::size_t>(active - operands.begin());
     const auto operation = active->operation;
     auto primitive = active->primitive;
     auto edit = [&](const std::function<bool(workspaces::volume::Draft&)>& action)
@@ -330,30 +377,12 @@ void EditorUi::drawVolumeTools()
     ui::Text::text("Selected Primitive: " + label);
     if (ui::Button::button("Duplicate"))
     {
-        edit([&](auto& next)
-        {
-            const auto copy = next.recipe.duplicate(id);
-            if (copy)
-            {
-                next.activeOperand = copy;
-            }
-            return copy.has_value();
-        });
+        editVolumePrimitive(true);
         return;
     }
     if (ui::Button::button("Remove", true))
     {
-        edit([&](auto& next)
-        {
-            if (!next.recipe.remove(id))
-            {
-                return false;
-            }
-            const auto& remaining = next.recipe.operands();
-            next.activeOperand = remaining.empty() ? std::nullopt :
-                std::optional{remaining[std::min(index, remaining.size() - 1)].id};
-            return true;
-        });
+        editVolumePrimitive(false);
         return;
     }
     if (operation)

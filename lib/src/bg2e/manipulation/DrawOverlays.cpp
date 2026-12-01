@@ -303,7 +303,7 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
             for (uint32_t i = 0; i < resource->submeshesCount(); ++i)
             {
                 if (!resource->submeshVisibility(i) || !resource->drawMaterial(i)->materialAttributes().visible() ||
-                    (transform && !GizmoComponent::isTransformSubmeshVisible(resource->submeshName(i), resource->submeshGroupName(i))))
+                    (transform && !gizmo->transformSubmeshVisible(resource->submeshName(i), resource->submeshGroupName(i))))
                 {
                     continue;
                 }
