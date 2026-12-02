@@ -183,7 +183,8 @@ auto SignatureSettings::fields() const
         s.temporal.adaptiveEnabled,
         s.temporal.minCurrentWeight,
         s.temporal.reactiveCurrentWeight,
-        s.temporal.historyClipSigma);
+        s.temporal.historyClipSigma,
+        s.temporal.motionInvalidation);
 }
 
 bool SignatureSettings::matches(const SignatureSettings& other) const
@@ -355,6 +356,7 @@ std::shared_ptr<const SignatureSettings> settings(const TemporalSignatureContext
     writer.append(key->temporal.minCurrentWeight);
     writer.append(key->temporal.reactiveCurrentWeight);
     writer.append(key->temporal.historyClipSigma);
+    writer.append(key->temporal.motionInvalidation);
     std::apply([&](const auto&... value)
     {
         (writer.append(value), ...);

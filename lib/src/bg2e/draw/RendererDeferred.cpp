@@ -2328,6 +2328,7 @@ std::vector<uint8_t> RendererDeferred::serializeTemporalSignature(const RenderQu
     append(temporal.minCurrentWeight);
     append(temporal.reactiveCurrentWeight);
     append(temporal.historyClipSigma);
+    append(temporal.motionInvalidation);
     // Use virtual getters so injected filter controls report their effective values.
     append(_configuration.denoise->enabled());
     append(_configuration.denoise->kernelRadius());

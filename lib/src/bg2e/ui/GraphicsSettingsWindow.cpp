@@ -782,7 +782,8 @@ void GraphicsSettingsWindow::drawContents()
                 if (((component == "ambientOcclusion" || component == "globalIllumination") && name == "enabled") ||
                     name == "useBlueNoise" ||
                     (component == "temporal" && !_state->temporalAdvanced && name != "enabled" &&
-                        name != "freezeAtLimit" && name != "maxFrames" && name != "adaptiveEnabled") ||
+                        name != "freezeAtLimit" && name != "maxFrames" && name != "adaptiveEnabled" &&
+                        name != "motionInvalidation") ||
                     (component == "denoise" && !_state->denoiseAdvanced && name != "enabled" && name != "kernelRadius"))
                 {
                     continue;

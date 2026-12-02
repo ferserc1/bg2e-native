@@ -43,12 +43,17 @@ enum class TemporalDiagnosticView : uint32_t
     Off, Tokens, LocalHistory, Motion, PreviousPosition, PreviousNormal,
     CurrentWeight, Reactivity, Variance, EffectiveCount
 };
+enum class TemporalMotionInvalidation : uint32_t
+{
+    MovingRegions, FullFrame
+};
 struct TemporalSettings {
     bool enabled = true, freezeAtLimit = false;
     uint32_t maxFrames = 32;
     float absolutePositionThreshold = 0.02f, relativePositionThreshold = 0.01f, normalThreshold = 0.9f;
     bool adaptiveEnabled = false;
     float minCurrentWeight = 0.03125f, reactiveCurrentWeight = 0.25f, historyClipSigma = 3.0f;
+    TemporalMotionInvalidation motionInvalidation = TemporalMotionInvalidation::MovingRegions;
 };
 struct TemporalConfiguration {
     std::filesystem::path shaderRoot;
@@ -127,6 +132,7 @@ class BG2E_API TemporalAccumulator {
     void setEnabled(bool value);
     void setMaxFrames(uint32_t value);
     void setFreezeAtLimit(bool value);
+    void setMotionInvalidation(TemporalMotionInvalidation value);
     void setPositionThresholds(float absolute, float relative);
     void setNormalThreshold(float value);
     // Validates the complete tuple; one invalidation on change, none for a no-op.

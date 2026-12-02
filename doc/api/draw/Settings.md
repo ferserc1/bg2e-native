@@ -109,7 +109,7 @@ See [working tutorial](../../tutorials/draw/10_deferred_renderer.md).
 | ambientOcclusion | enabled, quality, sampleCount, bounceCount, radius, bias, falloff, bounceAttenuation, useBlueNoise |
 | globalIllumination | enabled, quality, sampleCount, bounceCount, bias, maxDistance, shadowSamples, useShadows, useBlueNoise |
 | reflections | enabled, quality, sampleCount, bias, maxDistance, maxRoughness, roughnessSpread, shadowSamples, useShadows, useBlueNoise |
-| temporal | enabled, freezeAtLimit, maxFrames, absolute/relativePositionThreshold, normalThreshold, adaptiveEnabled, minCurrentWeight, reactiveCurrentWeight, historyClipSigma |
+| temporal | enabled, freezeAtLimit, motionInvalidation enum MovingRegions=0 (default), FullFrame=1, maxFrames, absolute/relativePositionThreshold, normalThreshold, adaptiveEnabled, minCurrentWeight, reactiveCurrentWeight, historyClipSigma |
 | denoise | enabled, kernelRadius, depthThreshold, normalThreshold, depthSigma, normalSigma, spatialSigma |
 | final | exposure, contrast, brightness, gamma; bloomEnabled, bloomIntensity, bloomThreshold, bloomScatter, bloomLevels, bloomResolution |
 | finalProcessor (when injected) | SMAA enabled, threshold, searchSteps; custom processor may provide different metadata |

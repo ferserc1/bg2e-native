@@ -7,6 +7,8 @@ RendererConfiguration::temporal accepts a compatible shared component. A null va
 ```cpp
 renderer.temporal()->setMaxFrames(64);
 renderer.temporal()->setFreezeAtLimit(false);
+renderer.temporal()->setMotionInvalidation(
+    bg2e::draw::pipeline::TemporalMotionInvalidation::FullFrame);
 renderer.invalidateHistories(); // At a synchronized application mutation boundary.
 ```
 
@@ -20,13 +22,32 @@ Camera reprojection maps current reconstructed world positions into the previous
 
 Visibility averages scalar [0,1] and returns one for uncovered pixels. GI averages valid RGB with alpha one; invalid GI clears the pixel history and preserves IBL fallback. Reflection RGB is accumulated weighted by fractional confidence, while confidence is averaged separately; output remains unpremultiplied. Eligible zero-confidence misses participate, but roughness-rejected/uncovered pixels cannot revive older reflections. Valid black GI/hits remain distinct from invalid signals.
 
-maxFrames is 1..1024. Before the bound, accepted per-pixel samples use an incremental arithmetic mean. At the bound, freezeAtLimit=false uses rolling weight 1/maxFrames; true retains a converged accepted pixel until rejection/reset, except during the temporary motion window. A motion record permits rolling immediately and opens exactly 3*maxFrames subsequent consecutive static records for that signal/view/layer. Repeated motion renews the window. The last tail record still rolls; the following record can freeze. The countdown belongs to recorded history, so presentation-only work and beginFrame without record cannot decrement it. Invalid, skipped, reset or abandoned predecessors contribute no countdown. Authored freezeAtLimit and maxFrames remain unchanged. frameCount(key) and TemporalResult::frameCount report a bounded nominal consecutive-view count, not proof that every pixel converged: reprojection rejection restarts individual pixel counts. Later headless jobs must select actual rendered samples explicitly. setEnabled, frame bound/freeze and rejection controls invalidate histories.
+maxFrames is 1..1024. Before the bound, accepted per-pixel samples use an incremental arithmetic mean. At the bound, freezeAtLimit=false uses rolling weight 1/maxFrames; true retains a converged accepted pixel until rejection/reset, except during the temporary motion window. In `MovingRegions` mode, a motion record permits rolling immediately and opens exactly 3*maxFrames subsequent consecutive static records for that signal/view/layer. Repeated motion renews the window. The last tail record still rolls; the following record can freeze. The countdown belongs to recorded history, so presentation-only work and beginFrame without record cannot decrement it. Invalid, skipped, reset or abandoned predecessors contribute no countdown. Authored freezeAtLimit and maxFrames remain unchanged. frameCount(key) and TemporalResult::frameCount report a bounded nominal consecutive-view count, not proof that every pixel converged: reprojection rejection restarts individual pixel counts. Later headless jobs must select actual rendered samples explicitly. setEnabled, frame bound/freeze and rejection controls invalidate histories.
 
-Renderer::invalidateHistories() is the generic application hook; RendererDeferred resets effect history generation and the active upscaler. resetUpscaler() remains compatible and now invokes that full hook. Scene attachment, resize, explicit camera cuts/switches, general inspector edits and environment replacement reset it; typed transform-only edits follow the transform policy. An exact extraction/settings signature also detects mesh/material/resource identity, transforms, lights, camera identity/projection, effect quality/mode/noise and temporal/shadow settings. Node/submesh identity must be unique when temporal correspondence is active. Transform-only movement preserves global histories and FSR and supplies sceneMotion to the accumulator; full fingerprints remain transform-sensitive. Optional rigid metadata generation and v3 history transport are described below; native validation remains pending. Moving surfaces and changing indirect lighting/reflections on static surfaces can trail, as can temporal upscaling when only camera motion is available. The finite update window is approximate and does not guarantee convergence. Notify invalidateHistories for camera teleports on the same scene camera, in-place image uploads and custom shader/resource edits that retain identity. Applications remain responsible for safe mutation boundaries and requested redraws, including partial editing failures. Generic material utilities acquire no renderer ownership.
+Renderer::invalidateHistories() is the generic application hook; RendererDeferred resets effect history generation and the active upscaler. resetUpscaler() remains compatible and now invokes that full hook. Scene attachment, resize, explicit camera cuts/switches, general inspector edits and environment replacement reset it; typed transform-only edits follow the transform policy. An exact extraction/settings signature also detects mesh/material/resource identity, transforms, lights, camera identity/projection, effect quality/mode/noise and temporal/shadow settings. Node/submesh identity must be unique when temporal correspondence is active. Transform-only movement preserves the renderer-wide history generation and FSR history and supplies sceneMotion to the accumulator, which applies the selected motion invalidation mode; full fingerprints remain transform-sensitive. Optional rigid metadata generation and v3 history transport are described below; native validation remains pending. Moving surfaces and changing indirect lighting/reflections on static surfaces can trail, as can temporal upscaling when only camera motion is available. The finite update window is approximate and does not guarantee convergence. Notify invalidateHistories for camera teleports on the same scene camera, in-place image uploads and custom shader/resource edits that retain identity. Applications remain responsible for safe mutation boundaries and requested redraws, including partial editing failures. Generic material utilities acquire no renderer ownership.
 
 See [renderer integration](RendererDeferred.md) and [manual fixture](../../../tests/draw/temporal/README.md). Compilation/runtime validation remains with the project lead. [Spatial filtering](DenoiseFilter.md) is available after temporal accumulation.
 
 RendererDeferred applies the optional public [DenoiseFilter](DenoiseFilter.md) after temporal resolution and before lighting; filtered output is separate from temporal history.
+
+## Object-motion invalidation
+
+`TemporalSettings::motionInvalidation` controls how much effect history is
+discarded when the renderer detects an instance transform change. Read the
+current mode through `renderer.temporal()->settings().motionInvalidation` and
+change it with `setMotionInvalidation()`. Changing modes invalidates the
+accumulated history.
+
+- `MovingRegions` (default) retains history where per-pixel reprojection and
+  rejection checks accept it. Motion also opens the rolling window described above.
+- `FullFrame` discards the previous sample history for every active
+  signal/view/layer on each rendered frame with detected object motion. The
+  nominal count restarts at one and accumulation resumes on the first frame
+  without detected object motion. This mode does not start a motion settling window.
+
+Standalone callers supply object motion through the `sceneMotion` argument to
+`beginFrame()`. Camera reprojection, camera cuts and upscaler history follow
+their own policies.
 
 ## Live controls and current use
 
@@ -664,12 +685,12 @@ a measured bottleneck. Historical phase handoffs above do not supersede this sta
 
 Defaults remain temporal enabled, maxFrames=32, freezeAtLimit=false;
 adaptiveEnabled=false, minCurrentWeight=.03125, reactiveCurrentWeight=.25 and
-historyClipSigma=3. Renderer metadata replay remains temporalSurfaceEnabled=false.
+historyClipSigma=3 and motionInvalidation=MovingRegions. Renderer metadata replay remains temporalSurfaceEnabled=false.
 Opting in still requires actual interface/format availability; unavailable optional
 families fall back to compatible earlier paths. No native evidence supports enabling
 replay or adaptation by default or claiming these parameters are tuned.
 
-The temporary freeze override reacts to detected scene instance-transform changes,
+In `MovingRegions` mode, the temporary freeze override reacts to detected scene instance-transform changes,
 including animation and queued programmatic edits, rather than mouse/key activity.
 Unrelated UI gestures must not open the rolling window. The model editor's mouse
 input and typed numeric transform edit no longer explicitly reset/reattach scenes;
@@ -718,9 +739,10 @@ History transport uses the previous **unjittered** view-projection matrix. A
 stationary camera/receiver reads its exact history texel, including an explicit
 integer-coordinate path to avoid floating-point almost-integer filtering. Rigid
 correspondence is tested in projected pixel space so depth quantization alone is
-not mistaken for motion. Real camera/object motion still uses geometric
-reprojection and the existing acceptance, frame bounds, adaptive response, moments
-and settling/freeze policy. Retained token images remain in their original receiver
+not mistaken for motion. When history is retained, real camera/object motion uses geometric reprojection
+with the existing acceptance checks, frame bounds, adaptive response, moments and
+settling/freeze policy. In `FullFrame` mode, detected object motion restarts the
+accumulation before history transport. Retained token images remain in their original receiver
 grids; token lookup includes the previous jitter offset separately from history UV.
 
 When the current projection has jitter, a separate GPU-only presentation kernel

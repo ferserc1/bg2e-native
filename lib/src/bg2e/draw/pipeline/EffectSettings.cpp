@@ -129,6 +129,16 @@ reflection::TypeInfo TemporalAccumulator::settingsType() const
     {
         o.setFreezeAtLimit(v);
     }).category("Temporal");
+    type.accessor<TemporalMotionInvalidation>("motionInvalidation", [](const Effect& o)
+    {
+        return o.settings().motionInvalidation;
+    }, [](Effect& o, TemporalMotionInvalidation v)
+    {
+        o.setMotionInvalidation(v);
+    }).category("Temporal").displayName("Motion invalidation")
+        .tooltip("Choose how much temporal history to discard when an object moves.")
+        .enumValue("Moving regions", static_cast<int64_t>(TemporalMotionInvalidation::MovingRegions))
+        .enumValue("Full frame", static_cast<int64_t>(TemporalMotionInvalidation::FullFrame));
     type.accessor<uint32_t>("maxFrames", [](const Effect& o)
     {
         return o.settings().maxFrames;

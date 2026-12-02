@@ -651,6 +651,8 @@ TemporalResult TemporalAccumulator::record(const TemporalInput& input)
     {
         throw std::logic_error("Record each effect/view/layer once per rendered scene sequence");
     }
+    const bool resetForMotion = slot.sceneMotion &&
+        _settings.motionInvalidation == TemporalMotionInvalidation::FullFrame;
     const bool consecutive = previous && previous->sequence < input.sceneFrameNumber &&
         input.sceneFrameNumber-previous->sequence == 1;
     // Legacy paths retain the unjittered camera rejection. Supported v3 uses
@@ -668,7 +670,7 @@ TemporalResult TemporalAccumulator::record(const TemporalInput& input)
             }
         }
     }
-    if (!consecutive || (cameraChanged && !rigid) || previous->metadataMode != metadataMode ||
+    if (resetForMotion || !consecutive || (cameraChanged && !rigid) || previous->metadataMode != metadataMode ||
         previous->generation != input.generation || previous->reset != _generation ||
         previous->signal->size() != input.signal.size() || previous->surfaceExtent != input.surface.extent() ||
         previous->profile != input.surface.profile || previous->stableGrid != stableGrid || previous->view.reproject != input.view.reproject ||
@@ -717,7 +719,7 @@ TemporalResult TemporalAccumulator::record(const TemporalInput& input)
     // Only a validated consecutive predecessor may carry a settling window.
     // The last frame decrementing 1 to 0 still rolls; the following frame freezes.
     const bool rollingFromPrevious = previous && previous->rollingFramesRemaining > 0;
-    next->rollingFramesRemaining = slot.sceneMotion ? MotionSettlingFrameMultiplier * _settings.maxFrames :
+    next->rollingFramesRemaining = slot.sceneMotion && !resetForMotion ? MotionSettlingFrameMultiplier * _settings.maxFrames :
         (rollingFromPrevious ? previous->rollingFramesRemaining - 1 : 0);
     const bool effectiveFreeze = _settings.freezeAtLimit && !slot.sceneMotion && !rollingFromPrevious;
     gpu::ImageDescription description;
@@ -1148,6 +1150,15 @@ void TemporalAccumulator::setFreezeAtLimit(bool value)
     if (_settings.freezeAtLimit != value)
     {
         _settings.freezeAtLimit = value;
+        invalidate();
+    }
+}
+
+void TemporalAccumulator::setMotionInvalidation(TemporalMotionInvalidation value)
+{
+    if (_settings.motionInvalidation != value)
+    {
+        _settings.motionInvalidation = value;
         invalidate();
     }
 }

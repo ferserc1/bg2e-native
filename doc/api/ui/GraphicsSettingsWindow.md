@@ -83,9 +83,17 @@ blue-noise toggles are hidden; profiles explicitly enable blue noise. The
 resolution independently of the overall quality profile.
 
 Temporal and Denoise each have their own **Show advanced** checkbox, initially
-off. Temporal normally exposes Enabled, Freeze at limit, Max frames, and Adaptive
-enabled; Max frames is editable only with Freeze at limit. Denoise normally
-exposes Enabled and Kernel radius. Advanced fields use bounded sliders. Count
+off. Temporal normally exposes **Enabled**, **Freeze at limit**, **Motion
+invalidation**, **Max frames**, and **Adaptive enabled**. **Max frames** is
+editable only with **Freeze at limit**. In bg2e_composer, open **Graphics
+settings → Temporal** and choose **Moving regions** (default) to retain accepted
+history outside moving regions, or **Full frame** to restart temporal
+accumulation across the whole frame whenever object motion is detected. The
+selection is included in graphics preferences. Changing it discards the current
+temporal history. See [TemporalAccumulator](../draw/TemporalAccumulator.md).
+
+Denoise normally exposes **Enabled** and **Kernel radius**. Advanced fields use
+bounded sliders. Count
 controls and GI/reflection distances use integer sliders, while continuous
 controls retain floating-point values. Ray biases display four decimal places.
 Sliders support Ctrl+click keyboard entry and clamp edits to the UI ranges.

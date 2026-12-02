@@ -246,8 +246,9 @@ update boundary. Reuse does not change the existing temporal-invalidating signat
 
 The renderer reuses [temporal signature components](TemporalInvalidation.md) while
 preserving the current reduced history-policy comparison. Full fingerprints
-remain transform-sensitive, while transform-only observation preserves global
-histories and supplies scene motion to temporal scheduling. Use
+remain transform-sensitive. Transform-only changes preserve the renderer-wide
+history generation and supply scene motion to the accumulator, which applies
+its configured motion invalidation mode. Use
 setTemporalSignatureValidationEnabled(true) for exact reference parity and
 setTemporalSignatureReuseEnabled(false) for full-serialization decisions. Both are
 synchronized diagnostic controls. Out-of-band sceneFingerprint calls preserve the
@@ -437,6 +438,11 @@ records a warning and skips the unavailable stage. If upsampling is unavailable,
 the renderer retains scaled signal sampling.
 
 ## Current temporal options
+
+Use `renderer.temporal()->setMotionInvalidation()` to choose between
+`TemporalMotionInvalidation::MovingRegions` (default) and
+`TemporalMotionInvalidation::FullFrame`. Full-frame mode restarts all active
+effect histories on each frame with detected object motion.
 
 The default accumulator requests optional metadata v2, rigid reprojection v3,
 adaptive v4 and moment v5 shader interfaces. Provisioning an interface is distinct
