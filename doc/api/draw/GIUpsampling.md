@@ -16,11 +16,11 @@ from geometrically unrelated surfaces across an edge.
 The built-in renderer resolves the GI signal in this order:
 
 1. Trace the diffuse incoming-radiance estimate at GI quality resolution.
-2. Apply the configured engine temporal accumulator at the signal extent.
-3. Apply the configured denoiser; its output stays separate from temporal history.
-4. Joint-bilaterally reconstruct GI to the internal G-buffer extent using the
+2. Apply [À-Trous](GIAtrousFilter.md) at the GI extent when available.
+3. Joint-bilaterally reconstruct GI to the internal G-buffer extent using the
    current receiver's normals and depth.
-5. Pass that reconstructed signal to deferred lighting.
+4. Accumulate the reconstructed current sample in the engine temporal history.
+5. Apply the configured display denoiser and pass its result to deferred lighting.
 
 This does not upscale the G-buffer, final color, AO or reflections. FSR/MetalFX or
 bilinear full-image reconstruction happens later, after HDR transparency
@@ -33,7 +33,7 @@ The automatic stage requires the exact built-in `pipeline::GBuffer` and
 `pipeline::RTGlobalIllumination` dynamic types. Matching formats or inheriting from
 these classes does not prove that a custom pass uses the same receiver mapping.
 It also requires an active GI graph, GI lighting mode and enabled GI, a retained
-resolved signal at the raw GI extent, and a size different from the internal extent.
+current-frame signal at the raw GI extent, and a size different from the internal extent.
 Full-size GI needs no reconstruction dispatch.
 
 Initialization requires sampled/storage RGBA16F support and the compute shader.
@@ -50,7 +50,7 @@ are private implementation choices in scene units.
 
 | Image | Extent | Format / role |
 |-------|--------|---------------|
-| Resolved GI | GI effect extent | Sampled RGBA16F; RGB is radiance, alpha marks validity |
+| Current GI | GI effect extent | Sampled RGBA16F; RGB is radiance, alpha marks validity |
 | Normal guide | Internal | Sampled RGBA8 UNORM or RGBA16F, decoded from RGB × 2 − 1 |
 | Depth guide | Internal | Sampled D16 UNORM or D32 float, non-reversed zero-to-one camera depth |
 | Output | Internal | Distinct sampled/storage RGBA16F image |
@@ -62,8 +62,8 @@ the relative tolerance. The stage uses nearest texel access for guides and signa
 
 For low-resolution texel `q`, its associated internal receiver is
 `min(floor((q + 0.5) / signalExtent * internalExtent), internalExtent - 1)`.
-This preserves the built-in RTGI producer's receiver selection, including odd
-extents. Guessing a different half-pixel convention would associate a radiance
+RTGI, À-Trous and this stage use the shared camera guide helpers to preserve
+receiver selection, including at odd extents. Guessing a different half-pixel convention would associate a radiance
 sample with the wrong surface near edges.
 
 ## Filter algorithm

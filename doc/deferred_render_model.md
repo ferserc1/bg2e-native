@@ -44,9 +44,11 @@ other fixed costs do not shrink by that same factor.
 flowchart TD
     S[Scene extraction and slot preparation] --> G[Opaque G-buffer and preserved depth]
     G --> E[Shadows and raw AO / GI / reflection signals]
-    E --> T[Per-signal temporal accumulation and denoising]
-    T --> J[Joint bilateral GI upsampling to internal extent]
-    J --> L[Opaque lighting with skybox background]
+    E --> ATr[À-Trous at GI extent]
+    ATr --> J[Joint bilateral GI upsampling to internal extent]
+    J --> T[Per-signal temporal accumulation and display denoising]
+    E -->|AO and reflections| T
+    T --> L[Opaque lighting with skybox background]
     L --> R[Shared nearest transparent receiver capture and effects]
     R --> C[Far-to-near transparent HDR composition]
     C --> U[Output HDR reconstruction: FSR / MetalFX / bilinear]
@@ -73,8 +75,10 @@ boundaries: a bright wall sample could leak onto a foreground object. The render
 therefore has a **joint bilateral upsampling** stage. “Joint” means it filters one
 signal (GI radiance) using other images (full internal-resolution normals and
 depth). “Bilateral” means weights depend on both pixel separation and surface
-similarity. It runs after GI temporal accumulation/denoising and before lighting,
-not on the final scene color.
+similarity. The renderer first filters current indirect GI at its own extent
+with [À-Trous](architecture/a-trous-gi.md). When the GI extent is smaller, the
+joint bilateral stage reconstructs it to the internal extent before temporal
+accumulation and display denoising.
 
 For each internal pixel, the compute shader examines a 4×4 low-resolution
 neighborhood, reconstructs the corresponding receiver positions and rejects
@@ -85,7 +89,7 @@ ordinary fallback. This reduces cross-surface mixing but cannot recover geometry
 or illumination never sampled at low resolution.
 
 This private stage is enabled only for the exact built-in GBuffer and RTGI types,
-when the resolved GI signal is smaller than the internal extent and its owner is
+when the current GI signal is smaller than the internal extent and its owner is
 retained. Custom subclasses are not assumed to share the receiver mapping. Missing
 compute shaders or required formats preserve the original scaled-GI sampling and
 report an initialization warning. See [GI upsampling](api/draw/GIUpsampling.md)
@@ -160,7 +164,7 @@ every overlapping transparent object.
 
 Preserved opaque depth stays unchanged. The original G-buffer depth is scratch,
 seeded from opaque depth before receiver capture and before each composition item.
-GI upsampling uses the scratch depth paired with the captured transparent normals,
+À-Trous and GI upsampling use the scratch depth paired with the captured transparent normals,
 so a surface in front of empty sky still has its actual position. Full-image
 reconstruction instead uses preserved opaque depth. Histories have opaque domain 0
 and shared transparent domain 1 per signal/view, not one domain per object.

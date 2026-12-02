@@ -49,13 +49,13 @@ Use setPoolingEnabled(false) for fresh-invocation diagnostics and poolStatistics
 for current retention, at a synchronized update boundary.
 
 
-## Internal-resolution reconstruction
+## Downstream GI filtering and reconstruction
 
-With built-in GBuffer/RTGI components, `RendererDeferred` may apply
-[depth- and normal-aware GI upsampling](GIUpsampling.md) after temporal accumulation
-and denoising. It maps reduced-quality GI to the internal G-buffer extent before
-lighting. This private compute stage is not called by standalone `RTGlobalIllumination`
-clients. It is independent of output-size FSR/MetalFX reconstruction, and adds no
-new GI history. Initialization/capability failure preserves original scaled-GI
-sampling with a renderer warning; per-pixel invalid estimates retain zero alpha
-and the existing IBL validity fallback.
+`RTGlobalIllumination::record` writes the raw estimate. With the built-in
+GBuffer/RTGI pair, `RendererDeferred` calls [À-Trous](GIAtrousFilter.md) at
+GI extent and [guided upsampling](GIUpsampling.md) when GI is smaller than
+the internal G-buffer. Temporal accumulation and display denoising follow.
+Both compute stages are renderer-owned and independent of output-size
+FSR/MetalFX reconstruction. The bake executor accumulates raw RTGI and the
+built-in composition pass filters the completed mean. See the
+[À-Trous architecture](../../architecture/a-trous-gi.md).

@@ -16,9 +16,16 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+// Based on "Edge-Avoiding À-Trous Wavelet Transform for fast Global
+// Illumination Filtering" (HPG 2010) by Holger Dammertz, Daniel Sewtz,
+// Johannes Hanika, and Hendrik P.A. Lensch.
+// Filters only linear indirect GI using camera depth or chart-isolated UV
+// surface positions as geometric guides, without receiver albedo.
+
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
+#include "pipeline/GIAtrousFilter.hpp"
 #include <bg2e/draw/FsrUpscaler.hpp>
 #include <bg2e/draw/MetalFXUpscaler.hpp>
 #include "TemporalSignatureCache.hpp"
@@ -92,6 +99,18 @@ class SceneInputs : public scene::NodeVisitor {
 };
 }
 
+struct RendererDeferred::GIAtrousState {
+    using Filter = pipeline::GIAtrousFilter;
+
+    GIAtrousState(gpu::Device& device, gpu::BackendType backend, const std::filesystem::path& shaderRoot, size_t count)
+        : filter(device, backend, shaderRoot, Filter::Profile::Camera), slots(count)
+    {
+    }
+
+    Filter filter;
+    std::vector<std::vector<Filter::Invocation>> slots;
+};
+
 struct RendererDeferred::GIUpsamplingState {
     struct alignas(16) Uniforms {
         glm::mat4 inverseViewProjection{1}, worldToView{1};
@@ -124,7 +143,7 @@ struct RendererDeferred::GIUpsamplingState {
     std::vector<Slot> slots;
 };
 
-bool RendererDeferred::giUpsamplingCompatible() const
+bool RendererDeferred::giReceiverMappingCompatible() const
 {
     // Format/semantic compatibility alone does not establish a custom receiver mapping.
     if (!_globalIllumination || _configuration.layers.empty())
@@ -176,9 +195,17 @@ void RendererDeferred::initializeGIUpsampling()
     _giUpsampling = std::move(state);
 }
 
-void RendererDeferred::resetGIUpsamplingSlots()
+void RendererDeferred::resetGISpatialFilterSlots()
 {
     // Only scene attachment/resize may discard every slot, after their device drain.
+    if (_giAtrous)
+    {
+        for (auto& slot : _giAtrous->slots)
+        {
+            slot.clear();
+        }
+        _giAtrous->filter.collect();
+    }
     if (_giUpsampling)
     {
         for (auto& slot : _giUpsampling->slots)
@@ -188,8 +215,13 @@ void RendererDeferred::resetGIUpsamplingSlots()
     }
 }
 
-void RendererDeferred::retireGIUpsamplingSlot(uint32_t index, uint64_t serial)
+void RendererDeferred::retireGISpatialFilterSlot(uint32_t index, uint64_t serial)
 {
+    if (_giAtrous)
+    {
+        _giAtrous->slots.at(index).clear();
+        _giAtrous->filter.collect();
+    }
     if (!_giUpsampling)
     {
         return;
@@ -204,10 +236,11 @@ void RendererDeferred::retireGIUpsamplingSlot(uint32_t index, uint64_t serial)
     slot.prepared = true;
 }
 
-void RendererDeferred::cleanupGIUpsampling()
+void RendererDeferred::cleanupGISpatialFilters()
 {
     // Caller owns the existing renderer lifecycle drain; never wait while recording.
     _giUpsampling.reset();
+    _giAtrous.reset();
 }
 
 std::shared_ptr<gpu::Image> RendererDeferred::recordGIUpsampling(gpu::CommandBuffer& command,
@@ -568,7 +601,7 @@ void RendererDeferred::initialize(Engine& engine, RendererConfiguration configur
         throw std::invalid_argument("Unknown renderer stage or incompatible skybox replacement");
     }
     Renderer::validateConfiguration(_configuration);
-    if (giUpsamplingCompatible())
+    if (giReceiverMappingCompatible())
     {
         try
         {
@@ -576,8 +609,19 @@ void RendererDeferred::initialize(Engine& engine, RendererConfiguration configur
         }
         catch (const std::exception& error)
         {
-            cleanupGIUpsampling();
             warnInitialization(std::string("GI upsampling unavailable; original scaled GI sampling retained: ") + error.what());
+        }
+    }
+    if (giReceiverMappingCompatible())
+    {
+        try
+        {
+            _giAtrous = std::make_shared<GIAtrousState>(
+                *engine.device(), engine.backendType(), _shaderRoot, _targets.size());
+        }
+        catch (const std::exception& error)
+        {
+            warnInitialization(std::string("GI À-Trous unavailable: ") + error.what());
         }
     }
     _drawLayout = engine.device()->createPipelineLayout(drawBindingLayout());
@@ -825,7 +869,7 @@ void RendererDeferred::buildTargets()
             description.usage = gpu::ImageUsage::Sampled | gpu::ImageUsage::Storage | gpu::ImageUsage::ColorAttachment;
             description.debugName = "renderer-deferred-next-gi-image";
             next.gi = _engine->device()->createImage(description);
-            if (_giUpsampling && giUpsamplingCompatible() && description.size != size)
+            if (_giUpsampling && giReceiverMappingCompatible() && description.size != size)
             {
                 description.size = size;
                 description.usage = gpu::ImageUsage::Sampled | gpu::ImageUsage::Storage;
@@ -857,7 +901,7 @@ void RendererDeferred::attachScene(std::shared_ptr<scene::Node> sceneRoot)
         base::CpuProfileScope::count("renderer.attachSceneSyncRequests", 1, "requests");
         _engine->device()->waitIdleForResourceUpdate();
     }
-    resetGIUpsamplingSlots();
+    resetGISpatialFilterSlots();
     if (_tracingResources)
     {
         _tracingResources->clear();
@@ -908,7 +952,7 @@ void RendererDeferred::resize(gpu::Size2D output, gpu::Size2D internal)
         _engine->device()->waitIdleForResourceUpdate();
     }
     cleanupDebug();
-    resetGIUpsamplingSlots();
+    resetGISpatialFilterSlots();
     _configuration.outputExtent = output;
     _configuration.internalExtent = internal;
     _configuration.upscaler->resize(upscaleConfiguration());
@@ -1009,7 +1053,7 @@ void RendererDeferred::update(const FrameContext& frame)
     {
         throw std::logic_error("Renderer updates once per acquired presentation");
     }
-    retireGIUpsamplingSlot(frame.frameSlot, frame.frameNumber);
+    retireGISpatialFilterSlot(frame.frameSlot, frame.frameNumber);
     if (_scene)
     {
         scene::UpdateVisitor update;
@@ -1421,6 +1465,14 @@ std::shared_ptr<gpu::Image> RendererDeferred::recordLinear(const FrameContext& f
                 surface.inverseViewProjection = glm::inverse(slot.jitteredProjection*slot.camera.view);
                 _configuration.globalIllumination->record({frame.commandBuffer,frame.frameSlot,frame.frameNumber,
                     uint32_t(frame.sceneFrameNumber),surface,*slot.gi,slot.queue.lights(),_environment});
+                if (_giAtrous && _configuration.globalIllumination->enabled() &&
+                    _configuration.globalIllumination->available())
+                {
+                    gpu::GpuTimingScope denoiseProfile(frame.commandBuffer, "effect.gi.atrous", layer, layer != 0);
+                    auto& invocation = _giAtrous->slots.at(frame.frameSlot).emplace_back();
+                    _giAtrous->filter.record(frame.commandBuffer, invocation, *slot.gi,
+                        *surface.normal, *surface.depthOrPosition, surface.inverseViewProjection);
+                }
             }
             else
             {
@@ -1432,7 +1484,7 @@ std::shared_ptr<gpu::Image> RendererDeferred::recordLinear(const FrameContext& f
                 // Reconstruct current samples onto receiver pixels before accumulating.
                 // Missing bilateral support retains alpha zero, rather than valid black.
                 std::shared_ptr<gpu::Image> reconstructed;
-                if (_giUpsampling && giUpsamplingCompatible() && slot.giUpsampled &&
+                if (_giUpsampling && giReceiverMappingCompatible() && slot.giUpsampled &&
                     slot.gi->size() != _configuration.internalExtent)
                 {
                     reconstructed = recordGIUpsampling(frame.commandBuffer,slot.gi,slot.gbuffer[1],
@@ -1986,7 +2038,7 @@ void RendererDeferred::cleanup()
         base::CpuProfileScope profile("renderer.resourceSync.cleanup");
         _engine->device()->waitIdleForResourceUpdate();
     }
-    cleanupGIUpsampling();
+    cleanupGISpatialFilters();
     for (size_t i = _initializedOverlays; i > 0; --i)
     {
         _configuration.overlays.at(i - 1)->cleanup();

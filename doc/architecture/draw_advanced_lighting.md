@@ -5,9 +5,10 @@ backends. The [deferred model](../deferred_render_model.md) introduces its frame
 flow; native bindings and effect contracts below remain explicit.
 
 The actual scene graph order is G-buffer/cutout-aware shadows, raw AO/GI/reflection
-signals, independent temporal histories, spatial denoise, lighting/composition,
+signals, [À-Trous and guided upsampling for current GI](a-trous-gi.md), independent
+temporal histories, display denoise, lighting/composition,
 HDR reconstruction (resampling or optional FSR/MetalFX), HDR bloom, final color, optional SMAA,
-overlays, then UI. No filtered signal replaces raw temporal history. Each effect
+overlays, then UI. Display denoise leaves the stored temporal history intact. Each effect
 invocation/view/layer has retained resources associated with a completed slot.
 
 | Signal | Raw output and meaning | Composition |
@@ -27,8 +28,9 @@ or transparent secondary transport. Native material sampling initially uses LOD0
 
 Both transparent classes use one shared receiver/effect domain, independently of
 transparent submesh count. The full receiver batch selects the nearest visible
-transparent material, normal and actual depth; GI/reflections, temporal accumulation
-and denoise run once before ordered per-submesh color/refraction composition.
+transparent material, normal and actual depth. Tracing, current-frame GI spatial
+filtering, temporal accumulation and display denoising run once before ordered
+per-submesh color/refraction composition.
 Behind surfaces reuse these topmost effects. This does not implement recursive
 transparent secondary transport.
 

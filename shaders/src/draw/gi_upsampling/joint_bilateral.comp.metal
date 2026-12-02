@@ -18,6 +18,7 @@
 
 #include <metal_stdlib>
 using namespace metal;
+#include "../lib/camera_surface.metal"
 
 struct GIUpsamplingUniforms {
     float4x4 inverseViewProjection;
@@ -54,8 +55,7 @@ bool receiver(int2 pixel, constant GIUpsamplingUniforms& dataBlock, texture2d<fl
         return false;
     }
     normal = decoded/sqrt(normalLength);
-    float2 uv = (float2(pixel)+0.5)/float2(dataBlock.extent.xy);
-    float4 world = dataBlock.inverseViewProjection*float4(uv.x*2.0-1.0,1.0-uv.y*2.0,depth,1.0);
+    float4 world = cameraWorldHomogeneous(pixel,dataBlock.extent.xy,depth,dataBlock.inverseViewProjection);
     if (!finiteValue(world.w) || abs(world.w) <= 1e-8)
     {
         return false;
@@ -107,7 +107,7 @@ kernel void compMain(uint2 pixel [[thread_position_in_grid]],
                 continue;
             }
             // Preserve the RTGI producer's exact receiver association and operation order.
-            int2 h = min(int2((float2(q)+0.5)/float2(dataBlock.extent.zw)*float2(dataBlock.extent.xy)),int2(dataBlock.extent.xy)-1);
+            int2 h = giReceiverPixel(q,dataBlock.extent.zw,dataBlock.extent.xy);
             float3 normal, position;
             float depth;
             if (!receiver(h,dataBlock,normalImage,depthImage,normal,position,depth))

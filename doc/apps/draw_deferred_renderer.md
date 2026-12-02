@@ -40,8 +40,9 @@ interpreting unchanged output as an active effect. Pause camera
 and light animation to examine convergence. [Settings](../api/draw/Settings.md)
 lists diagnostic signals, exact target IDs and explicit preference/JSON behavior.
 
-Deploy draw shaders in rtao, rtgi, rt_reflections, temporal_accumulation, denoise,
-smaa and shared draw/lib native profiles. GI/reflection need Vulkan pipeline
+Deploy the paired draw shaders, including `gi_denoise/atrous` and
+`gi_upsampling/joint_bilateral` for current-frame GI. See the
+[shader reference](../api/draw/GIAtrousFilter.md#native-dispatch). GI/reflection need Vulkan pipeline
 support or Metal query support plus indexed tables/formats; plain GPU initialization
 is insufficient. Missing optional SDK/effect/native profiles retain raster/IBL/
 resampling with diagnostics. Keep official iryku_smaa AreaTex/SearchTex bytes and

@@ -16,6 +16,12 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+// Based on "Edge-Avoiding À-Trous Wavelet Transform for fast Global
+// Illumination Filtering" (HPG 2010) by Holger Dammertz, Daniel Sewtz,
+// Johannes Hanika, and Hendrik P.A. Lensch.
+// Filters only linear indirect GI using camera depth or chart-isolated UV
+// surface positions as geometric guides, without receiver albedo.
+
 #pragma once
 
 #include <bg2e/draw/Renderer.hpp>
@@ -179,14 +185,15 @@ class BG2E_API RendererDeferred : public Renderer {
     void recordDebugFinal(const FrameContext& frame);
     pipeline::TemporalDiagnosticView debugTemporalView() const;
 
+    struct GIAtrousState;
     struct GIUpsamplingState;
 
     // Private stage lifecycle: retire only an acquired slot; teardown requires a drained device.
-    bool giUpsamplingCompatible() const;
+    bool giReceiverMappingCompatible() const;
     void initializeGIUpsampling();
-    void resetGIUpsamplingSlots();
-    void retireGIUpsamplingSlot(uint32_t slot, uint64_t serial);
-    void cleanupGIUpsampling();
+    void resetGISpatialFilterSlots();
+    void retireGISpatialFilterSlot(uint32_t slot, uint64_t serial);
+    void cleanupGISpatialFilters();
 
     std::shared_ptr<gpu::Image> recordGIUpsampling(gpu::CommandBuffer& command,
         const std::shared_ptr<gpu::Image>& signal, const std::shared_ptr<gpu::Image>& normal,
@@ -266,6 +273,7 @@ class BG2E_API RendererDeferred : public Renderer {
     LightDataBinding _lights;
     EnvironmentDataBinding _environmentBinding;
     std::vector<Targets> _targets;
+    std::shared_ptr<GIAtrousState> _giAtrous;
     std::shared_ptr<GIUpsamplingState> _giUpsampling;
     size_t _initializedOverlays = 0;
     RenderQueue _queue;

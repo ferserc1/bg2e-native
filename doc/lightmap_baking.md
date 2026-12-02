@@ -19,7 +19,9 @@ UV2 is independent of texture UV1. Chart isolation and rasterized coverage preve
 unrelated charts sharing accumulated values. Each completed raw update contains
 the configured samplesPerPixel estimate; equal frozen ray counts allow equal
 update weighting. AO is visibility replicated across RGB. GI output is a linear
-indirect multiplier referenced to unoccluded environment irradiance. Uncovered
+indirect multiplier referenced to unoccluded environment irradiance. Built-in
+composition applies [chart-isolated À-Trous](architecture/a-trous-gi.md#lightmap-path)
+to the linear radiance mean before computing that multiplier. Uncovered
 pixels are neutral white; invalid covered values fail validation. Lightmaps do not
 contain receiver albedo, alpha or display gamma.
 

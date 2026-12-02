@@ -88,6 +88,7 @@ provides the example completion boundary; it does not add a render-loop callback
 - [Step-by-step tutorial](../../tutorials/draw/12_lightmaps.md) and [application/build guide](../../apps/draw_lightmaps.md).
 
 - [Raw bake executor and sample](LightmapBakeExecutor.md): public effect reuse and exclusive pass ownership.
+- [GI À-Trous architecture](../../architecture/a-trous-gi.md#lightmap-path) covers filtering the completed lightmap estimate.
 - [Integrated architecture](../../architecture/draw_integrated_lightmaps.md): data flow, precision and material boundaries.
 
 ## Standalone jobs and file publication

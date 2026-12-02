@@ -17,6 +17,8 @@
  */
 
 #version 460
+#extension GL_GOOGLE_include_directive : require
+#include "../lib/camera_surface.glsl"
 
 layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 layout(std140, set = 0, binding = 0) uniform GIUpsamplingUniforms {
@@ -59,8 +61,7 @@ bool receiver(ivec2 pixel, out vec3 normal, out vec3 position, out float viewDep
         return false;
     }
     normal = decoded/sqrt(normalLength);
-    vec2 uv = (vec2(pixel)+0.5)/vec2(dataBlock.extent.xy);
-    vec4 world = dataBlock.inverseViewProjection*vec4(uv.x*2.0-1.0,1.0-uv.y*2.0,depth,1.0);
+    vec4 world = cameraWorldHomogeneous(pixel,dataBlock.extent.xy,depth,dataBlock.inverseViewProjection);
     if (!finiteValue(world.w) || abs(world.w) <= 1e-8)
     {
         return false;
@@ -108,7 +109,7 @@ void main()
                 continue;
             }
             // Preserve the RTGI producer's exact receiver association and operation order.
-            ivec2 h = min(ivec2((vec2(q)+0.5)/vec2(dataBlock.extent.zw)*vec2(dataBlock.extent.xy)),ivec2(dataBlock.extent.xy)-1);
+            ivec2 h = giReceiverPixel(q,dataBlock.extent.zw,dataBlock.extent.xy);
             vec3 normal, position;
             float depth;
             if (!receiver(h,normal,position,depth))

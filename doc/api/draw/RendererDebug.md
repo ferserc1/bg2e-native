@@ -9,8 +9,10 @@ Select one buffer in the main viewport. G-buffer views include albedo, encoded
 normals, material channels, roughness, metallic, Fresnel/flags, sheen/refraction,
 baked multiplier and linear depth. Lighting views include emission, direct,
 indirect, irradiance and prefiltered specular. AO, GI, reflections and reflection
-confidence provide Original, Accumulated and Filtered stages. Filtered includes
-spatial GI upsampling when active. Shadow visibility selects a shadow index.
+confidence provide Original, Accumulated and Filtered stages. For GI, Original
+captures the current sample after À-Trous and guided upsampling when active.
+Accumulated captures the temporal result and Filtered captures the display
+denoiser output. Shadow visibility selects a shadow index.
 Temporal acceptance, motion, current weight, effective count, reactivity and
 variance use the existing optional diagnostic interfaces and receiver metadata.
 They report unavailable if their effect, metadata or adaptive diagnostic path is

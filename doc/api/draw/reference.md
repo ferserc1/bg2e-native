@@ -61,4 +61,5 @@ mode metadata, live/stored adoption and the updated HDR G-buffer format.
 - [UpdateSynchronization](UpdateSynchronization.md): typed final-color updates and conservative generic callbacks.
 - [CPU/GPU profiling](../../architecture/cpu_profiling.md): collection, recording, native granularity and Performance UI ownership.
 
+- [GIAtrousFilter](GIAtrousFilter.md) documents the private camera and atlas compute phase.
 - [GI upsampling](GIUpsampling.md): guided reconstruction of low-resolution diffuse radiance.

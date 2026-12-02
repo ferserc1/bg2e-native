@@ -123,6 +123,7 @@ UV2 sampling, HDR G-buffer storage and application through the AO texture slot.
 - [Migration](../../migration_to_draw.md)
 
 - [Upscaler: FSR, MetalFX and bilinear reconstruction](Upscaler.md)
+- [GIAtrousFilter](GIAtrousFilter.md) documents the private camera and atlas compute phase.
 - [Depth- and normal-aware GI upsampling](GIUpsampling.md)
 - [Deferred rendering model and resolution domains](../../deferred_render_model.md)
 

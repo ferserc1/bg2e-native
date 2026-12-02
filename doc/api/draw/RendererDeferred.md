@@ -426,13 +426,15 @@ not replace `setCamera`'s view/projection matrices. Keep them consistent.
 
 ## Guided reconstruction of low-resolution GI
 
-The private [GI upsampling stage](GIUpsampling.md) runs after temporal/denoise and
-before lighting, independently of full-image reconstruction. It reconstructs a
-smaller built-in RTGI signal to internal extent using a 4×4 joint bilateral filter
+The private [À-Trous stage](GIAtrousFilter.md) filters the current RTGI signal at
+its native extent. [GI upsampling](GIUpsampling.md) then reconstructs a smaller
+signal to internal extent before temporal accumulation and display denoising.
+Upsampling uses a 4×4 joint bilateral filter
 with current normal/depth guides. Opaque and shared transparent receivers each
 use their actual captured scratch depth. No extra history is introduced.
 Only exact built-in GBuffer/RTGI types are admitted; unsupported initialization
-keeps original scaled signal sampling and records a warning.
+records a warning and skips the unavailable stage. If upsampling is unavailable,
+the renderer retains scaled signal sampling.
 
 ## Current temporal options
 

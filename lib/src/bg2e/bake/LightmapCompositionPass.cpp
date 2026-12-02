@@ -16,14 +16,33 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+// Based on "Edge-Avoiding À-Trous Wavelet Transform for fast Global
+// Illumination Filtering" (HPG 2010) by Holger Dammertz, Daniel Sewtz,
+// Johannes Hanika, and Hendrik P.A. Lensch.
+// Filters only linear indirect GI using camera depth or chart-isolated UV
+// surface positions as geometric guides, without receiver albedo.
+
 #include <bg2e/bake/LightmapCompositionPass.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 #include "OutputHelpers.hpp"
+#include "../draw/pipeline/GIAtrousFilter.hpp"
 #include <algorithm>
 #include <cmath>
 #include <utility>
 
 namespace bg2e::bake {
+struct LightmapCompositionPass::GIAtrousState {
+    using Filter = draw::pipeline::GIAtrousFilter;
+
+    GIAtrousState(gpu::Device& device, gpu::BackendType backend, const std::filesystem::path& shaderRoot, uint32_t count)
+        : filter(device, backend, shaderRoot, Filter::Profile::Atlas), slots(count)
+    {
+    }
+
+    Filter filter;
+    std::vector<Filter::Invocation> slots;
+};
+
 LightmapCompositionPass::LightmapCompositionPass(CompositionConfiguration configuration)
     : _configuration(std::move(configuration))
 {
@@ -66,11 +85,12 @@ void LightmapCompositionPass::initialize(gpu::Device& device, gpu::BackendType b
     _layouts[1] = device.createPipelineLayout(giLayout);
     _layouts[2] = device.createPipelineLayout(detail::outputLayout(1,1));
     _layouts[3] = device.createPipelineLayout(detail::outputLayout(3,1));
-    _layouts[4] = device.createPipelineLayout(detail::outputLayout(4,1));
+    const bool builtInComposition = _configuration.shaderPrefix == "bake/composition";
+    _layouts[4] = device.createPipelineLayout(detail::outputLayout(builtInComposition ? 3 : 4,1));
     gpu::ShaderLib library(_configuration.shaderRoot,backend);
-    const std::array<std::string,5> names{_configuration.shaderPrefix+"/ao",_configuration.shaderPrefix+"/gi",
+    const std::array<std::string,5> names{_configuration.shaderPrefix+"/ao",_configuration.shaderPrefix+(builtInComposition ? "/gi_multiplier" : "/gi"),
         _configuration.dilationPrefix+"/seed",_configuration.dilationPrefix+"/apply",
-        _configuration.shaderPrefix+"/filter_gi"};
+        _configuration.shaderPrefix+(builtInComposition ? "/gi_mean" : "/filter_gi")};
     for (size_t i = 0; i < names.size(); ++i)
     {
         _shaders[i] = library.compute(names[i],&device);
@@ -82,6 +102,10 @@ void LightmapCompositionPass::initialize(gpu::Device& device, gpu::BackendType b
     sampler.debugName = "lightmap-composition-pass-nearest-sampler";
     _nearest = device.createSampler(sampler);
     _slots.resize(slots);
+    if (builtInComposition)
+    {
+        _giAtrous = std::make_shared<GIAtrousState>(device, backend, _configuration.shaderRoot, slots);
+    }
 }
 
 CompositionResult LightmapCompositionPass::record(gpu::CommandBuffer& command, uint32_t index, uint64_t serial,
@@ -119,6 +143,11 @@ CompositionResult LightmapCompositionPass::record(gpu::CommandBuffer& command, u
         throw std::logic_error("Composition serial must advance on completed-slot reuse");
     }
     slot = {};
+    if (_giAtrous)
+    {
+        _giAtrous->slots[index] = {};
+        _giAtrous->filter.collect();
+    }
     slot.serial = serial;
     slot.used = true;
     slot.environment = environment ? std::make_shared<draw::environment::EnvironmentResources>(*environment) : nullptr;
@@ -161,10 +190,22 @@ CompositionResult LightmapCompositionPass::record(gpu::CommandBuffer& command, u
         set->update();
         detail::dispatch(command,*_pipelines[pipeline],*set,extent,inputs,{destination});
     };
-    dispatch(gi ? 1 : 0,composeInputs,base);
     auto filtered = base;
-    if (gi)
+    if (gi && _giAtrous)
     {
+        dispatch(4,{accumulation.sums,accumulation.counts,accumulation.surface.images[4]},base);
+        slot.images.push_back(accumulation.surface.images[0]);
+        auto& invocation = _giAtrous->slots[index];
+        _giAtrous->filter.record(command, invocation, *base, *surface.normal,
+            *surface.depthOrPosition, glm::mat4(1.0f), charts.get());
+        // The last pass returns radiance to base, freeing scratch for the multiplier.
+        filtered = invocation.scratch;
+        composeInputs[0] = base;
+        dispatch(1,composeInputs,filtered);
+    }
+    else if (gi)
+    {
+        dispatch(1,composeInputs,base);
         gpu::ImageDescription description;
         description.debugName = "lightmap-gi-chart-filtered-multiplier";
         description.size = extent;
@@ -174,6 +215,10 @@ CompositionResult LightmapCompositionPass::record(gpu::CommandBuffer& command, u
         slot.images.push_back(filtered);
         slot.images.push_back(accumulation.surface.images[0]);
         dispatch(4,{base,charts,accumulation.surface.images[1],accumulation.surface.images[0]},filtered);
+    }
+    else
+    {
+        dispatch(0,composeInputs,base);
     }
     dispatch(2,{charts},seed);
     dispatch(3,{filtered,charts,seed},output);
@@ -251,6 +296,7 @@ void LightmapCompositionPass::cleanup()
         _device->waitIdle();
     }
     _slots.clear();
+    _giAtrous.reset();
     for (auto& item : _pipelines)
     {
         item.reset();

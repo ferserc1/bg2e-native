@@ -36,7 +36,8 @@ flowchart LR
 The baker stores RGB indirect multipliers, not a shaded beauty image. RTAO yields
 visibility replicated into RGB. RTGI yields a channelwise factor normalized
 against environment irradiance; zero-reference channels produce zero. Raw sample
-sums/counts precede composition and nearest-original-seed dilation.
+sums/counts precede the radiance mean, [chart-isolated À-Trous](../a-trous-gi.md),
+GI multiplier composition and nearest-original-seed dilation.
 
 The existing AO texture slot has explicit AmbientOcclusion, BakedAmbientOcclusion
 and BakedGlobalIllumination modes. Scalar AO and an RGB baked map do not occupy

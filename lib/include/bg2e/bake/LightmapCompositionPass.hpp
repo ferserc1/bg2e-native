@@ -16,6 +16,12 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+// Based on "Edge-Avoiding À-Trous Wavelet Transform for fast Global
+// Illumination Filtering" (HPG 2010) by Holger Dammertz, Daniel Sewtz,
+// Johannes Hanika, and Hendrik P.A. Lensch.
+// Filters only linear indirect GI using camera depth or chart-isolated UV
+// surface positions as geometric guides, without receiver albedo.
+
 #pragma once
 
 #include <bg2e/bake/UvTemporalAccumulator.hpp>
@@ -63,6 +69,9 @@ class BG2E_API LightmapCompositionPass {
         std::shared_ptr<gpu::Buffer> uniforms;
         std::shared_ptr<const draw::environment::EnvironmentResources> environment;
     };
+    struct GIAtrousState;
+    std::shared_ptr<GIAtrousState> _giAtrous;
+
     CompositionConfiguration _configuration;
     gpu::Device* _device = nullptr;
     std::array<std::shared_ptr<gpu::PipelineLayout>,5> _layouts;

@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "camera_surface.glsl"
 #include "tracing.glsl"
 #include "blue_noise.glsl"
 #include "rtgi_payload.glsl"
@@ -66,7 +67,7 @@ void main()
     {
         return;
     }
-    ivec2 sourcePixel = min(ivec2((vec2(pixel)+0.5)/vec2(dataBlock.extent.zw)*vec2(dataBlock.extent.xy)),ivec2(dataBlock.extent.xy)-1);
+    ivec2 sourcePixel = giReceiverPixel(ivec2(pixel),dataBlock.extent.zw,dataBlock.extent.xy);
     vec3 encoded = texelFetch(sampler2D(normalImage,nearestSampler),sourcePixel,0).xyz;
     vec3 position, normal;
     bool covered = dot(encoded,encoded) > 1e-8;
@@ -77,8 +78,7 @@ void main()
 #else
     float depth = texelFetch(sampler2D(positionImage,nearestSampler),sourcePixel,0).r;
     covered = covered && depth < 1.0;
-    vec2 uv = (vec2(sourcePixel)+0.5)/vec2(dataBlock.extent.xy);
-    vec4 world = dataBlock.inverseViewProjection*vec4(uv.x*2.0-1.0,1.0-uv.y*2.0,depth,1.0);
+    vec4 world = cameraWorldHomogeneous(ivec2(sourcePixel),dataBlock.extent.xy,depth,dataBlock.inverseViewProjection);
     covered = covered && abs(world.w) > 1e-8;
     position = world.xyz/(abs(world.w) > 1e-8 ? world.w : 1.0);
     normal = normalize(encoded*2.0-1.0);

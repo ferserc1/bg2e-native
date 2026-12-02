@@ -66,13 +66,14 @@ fails validation. The output and intermediate multiplier are RGBA32F: HDR above
 one and above half-float range remains unclipped if float32 can represent it.
 Alpha is always one, independent of coverage/validity.
 
-Before dilation, GI runs a 7-by-7 bilateral filter on the completed multiplier.
-It admits only texels from the same nonzero chart, with compatible world normals
-and locally continuous world positions. Spatial, normal and luminance weights
-reduce noise while limiting smoothing across lighting edges. Singleton charts and
-uncovered texels retain their values. AO is unchanged. Filtering never modifies
-raw sums, counts or sample admission, and runs once after all requested updates.
-The paired composition shader profiles must include `filter_gi`.
+The built-in GI composition filters the linear count-normalized radiance in
+RGBA32F before division by the environment reference and before dilation.
+Four À-Trous iterations use strides 1, 2, 4 and 8. Taps require valid samples
+in the same nonzero chart and compatible world normals and positions. The
+filter leaves the raw sums and counts intact. A custom composition prefix
+retains the v1 `gi` and `filter_gi` stages and their multiplier-space contract.
+See the [shared filter API and shader entries](../draw/GIAtrousFilter.md) and
+[atlas filtering architecture](../../architecture/a-trous-gi.md#lightmap-path).
 
 The dilation profile uses original R32_UINT charts and an RG32_UINT nearest-seed
 image. A horizontal scan finds the nearest covered original seed in each row; a
@@ -135,7 +136,9 @@ binding 1 is Metal sampler 0. N sampled inputs use Vulkan bindings 2+i / Metal
 textures i; storage outputs follow at bindings 2+N+j / textures N+j. Accumulation
 N=6 inputs are raw signal, previous sums/counts, coverage, chart, previous chart;
 its outputs are sums/counts. AO composition N=4 uses sums/counts/coverage/normal;
-GI adds irradiance cube as input 4 and sampler binding 8 / Metal sampler 1. The
+Built-in GI mean uses sums/counts/coverage. GI multiplier uses the filtered
+mean/counts/coverage/normal plus irradiance cube as input 4 and sampler binding 8 /
+Metal sampler 1. The
 seed pass reads chart only; the apply pass reads composed multiplier/chart/seed.
 Accumulation's uvec4 is (mode,hasPrevious,sampleIndex,reserved); composition's is
 (mode,resolution,dilationPixels,requestedUpdates). Mode 0 is AO, 1 is GI.

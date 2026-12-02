@@ -52,8 +52,8 @@ Device/Engine outlive contexts, retained results and preview registrations.
 |---|---|
 | Raw effect | R16 AO visibility or RGBA16 GI incoming radiance/pi with validity alpha. Required RT/profile failures are job failures. |
 | Accumulation | RGBA32F raw sums and R32_UINT valid-update counts; equal frozen rays/update, no display EMA, denoise or reconstruction history. |
-| Composition | AO mean, or GI mean divided channelwise by environment irradiance/pi. Zero reference gives zero. No receiver albedo or repeated PI. |
-| GI filter | Completed RGBA32F multiplier, bilateral 7-by-7 neighborhood isolated by chart, normal and world position; raw history unchanged. AO bypasses filtering. |
+| GI filter | [À-Trous](a-trous-gi.md) on the completed RGBA32F radiance mean, isolated by chart, normal and world position. AO skips the filter. |
+| Composition | AO mean, or filtered GI mean divided channelwise by environment irradiance/pi. A zero reference gives zero. Receiver albedo is applied later by lighting. |
 | Padding/result | RGBA32F multiplier; filtered interiors unchanged by dilation, padding copies one nearest original seed, outside radius neutral white. RGB and alpha are not coverage. |
 | CPU pixels | Tight top-row-first linear RGB32F or RGB8; only byte GI applies exposure before clamp/round. No gamma or file encoding. |
 | Display | RGBA16F G-buffer bakedMultiplier; consumer must reject nonfinite, negative or above-65504 values rather than silently clip. |

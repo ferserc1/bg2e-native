@@ -17,6 +17,7 @@
  */
 
 #include "tracing.metal"
+#include "camera_surface.metal"
 #include "blue_noise.metal"
 struct GIBlock {
     float4x4 inverseViewProjection;
@@ -94,7 +95,7 @@ kernel void compMain(uint2 pixel [[thread_position_in_grid]],
     {
         return;
     }
-    uint2 sourcePixel = min(uint2((float2(pixel)+0.5)/float2(dataBlock.extent.zw)*float2(dataBlock.extent.xy)),dataBlock.extent.xy-1u);
+    uint2 sourcePixel = uint2(giReceiverPixel(int2(pixel),dataBlock.extent.zw,dataBlock.extent.xy));
     float3 encoded = normalImage.read(sourcePixel).xyz;
     float3 position, normal;
     bool covered = dot(encoded,encoded) > 1e-8;
@@ -105,8 +106,7 @@ kernel void compMain(uint2 pixel [[thread_position_in_grid]],
 #else
     float depth = positionImage.read(sourcePixel);
     covered = covered && depth < 1.0;
-    float2 uv = (float2(sourcePixel)+0.5)/float2(dataBlock.extent.xy);
-    float4 world = dataBlock.inverseViewProjection*float4(uv.x*2.0-1.0,1.0-uv.y*2.0,depth,1.0);
+    float4 world = cameraWorldHomogeneous(int2(sourcePixel),dataBlock.extent.xy,depth,dataBlock.inverseViewProjection);
     covered = covered && abs(world.w) > 1e-8;
     position = world.xyz/(abs(world.w) > 1e-8 ? world.w : 1.0);
     normal = normalize(encoded*2.0-1.0);
