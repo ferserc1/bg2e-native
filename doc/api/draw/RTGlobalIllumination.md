@@ -20,7 +20,17 @@ Standalone clients initialize a Device/backend/slot count, prepare a retired slo
 GI replaces the diffuse IBL term when valid. Specular IBL, sheen, receiver material AO, baked multiplier, direct light and emission remain in their existing composition. GI mode suppresses live RTAO without changing its requested settings. Invalid/unavailable GI restores the ordinary IBL/baked path. Baked-presence policy is explicit [IndirectTextureMode](BakedIndirectMaps.md):
 fragments drawn with a baked-mode material bypass live AO/GI; baked GI preserves specular IBL/reflections.
 
-Vulkan uses iterative raygen transport with miss/closest-hit/any-hit and recursion depth one; Metal uses compute with nearest committed intersections. Both evaluate shared material tables at LOD0, albedo UV/cutout, scalar emission channels, geometric hit normals, participating lights and environment escape/terminal ambient. LightData.flags.w is the existing affectsReflections participation bit, matching the production GI light selection. Blended transmission and normal-map GI hit shading are outside this baseline. Available profiles require native execution, nonuniform material arrays and HDR storage support. status() records unavailable initialization diagnostics; requested settings remain intact.
+Vulkan uses iterative raygen transport with miss/closest-hit/any-hit and recursion depth one; Metal uses compute with nearest committed intersections. Both evaluate shared material tables at LOD0, albedo UV/cutout, scalar emission channels, geometric hit normals, and participating lights. LightData.flags.w is the existing affectsReflections participation bit, matching the production GI light selection. Blended transmission and normal-map GI hit shading are outside this baseline. Available profiles require native execution, nonuniform material arrays and HDR storage support. status() records unavailable initialization diagnostics; requested settings remain intact.
+
+Each path traces up to `bounceCount` segments. A ray miss within the configured
+`maxDistance` adds the environment irradiance cubemap sampled in the ray
+direction, divided by π and weighted by path throughput. This includes rays
+that reach the distance limit without a hit. Each surface hit contributes
+emission and direct light, with visibility evaluated when shadows are enabled,
+and multiplies the throughput for the next segment by the surface albedo.
+A path that hits a surface on its final segment ends after evaluating that
+surface's contribution. Environment lighting enters the estimate only through
+a ray miss.
 
 Each prepared slot retains its snapshot and each invocation retains uniforms/descriptors/noise/environment through completion. Caller-owned surface/output images must also survive completion. A shared snapshot must match Device and the exact selected capacity, clamped to 16384 and native budgets after reservations; AO and GI may select different capacities because GI reserves extra environment resources. reset/cleanup drain at stopped boundaries; call cleanup before destroying the Device. [Temporal histories](TemporalAccumulator.md) handle GI independently; [spatial filtering](DenoiseFilter.md) is available after temporal accumulation.
 

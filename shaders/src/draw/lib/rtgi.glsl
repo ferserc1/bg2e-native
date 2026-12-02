@@ -163,11 +163,6 @@ void main()
             }
             radiance += throughput*outgoing;
             throughput *= albedo;
-            if (bounce+1u == dataBlock.counts.y)
-            {
-                // Terminal ambient closes the path once, never once per intermediate hit.
-                radiance += throughput*giEnvironment(bounceNormal);
-            }
         }
     }
     vec3 result = max(radiance/float(dataBlock.counts.x),vec3(0.0));

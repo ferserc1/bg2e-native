@@ -194,11 +194,6 @@ kernel void compMain(uint2 pixel [[thread_position_in_grid]],
             }
             radiance += throughput*outgoing;
             throughput *= albedo;
-            if (bounce+1u == dataBlock.counts.y)
-            {
-                // Terminal ambient closes the path once, never once per intermediate hit.
-                radiance += throughput*(environmentImage.sample(environmentSampler,bounceNormal,level(0.0)).rgb/3.14159265359);
-            }
         }
     }
     float3 result = max(radiance/float(dataBlock.counts.x),float3(0.0));
