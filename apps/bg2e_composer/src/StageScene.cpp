@@ -31,7 +31,9 @@
 #include <bg2e/db/scene_gltf.hpp>
 #include <bg2e/db/mesh_obj.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/geo/cone.hpp>
 #include <bg2e/geo/cube.hpp>
+#include <bg2e/geo/cylinder.hpp>
 #include <bg2e/geo/plane.hpp>
 #include <bg2e/geo/sphere.hpp>
 #include <bg2e/math/projections.hpp>
@@ -50,6 +52,7 @@
 
 #include <exception>
 #include <cmath>
+#include <span>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -164,28 +167,58 @@ void StageScene::addDrawable(const char* name, std::shared_ptr<bg2e::draw::Drawa
 
 std::shared_ptr<bg2e::scene::Node> StageScene::createPrimitive(unsigned kind)
 {
+    // Cube index ranges follow +Z, -Z, +X, -X, -Y, +Y.
+    constexpr const char* cubeNames[] = {"front", "back", "right", "left", "bottom", "top"};
+    constexpr const char* surfaceName[] = {"surface"};
+    constexpr const char* coneNames[] = {"base", "body"};
+    constexpr const char* cylinderNames[] = {"top", "bottom", "body"};
+    constexpr uint32_t radialSlices = 32;
+
     std::shared_ptr<bg2e::geo::MeshPNUUT> mesh;
+    std::span<const char* const> submeshNames;
     const char* name = nullptr;
     switch (kind)
     {
     case 0:
         name = "Cube";
+        submeshNames = cubeNames;
         mesh.reset(bg2e::geo::createCube(1.0f, 1.0f, 1.0f));
         break;
     case 1:
         name = "Sphere";
+        submeshNames = surfaceName;
         mesh.reset(bg2e::geo::createSphere(0.3f, 32, 16));
         break;
     case 2:
         name = "Plane";
+        submeshNames = surfaceName;
         mesh.reset(bg2e::geo::createPlane(10.0f, 10.0f));
+        break;
+    case 3:
+        name = "Cone";
+        submeshNames = coneNames;
+        mesh.reset(bg2e::geo::createCone(0.5f, 1.0f, radialSlices));
+        break;
+    case 4:
+        name = "Cylinder";
+        submeshNames = cylinderNames;
+        mesh.reset(bg2e::geo::createCylinder(0.5f, 1.0f, radialSlices));
         break;
     default:
         throw std::invalid_argument("Unknown scene primitive");
     }
 
+    if (mesh->submeshes.size() != submeshNames.size())
+    {
+        throw std::logic_error("Unexpected scene primitive submesh count");
+    }
+
     auto drawable = std::make_shared<bg2e::draw::Drawable>();
     drawable->setMesh(std::move(mesh));
+    for (uint32_t i = 0; i < drawable->submeshesCount(); ++i)
+    {
+        drawable->setSubmeshName(submeshNames[i], i);
+    }
     _drawables.push_back(drawable); // Retain partial GPU initialization for stage cleanup.
     drawable->load(_engine);
 

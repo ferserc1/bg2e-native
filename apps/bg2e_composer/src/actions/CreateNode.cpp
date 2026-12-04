@@ -153,6 +153,32 @@ void ActionRegistry::registerCreateNode()
             },
             .path = "Create Node",
             .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "create.cone",
+            .label = "Create Cone",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->addPrimitive(3);
+                }
+            },
+            .path = "Create Node",
+            .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "create.cylinder",
+            .label = "Create Cylinder",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->addPrimitive(4);
+                }
+            },
+            .path = "Create Node",
+            .workspaceMask = workspaces::SceneSlot
         }
     }, MenuSeparator::AfterAction);
 

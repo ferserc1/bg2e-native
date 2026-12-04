@@ -173,7 +173,7 @@ void AppDelegate::addSceneItem(unsigned kind)
 
 void AppDelegate::addPrimitive(unsigned kind)
 {
-    if (!document() || kind > 2)
+    if (!document() || kind > 4)
     {
         return;
     }
