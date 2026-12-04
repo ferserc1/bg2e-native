@@ -25,6 +25,7 @@
 namespace bg2e {
 namespace geo {
 
+// Submeshes are emitted in top, bottom, body order.
 extern BG2E_API bg2e::geo::MeshP* createCylinderP(float radius, float height, uint32_t slices, bool invertFaces = false);
 extern BG2E_API bg2e::geo::MeshPC* createCylinderPC(float radius, float height, uint32_t slices, bool invertFaces = false);
 extern BG2E_API bg2e::geo::MeshPN* createCylinderPN(float radius, float height, uint32_t slices, bool invertFaces = false);

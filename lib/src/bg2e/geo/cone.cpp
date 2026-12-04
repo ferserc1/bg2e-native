@@ -18,10 +18,12 @@
 
 #include <bg2e/geo/cone.hpp>
 
-#include <stdexcept>
-#include <numbers>
+#include <cmath>
 #include <functional>
-#include <iostream>
+#include <limits>
+#include <memory>
+#include <numbers>
+#include <stdexcept>
 
 namespace bg2e::geo {
 
@@ -29,94 +31,83 @@ void createConeBase(
     float radius,
     float height,
     uint32_t slices,
-    bool /*invertFaces*/,
+    bool invertFaces,
     std::function<void(VertexPNUT)> vertexCallback,
-    std::function<void(uint32_t)> /* indexCallback */,
-    std::function<void(uint32_t, uint32_t)> /* submeshCallback */
+    std::function<void(uint32_t)> indexCallback,
+    std::function<void(uint32_t, uint32_t)> submeshCallback
 )
 {
-    float halfHeight = height / 2.0f;
-    float angleDelta = 2.0f * std::numbers::pi_v<float> / float(slices);
-
-    float alpha = 0.0f;
-    // Base
-    for (uint32_t i = 0; i < slices; ++i)
+    if (slices < 3 || slices > std::numeric_limits<uint32_t>::max() / 6)
     {
-        float x = std::sin(-alpha) * radius;
-        float y = -halfHeight;
-        float z = std::cos(-alpha) * radius;
-
-        float u = 0.5f + 0.5f * std::sin(-alpha);
-        float v = 0.5f - 0.5f * std::cos(-alpha);
-
-        vertexCallback({{x, y, z},
-                        {0.0f, -1.0f, 0.0f},
-                        {u, v},
-                        {-1.0f, 0.0f, 0.0f}});
-
-        alpha += angleDelta;
+        throw std::invalid_argument("Invalid cone slice count");
     }
 
-    // Cone body
-    alpha = 0.0f;
-    float vDelta = 1.0f / float(slices);
+    const float halfHeight = height / 2.0f;
+    const float angleStep = 2.0f * std::numbers::pi_v<float> / float(slices);
+    const auto triangle = [&](uint32_t a, uint32_t b, uint32_t c)
+    {
+        indexCallback(a);
+        indexCallback(invertFaces ? c : b);
+        indexCallback(invertFaces ? b : c);
+    };
+
+    // The base and side have separate vertices for their normals and UVs.
+    const glm::vec3 baseNormal{0.0f, -1.0f, 0.0f};
+    const glm::vec3 baseTangent{-1.0f, 0.0f, 0.0f};
+    vertexCallback({{0.0f, -halfHeight, 0.0f}, baseNormal, {0.5f, 0.5f}, baseTangent});
     for (uint32_t i = 0; i < slices; ++i)
     {
-        glm::vec3 A{
-            std::sin(alpha) * radius,
-            -halfHeight,
-            std::cos(alpha) * radius};
-        glm::vec3 B{
-            0.0f,
-            halfHeight,
-            0.0f};
-
-        auto T = glm::normalize(B - A);
-
-        float v = 0.0f;
-        float u = vDelta * i;
-
-        float phi = std::atan2(T.x, T.z);
-        float theta = std::atan2(std::sqrt(T.z * T.z + T.x * T.x), T.y);
-
-        // TODO: Get the phi and theta angles for the normal
-        float Nphi = std::numbers::pi_v<float> / 2.0f + phi;
-        float Ntheta = std::numbers::pi_v<float> / 2.0f - theta;
-
-        // TODO: Calculate the normal
-        auto N = glm::vec3{
-            std::cos(Nphi) * std::sin(Ntheta),
-            std::sin(Nphi) * std::sin(Ntheta),
-            std::cos(Ntheta)};
-
-        // Vertex callback: bottom vertex
-        vertexCallback({A,
-                        N,
-                        {u, v},
-                        T});
-
-        v = 1.0f;
-
-        // Vertex callback: top vertex
-        vertexCallback({B,
-                        N,
-                        {u, v},
-                        T});
-
-        std::cout << "T=" << T.x << "," << T.y << "," << T.z << "  N=" << N.x << "," << N.y << "," << N.z << std::endl;
-
-        alpha += angleDelta;
+        const float angle = angleStep * float(i);
+        const float x = std::sin(angle);
+        const float z = std::cos(angle);
+        vertexCallback({{x * radius, -halfHeight, z * radius}, baseNormal,
+                        {0.5f - 0.5f * x, 0.5f - 0.5f * z}, baseTangent});
+        triangle(0, 1 + (i + 1) % slices, 1 + i);
     }
+    const uint32_t baseIndexCount = slices * 3;
+    submeshCallback(0, baseIndexCount);
+
+    const float slope = std::atan2(radius, height);
+    const float radialNormal = std::cos(slope);
+    const float verticalNormal = std::sin(slope);
+    const auto sideVertex = [&](float angle, float u, bool atTip)
+    {
+        const float x = std::sin(angle);
+        const float z = std::cos(angle);
+        return VertexPNUT{
+            atTip ? glm::vec3{0.0f, halfHeight, 0.0f} : glm::vec3{x * radius, -halfHeight, z * radius},
+            {x * radialNormal, verticalNormal, z * radialNormal},
+            {u, atTip ? 1.0f : 0.0f},
+            {z, 0.0f, -x}
+        };
+    };
+
+    const uint32_t rimStart = slices + 1;
+    for (uint32_t i = 0; i <= slices; ++i)
+    {
+        const float angle = (i == slices) ? 0.0f : angleStep * float(i);
+        vertexCallback(sideVertex(angle, float(i) / float(slices), false));
+    }
+
+    // One tip vertex per triangle keeps the UVs local to that slice.
+    const uint32_t tipStart = rimStart + slices + 1;
+    for (uint32_t i = 0; i < slices; ++i)
+    {
+        const float midpoint = float(i) + 0.5f;
+        vertexCallback(sideVertex(angleStep * midpoint, midpoint / float(slices), true));
+        triangle(rimStart + i, rimStart + i + 1, tipStart + i);
+    }
+    submeshCallback(baseIndexCount, slices * 3);
 }
 
-bg2e::geo::MeshP* createConeP(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshP* createConeP(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshP();
+    auto result = std::make_unique<MeshP>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position});
@@ -129,17 +120,17 @@ bg2e::geo::MeshP* createConeP(float radius, float height, uint32_t slices, bool 
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPC* createConePC(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPC* createConePC(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPC();
+    auto result = std::make_unique<MeshPC>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position,
@@ -153,17 +144,17 @@ bg2e::geo::MeshPC* createConePC(float radius, float height, uint32_t slices, boo
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPN* createConePN(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPN* createConePN(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPN();
+    auto result = std::make_unique<MeshPN>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position,
@@ -177,17 +168,17 @@ bg2e::geo::MeshPN* createConePN(float radius, float height, uint32_t slices, boo
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPU* createConePU(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPU* createConePU(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPU();
+    auto result = std::make_unique<MeshPU>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position,
@@ -201,17 +192,17 @@ bg2e::geo::MeshPU* createConePU(float radius, float height, uint32_t slices, boo
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPNU* createConePNU(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPNU* createConePNU(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPNU();
+    auto result = std::make_unique<MeshPNU>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position,
@@ -226,17 +217,17 @@ bg2e::geo::MeshPNU* createConePNU(float radius, float height, uint32_t slices, b
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPNC* createConePNC(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPNC* createConePNC(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPNC();
+    auto result = std::make_unique<MeshPNC>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position,
@@ -251,22 +242,22 @@ bg2e::geo::MeshPNC* createConePNC(float radius, float height, uint32_t slices, b
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPNUC* createConePNUC(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPNUC* createConePNUC(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPNUC();
+    auto result = std::make_unique<MeshPNUC>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position,
                                         vertex.normal,
-                                        vertex.tangent,
+                                        vertex.texCoord0,
                                         {1.0f, 1.0f, 1.0f, 1.0f}});
         },
         [&](uint32_t index)
@@ -277,17 +268,17 @@ bg2e::geo::MeshPNUC* createConePNUC(float radius, float height, uint32_t slices,
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPNUT* createConePNUT(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPNUT* createConePNUT(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPNUT();
+    auto result = std::make_unique<MeshPNUT>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back(vertex);
@@ -300,17 +291,17 @@ bg2e::geo::MeshPNUT* createConePNUT(float radius, float height, uint32_t slices,
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPNUUT* createConePNUUT(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPNUUT* createConePNUUT(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    auto result = new MeshPNUUT();
+    auto result = std::make_unique<MeshPNUUT>();
     createConeBase(
         radius,
         height,
         slices,
-        false, // invertFaces unused
+        invertFaces,
         [&](VertexPNUT vertex)
         {
             result->vertices.push_back({vertex.position,
@@ -327,12 +318,12 @@ bg2e::geo::MeshPNUUT* createConePNUUT(float radius, float height, uint32_t slice
         {
             result->submeshes.push_back({start, count});
         });
-    return result;
+    return result.release();
 }
 
-bg2e::geo::MeshPNUUT* createCone(float radius, float height, uint32_t slices, bool /*invertFaces*/)
+bg2e::geo::MeshPNUUT* createCone(float radius, float height, uint32_t slices, bool invertFaces)
 {
-    return createConePNUUT(radius, height, slices, false); // invertFaces unused
+    return createConePNUUT(radius, height, slices, invertFaces);
 }
 
 }

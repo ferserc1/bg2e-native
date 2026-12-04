@@ -25,6 +25,7 @@
 namespace bg2e {
 namespace geo {
 
+// Submeshes are emitted in base, body order.
 extern BG2E_API bg2e::geo::MeshP* createConeP(float radius, float height, uint32_t slices, bool invertFaces = false);
 extern BG2E_API bg2e::geo::MeshPC* createConePC(float radius, float height, uint32_t slices, bool invertFaces = false);
 extern BG2E_API bg2e::geo::MeshPN* createConePN(float radius, float height, uint32_t slices, bool invertFaces = false);
