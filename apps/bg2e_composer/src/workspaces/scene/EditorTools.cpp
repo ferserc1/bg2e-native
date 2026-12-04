@@ -159,6 +159,10 @@ void SceneWorkspace::drawTools(const std::shared_ptr<AppDelegate>& delegate)
         }
         ui::SelectableList::endList();
     }
+    if (ui::Button::button("Select All", false, drawable->submeshesCount() == 0))
+    {
+        delegate->selectAllSubmeshes(target->weak_from_this());
+    }
     if (auto item = selection->selectedItem(); item && item->lockRenderable())
     {
         auto mesh = item->lockRenderable();

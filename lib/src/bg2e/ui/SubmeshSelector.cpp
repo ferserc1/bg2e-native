@@ -146,6 +146,17 @@ bool SubmeshSelector::draw()
         }
         SelectableList::endList();
     }
+    if (Button::button("Select All", false, !node || drawableMesh->submeshesCount() == 0))
+    {
+        for (uint32_t i = 0; i < drawableMesh->submeshesCount(); ++i)
+        {
+            if (!_selectionMgr->isSelected(node, drawable, i))
+            {
+                _selectionMgr->addToSelectedItems(node, drawable, i);
+                changed = true;
+            }
+        }
+    }
     if (Button::button("Clear Selection"))
     {
         _selectionMgr->deselect();

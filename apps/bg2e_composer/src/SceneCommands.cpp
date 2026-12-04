@@ -230,6 +230,12 @@ void AppDelegate::selectNode(std::weak_ptr<bg2e::scene::Node> node, uint32_t sub
 }
 
 
+void AppDelegate::selectAllSubmeshes(std::weak_ptr<bg2e::scene::Node> node)
+{
+    submitSceneCommand(std::make_unique<command::scene::SetSelection>(_stage, _selection, std::move(node)));
+}
+
+
 bg2e::app::CommandResult AppDelegate::editSubmeshMetadata(command::scene::MetadataRequest request)
 try
 {

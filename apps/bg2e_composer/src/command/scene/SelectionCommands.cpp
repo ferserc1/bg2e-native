@@ -17,6 +17,8 @@
  */
 
 #include "SelectionCommands.hpp"
+#include <bg2e/manipulation/SelectableComponent.hpp>
+
 #include <algorithm>
 
 namespace bg2e_composer::command::scene {
@@ -32,6 +34,14 @@ SetSelection::SetSelection(std::weak_ptr<StageScene> stage,
     _clear = clear;
 }
 
+SetSelection::SetSelection(std::weak_ptr<StageScene> stage,
+    std::weak_ptr<bg2e::manipulation::SelectionManager> selection,
+    std::weak_ptr<bg2e::scene::Node> allSubmeshesOf)
+    : SetSelection(std::move(stage), std::move(selection), std::move(allSubmeshesOf), false)
+{
+    _allSubmeshes = true;
+}
+
 const CommandInfo& SetSelection::info() const noexcept
 {
     return _info;
@@ -44,6 +54,14 @@ CommandMemory SetSelection::memory() const
     if (auto selection = _selection.lock())
     {
         entries += 4 * (selection->selectedItems().size() + selection->selectedNodes().size());
+    }
+    if (_allSubmeshes && !_captured)
+    {
+        const auto node = _node.lock();
+        if (const auto* drawable = node ? node->drawableRender() : nullptr)
+        {
+            entries += drawable->submeshesCount();
+        }
     }
     return {sizeof(*this) + 1024 + entries * (sizeof(bg2e::manipulation::SelectionItem) +
         sizeof(std::weak_ptr<bg2e::scene::Node>)), {}};
@@ -62,7 +80,39 @@ CommandResult SetSelection::execute() noexcept
         }
         _before = selection->captureSelection();
         _after = _additive ? _before : bg2e::manipulation::SelectionState{};
-        if (node)
+        if (_allSubmeshes)
+        {
+            auto* drawable = node->drawableRender();
+            if (!drawable || !drawable->geometry() || !node->getComponent<bg2e::manipulation::SelectableComponent>())
+            {
+                return {CommandStatus::Rejected, "Drawable selection target is stale"};
+            }
+            const auto count = drawable->submeshesCount();
+            if (count == 0)
+            {
+                return {CommandStatus::NoOp, {}};
+            }
+            _after.nodes.push_back(node);
+            _after.items.reserve(count);
+            std::vector<bool> included(count);
+            for (const auto& item : _before.items)
+            {
+                if (item.submesh < count && !included[item.submesh] &&
+                    item.node.lock() == node && item.lockRenderable().get() == drawable)
+                {
+                    included[item.submesh] = true;
+                    _after.items.push_back(item);
+                }
+            }
+            for (uint32_t submesh = 0; submesh < count; ++submesh)
+            {
+                if (!included[submesh])
+                {
+                    _after.items.push_back(bg2e::manipulation::SelectionItem::forRenderable(*node, *drawable, submesh));
+                }
+            }
+        }
+        else if (node)
         {
             bool selected = false;
             if (_item)
@@ -119,7 +169,8 @@ CommandResult SetSelection::execute() noexcept
         {
             const auto& a = _before.items[i];
             const auto& b = _after.items[i];
-            same = a.node.lock() == b.node.lock() && a.drawable.lock() == b.drawable.lock() && a.submesh == b.submesh;
+            same = a.node.lock() == b.node.lock() && a.drawable.lock() == b.drawable.lock() &&
+                a.submesh == b.submesh && (!_allSubmeshes || !a.expired());
         }
         if (same)
         {

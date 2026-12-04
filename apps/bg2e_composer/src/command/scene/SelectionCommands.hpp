@@ -29,6 +29,9 @@ class SetSelection final : public bg2e::app::Command {
         std::weak_ptr<bg2e::manipulation::SelectionManager> selection,
         std::weak_ptr<bg2e::scene::Node> node, bool additive,
         std::optional<bg2e::manipulation::SelectionItem> item = {}, bool clear = false);
+    SetSelection(std::weak_ptr<StageScene> stage,
+        std::weak_ptr<bg2e::manipulation::SelectionManager> selection,
+        std::weak_ptr<bg2e::scene::Node> allSubmeshesOf);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
     bg2e::app::CommandMemory memory() const override;
@@ -42,6 +45,7 @@ class SetSelection final : public bg2e::app::Command {
     std::weak_ptr<bg2e::scene::Node> _node;
     bool _additive;
     bool _clear = false;
+    bool _allSubmeshes = false;
     std::optional<bg2e::manipulation::SelectionItem> _item;
     bg2e::manipulation::SelectionState _before, _after;
     bool _captured = false;

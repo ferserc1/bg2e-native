@@ -180,6 +180,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     void setLogicalExtent(uint32_t width, uint32_t height);
     void selectNode(std::weak_ptr<bg2e::scene::Node> node, uint32_t submesh, bool additive);
+    void selectAllSubmeshes(std::weak_ptr<bg2e::scene::Node> node);
     void selectTreeNode(std::weak_ptr<bg2e::scene::Node> node, bool additive);
     void reparentNode(std::weak_ptr<bg2e::scene::Node> node,
         std::weak_ptr<bg2e::scene::Node> parent);

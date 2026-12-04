@@ -62,6 +62,24 @@
 
 namespace bg2e_composer {
 namespace {
+// Cube index ranges follow +Z, -Z, +X, -X, -Y, +Y.
+constexpr const char* cubeNames[] = {"front", "back", "right", "left", "bottom", "top"};
+constexpr const char* surfaceName[] = {"surface"};
+
+void namePrimitiveSubmeshes(bg2e::draw::Drawable& drawable, std::span<const char* const> names)
+{
+    const auto count = drawable.submeshesCount();
+    if (count != names.size())
+    {
+        throw std::logic_error("Unexpected scene primitive submesh count");
+    }
+
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        drawable.setSubmeshName(names[i], i);
+    }
+}
+
 unsigned enabledLightCount(bg2e::scene::Node* root)
 {
     if (!root || !root->enabled())
@@ -167,9 +185,6 @@ void StageScene::addDrawable(const char* name, std::shared_ptr<bg2e::draw::Drawa
 
 std::shared_ptr<bg2e::scene::Node> StageScene::createPrimitive(unsigned kind)
 {
-    // Cube index ranges follow +Z, -Z, +X, -X, -Y, +Y.
-    constexpr const char* cubeNames[] = {"front", "back", "right", "left", "bottom", "top"};
-    constexpr const char* surfaceName[] = {"surface"};
     constexpr const char* coneNames[] = {"base", "body"};
     constexpr const char* cylinderNames[] = {"top", "bottom", "body"};
     constexpr uint32_t radialSlices = 32;
@@ -208,17 +223,9 @@ std::shared_ptr<bg2e::scene::Node> StageScene::createPrimitive(unsigned kind)
         throw std::invalid_argument("Unknown scene primitive");
     }
 
-    if (mesh->submeshes.size() != submeshNames.size())
-    {
-        throw std::logic_error("Unexpected scene primitive submesh count");
-    }
-
     auto drawable = std::make_shared<bg2e::draw::Drawable>();
     drawable->setMesh(std::move(mesh));
-    for (uint32_t i = 0; i < drawable->submeshesCount(); ++i)
-    {
-        drawable->setSubmeshName(submeshNames[i], i);
-    }
+    namePrimitiveSubmeshes(*drawable, submeshNames);
     _drawables.push_back(drawable); // Retain partial GPU initialization for stage cleanup.
     drawable->load(_engine);
 
@@ -562,6 +569,7 @@ void StageScene::addDefaultContents(const std::shared_ptr<bg2e::scene::Node>& ro
 
     auto floor = std::make_shared<draw::Drawable>();
     floor->setMesh(geo::createPlane(20, 20));
+    namePrimitiveSubmeshes(*floor, surfaceName);
     floor->material().setAlbedo(base::Color(0.4f, 0.4f, 0.4f));
     floor->material().setMetalness(0);
     floor->material().setRoughness(0.8f);
@@ -570,6 +578,7 @@ void StageScene::addDefaultContents(const std::shared_ptr<bg2e::scene::Node>& ro
 
     auto cube = std::make_shared<draw::Drawable>();
     cube->setMesh(geo::createCube(1, 1, 1));
+    namePrimitiveSubmeshes(*cube, cubeNames);
     cube->iterateMaterials([](auto& material)
     {
         material.setAlbedo(base::Color(0.25f, 0.55f, 0.8f));
