@@ -17,7 +17,7 @@ missing or invalid. **Load defaults** restores Dark.
 
 **Scene** edits the published document and its materials. **Volume** edits
 a private builder draft through the same viewport. Start with
-**Create Node > Volume** or open **Geometry Builder > Edit Volume** on a
+**Create Node > Create Volume** or open **Geometry Builder > Edit Volume** on a
 published owner. See the [Volume workflow](composer/volume.md) and
 [workspace architecture](../architecture/workspaces.md).
 
@@ -33,8 +33,11 @@ as needed to create visual groups.
 
 Each workspace saves its appearance and layout across restarts, including
 empty sides and separator positions. **Restore Defaults** restores the active
-workspace's default appearance and buttons. Scene defaults to **Model Properties**
-and **Scene**, and Volume defaults to **Cancel** and **Apply**.
+workspace's default appearance and buttons. Scene starts with **Create Cube**,
+**Create Plane**, **Create Sphere**, and **Create Volume** on the left, followed
+by a separator and **Instance from selected owner**. The right side starts
+with **Model Properties** and **Scene**, followed by a separator and
+**UV and Lightmap Baker...**. Volume defaults to **Cancel** and **Apply**.
 When the window is too narrow to fit the active layout, **More Tools** exposes
 the remaining actions. See [toolbar customization](../api/ui/Toolbar_and_StatusBar.md#toolbar-customization).
 

@@ -246,9 +246,11 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
 
 void SceneWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
 {
+    using bg2e::ui::ToolbarLayout;
     workspaces.configureToolbar(SceneSlot, _toolbar, {
-        .left = {},
-        .right = {"panel.model-properties", "panel.scene"}
+        .left = {"create.cube", "create.plane", "create.sphere", "create.volume",
+            ToolbarLayout::Separator, "create.instance-from-owner"},
+        .right = {"panel.model-properties", "panel.scene", ToolbarLayout::Separator, "window.lightmap-baker"}
     }, bg2e::base::PlatformTools::settingsPath() / SceneToolbarPreferences);
 }
 

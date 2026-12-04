@@ -31,7 +31,7 @@ void ActionRegistry::registerCreateNode()
     _workspaces.registerActions({
         {
             .id = "create.volume",
-            .label = "Volume",
+            .label = "Create Volume",
             .execute = [weakDelegate]
             {
                 if (const auto owner = weakDelegate.lock())

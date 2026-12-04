@@ -1,6 +1,6 @@
 # Author geometry in Composer
 
-Choose **Create Node > Volume** to start a new builder with a unit cube.
+Choose **Create Node > Create Volume** to start a new builder with a unit cube.
 To modify an existing builder, select its owner and choose **Geometry Builder
 > Edit Volume** in the inspector. Volume shares the scene viewport and camera.
 Changes are drafted until published.
