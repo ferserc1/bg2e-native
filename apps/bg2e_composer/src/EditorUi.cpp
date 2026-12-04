@@ -17,6 +17,7 @@
  */
 
 #include "EditorUi.hpp"
+#include "actions/ActionRegistry.hpp"
 #include "workspaces/common/SettingsWindows.hpp"
 #include "workspaces/common/WorkspaceSlots.hpp"
 #include "workspaces/scene/SceneWorkspace.hpp"
@@ -41,8 +42,11 @@ EditorUi::EditorUi(const std::shared_ptr<AppDelegate>& delegate)
 
 void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session)
 {
+    _about.setLogo(bg2e::base::PlatformTools::assetPath() / "logo_2a.png");
+    _about.setApplication("bg2 engine - Composer", "Copyright 2026 - Fernando Serrano Carpena");
+
     _settings->init();
-    _scene->init(engine, session, uiWidth(), uiHeight(), _workspaces);
+    _scene->init(engine, session, uiWidth(), uiHeight());
     _volumeToolbar.setTitle("Volume tools");
     _volumeToolbar.options.noClose = true;
     _volumeTools.setTitle("Volume");
@@ -111,91 +115,8 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
         drawSnapping();
     });
 
-    const auto weakUi = weak_from_this();
-    const auto primitiveEditAvailable = [weak]
-    {
-        const auto delegate = weak.lock();
-        return delegate && delegate->volumePrimitiveEditAvailable();
-    };
-    _workspaces.registerActions({
-        {
-            .id = "volume.duplicate-primitive",
-            .label = "Duplicate Primitive",
-            .execute = [weakUi]
-            {
-                if (const auto ui = weakUi.lock())
-                {
-                    ui->editVolumePrimitive(true);
-                }
-            },
-            .enabled = primitiveEditAvailable,
-            .shortcut = {.key = bg2e::app::KeyEvent::KeyD, .cmdOrCtrlModifier = true, .allowInTextInput = false},
-            .path = "Edit",
-            .workspaceMask = workspaces::GeometryBuilderSlot
-        },
-        {
-            .id = "volume.remove-primitive",
-            .label = "Remove Primitive",
-            .execute = [weakUi]
-            {
-                if (const auto ui = weakUi.lock())
-                {
-                    ui->editVolumePrimitive(false);
-                }
-            },
-            .enabled = primitiveEditAvailable,
-            .shortcut = {.key = bg2e::app::KeyEvent::KeyBackspace, .allowInTextInput = false},
-            .path = "Edit",
-            .workspaceMask = workspaces::GeometryBuilderSlot
-        }
-    });
-
-    _workspaces.registerActions({
-        {
-            .id = "volume.apply",
-            .label = "Apply",
-            .execute = [weak]
-            {
-                if (const auto delegate = weak.lock())
-                {
-                    delegate->applyVolume();
-                }
-            },
-            .enabled = [weak]
-            {
-                const auto delegate = weak.lock();
-                return delegate && delegate->volumePublicationAvailable();
-            },
-            .path = "Volume",
-            .workspaceMask = workspaces::GeometryBuilderSlot
-        },
-        {
-            .id = "volume.cancel",
-            .label = "Cancel",
-            .execute = [weak]
-            {
-                if (const auto delegate = weak.lock())
-                {
-                    delegate->cancelVolume();
-                }
-            },
-            .path = "Volume",
-            .workspaceMask = workspaces::GeometryBuilderSlot
-        },
-        {
-            .id = "volume.cancel-interaction",
-            .label = "Cancel Current Edit",
-            .execute = [weak]
-            {
-                if (const auto delegate = weak.lock())
-                {
-                    delegate->cancelVolumeInteraction();
-                }
-            },
-            .shortcut = {.key = bg2e::app::KeyEvent::KeyEscape},
-            .workspaceMask = workspaces::GeometryBuilderSlot
-        }
-    });
+    actions::ActionRegistry(_workspaces, *this).registerActions();
+    _scene->configureToolbar(_workspaces);
     _workspaces.configureToolbar(workspaces::GeometryBuilderSlot, _volumeToolbar,
         {.left = {}, .right = {"volume.cancel", "volume.apply"}},
         bg2e::base::PlatformTools::settingsPath() / workspaces::GeometryBuilderToolbarPreferences);
@@ -299,6 +220,7 @@ void EditorUi::drawUI()
     {
         _scene->draw(uiWidth(), uiHeight());
     }
+    _about.draw();
 }
 
 }

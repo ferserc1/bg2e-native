@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.23)  # 3.23 required by FidelityFX SDK
 
+project(bg2e VERSION "${BG2E_VERSION}" LANGUAGES C CXX)
+
 include("${CMAKE_SOURCE_DIR}/cmake/utils.cmake")
 
 set(CMAKE_CXX_STANDARD 20)
@@ -33,7 +35,28 @@ add_library(${BG2E_TARGET_NAME} SHARED
     ${BG2E_THIRD_PARTY_SRC}
     ${BG2E_MM_SRC_FILES}
 )
+
+# Refresh HEAD on incremental builds and only rewrite the header when it changes.
+find_package(Git QUIET)
+set(BG2E_COMMIT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/version/$<CONFIG>/GitCommit.hpp")
+add_custom_target(bg2e_git_commit
+    COMMAND "${CMAKE_COMMAND}"
+        "-DBG2E_GIT_EXECUTABLE=${GIT_EXECUTABLE}"
+        "-DBG2E_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DBG2E_COMMIT_HEADER=${BG2E_COMMIT_HEADER}"
+        -P "${CMAKE_SOURCE_DIR}/cmake/git_commit.cmake"
+    BYPRODUCTS "${BG2E_COMMIT_HEADER}"
+    VERBATIM
+)
+add_dependencies(${BG2E_TARGET_NAME} bg2e_git_commit)
+target_compile_definitions(${BG2E_TARGET_NAME} PRIVATE
+    "BG2E_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}"
+    "BG2E_VERSION_MINOR=${PROJECT_VERSION_MINOR}"
+    "BG2E_VERSION_PATCH=${PROJECT_VERSION_PATCH}"
+    "BG2E_BUILD_TYPE=\"$<IF:$<CONFIG:Debug>,debug,release>\""
+)
 target_include_directories(${BG2E_TARGET_NAME} PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}/version/$<CONFIG>"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     ${BG2E_THIRD_PARTY_INCLUDE_PATH}
     ${VULKAN_INCLUDE_PATH}

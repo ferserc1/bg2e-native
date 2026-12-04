@@ -37,6 +37,9 @@ Under **Window**, **Settings** contains **User Interface** and **Graphics**.
 **Developer** contains **Debug**, **Performance**, and **Import Settings**.
 **UV and Lightmap Baker…**, **Scene Resources Manager**, and **Drawable
 Instances** remain directly under **Window** after the separator.
+**Window** is the last menu in both workspaces. Its final entry, **About**,
+shows the project logo, engine version, build type, Git commit, and license
+information. **Read the license** opens the official GPLv3 text.
 
 ## Performance collection and recording
 

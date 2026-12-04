@@ -9,8 +9,9 @@ history context. The same engine, renderer and camera serve both.
 | `bg2e::ui::Workspace` | Calculate panel geometry and draw the windows supplied by an application. |
 | `bg2e::ui::WorkspaceCollection` | Register borrowed layouts and immutable actions, select the active slot and project its toolbar, menus and shortcuts. |
 | `bg2e_composer::EditorUi` | Own the collection and Volume layout. Coordinate focus and draw the active workspace. |
+| `bg2e_composer::actions` | Define Composer actions by menu and register them in display order before either toolbar is configured. |
 | `bg2e_composer::workspaces` | Define Scene at `Workspace0`, Volume at `Workspace1`, their shared mask and distinct toolbar preference filenames. |
-| `bg2e_composer::workspaces::scene` | Implement `SceneWorkspace`, scene actions, inspectors, import UI, material editing and resource tools. |
+| `bg2e_composer::workspaces::scene` | Implement `SceneWorkspace`, inspectors, import UI, material editing and resource tools. |
 | `bg2e_composer::workspaces::common` | Implement shared settings windows and the persistent snapping preferences consumed by Scene and Volume. |
 | `bg2e_composer::workspaces::volume` | Implement draft history, operand handles, gesture classification, preview rendering and draft publication helpers. `AppDelegate` owns the session and coordinates document commands. |
 
@@ -57,10 +58,18 @@ void configureEditor(bg2e::ui::WorkspaceCollection& workspaces,
 }
 ```
 
-Composer's actual action IDs are declared in `SceneActions.cpp` and
-`EditorUi.cpp`. Save, Save As, Undo, Redo and shared settings use one
-definition each across both slots. Scene-only actions use the Scene mask.
-Volume Apply and Cancel use the Volume mask. The toolbars persist to
+Composer's [action registry](../../apps/bg2e_composer/src/actions/ActionRegistry.cpp)
+calls the definitions in `File.cpp`, `Edit.cpp`, `View.cpp`, `CreateNode.cpp`,
+`Volume.cpp`, and `Window.cpp` in menu order. Each file defines menu paths,
+workspace masks and callbacks that delegate to the application or the owner
+of the UI. **Window** is the final menu in both workspaces and **About**
+is its final entry.
+
+Save, Save As, Undo, Redo and shared settings use one definition each across
+both slots. Volume Apply and Cancel are also the default Volume toolbar
+actions. `Shortcuts.cpp` registers **Cancel Current Edit**, the Geometry
+Builder `Esc` action. It is the only action without a menu entry.
+The toolbars persist to
 `composer-scene-tools.toolbar` and `composer-volume-tools.toolbar`. Switching
 slots does not rewrite those layouts.
 

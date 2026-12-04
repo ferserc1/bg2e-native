@@ -204,6 +204,27 @@ Defaults: left/right `{150, 500, 0.15}`, bottom `{100, 400, 0.20}`; toolbar
 height 60 px, status bar height 50 px (both scaled). `setup()` snapshots the
 UI scale; `draw()` relayouts when `UserInterface::getScale()` changes.
 
+### `AboutWindow`
+
+**Header:** `<bg2e/ui/AboutWindow.hpp>`
+
+`AboutWindow` opens through `open()` and is rendered with `draw()` inside
+an active UI frame. It starts closed. The logo, text and license button are
+centered. The window uses 40 logical pixels of padding, with the same gap
+after the logo and before the license.
+
+| Member | Description |
+|--------|-------------|
+| `setLogo(path)` | Load an image through the active UI session's icon cache. An empty path omits the logo. |
+| `setApplication(title, copyright)` | Set the application title and copyright text. |
+| `setVersion(version)` | Display a custom version string. An empty string uses `bg2e::getVersion()` to show the engine version, build type, and Git commit. |
+| `setLicense(license)` | Set the `AboutWindow::License` fields `title`, `description`, `url`, and `showLink`. The defaults display the GNU General Public License v3 notice and a button linking to the official text. Set `showLink` to `false` to hide the button. |
+
+bg2 engine is licensed under the GNU GPLv3. Changing or removing the
+displayed license information for bg2 engine may violate its license terms.
+Contact the author, Fernando Serrano Carpena, to request permission or discuss
+separate licensing terms. [Official GNU GPLv3 text](https://www.gnu.org/licenses/gpl-3.0.en.html)
+
 ### `WorkspaceCollection`
 
 **Headers:** `<bg2e/ui/Workspace.hpp>`, `<bg2e/ui/WorkspaceMask.hpp>` ·

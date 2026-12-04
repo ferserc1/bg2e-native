@@ -38,6 +38,8 @@
 #include <cstdint>
 #include <memory>
 
+namespace bg2e_composer::actions { class ActionRegistry; }
+
 namespace bg2e_composer::workspaces::common { class SettingsWindows; }
 
 namespace bg2e_composer::workspaces::scene {
@@ -47,16 +49,19 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     SceneWorkspace(const std::shared_ptr<AppDelegate>& delegate,
         const std::shared_ptr<common::SettingsWindows>& settings);
 
-    void init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session, uint32_t width, uint32_t height,
-        bg2e::ui::WorkspaceCollection& workspaces);
+    void init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session, uint32_t width, uint32_t height);
+    void configureToolbar(bg2e::ui::WorkspaceCollection& workspaces);
+
     void draw(uint32_t width, uint32_t height);
 
     bg2e::ui::Workspace& layout();
 
   private:
-    void registerActions(bg2e::ui::WorkspaceCollection& workspaces);
+    friend class actions::ActionRegistry;
+
     void initDrawableBrowser();
     void drawDebug(const std::shared_ptr<AppDelegate>& delegate);
+    void cycleSelectionHighlight();
 
     void drawImportSettings(const std::shared_ptr<AppDelegate>& delegate);
     void drawImportProgress(const std::shared_ptr<AppDelegate>& delegate);

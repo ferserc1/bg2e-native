@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <bg2e/ui/AboutWindow.hpp>
 #include <bg2e/ui/UserInterfaceDelegate.hpp>
 #include <bg2e/ui/Workspace.hpp>
 #include <bg2e/ui/EditInteraction.hpp>
@@ -28,6 +29,8 @@
 namespace bg2e_composer {
 
 class AppDelegate;
+
+namespace actions { class ActionRegistry; }
 
 namespace workspaces::common { class SettingsWindows; }
 
@@ -45,12 +48,15 @@ class EditorUi final : public bg2e::ui::UserInterfaceDelegate, public std::enabl
     bool requestWorkspace(bg2e::ui::WorkspaceMask destination);
 
   private:
+    friend class actions::ActionRegistry;
+
     std::weak_ptr<AppDelegate> _delegate;
     std::shared_ptr<workspaces::common::SettingsWindows> _settings;
     std::shared_ptr<workspaces::scene::SceneWorkspace> _scene;
     bg2e::ui::Workspace _volume;
     bg2e::ui::Toolbar _volumeToolbar;
     bg2e::ui::Window _volumeTools;
+    bg2e::ui::AboutWindow _about;
     std::string _newVolumeMaterialName;
     bool _releaseWorkspaceFocus = false;
     std::unique_ptr<bg2e::ui::EditSession> _volumeTransformEdit;

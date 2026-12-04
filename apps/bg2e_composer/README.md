@@ -4,6 +4,7 @@ The application target is `bg2e_composer`, implemented on `bg2e::draw`.
 
 - [Application, deployment and lifecycle guide](../../doc/apps/draw_composer.md)
 - [Toolbar customization and Window menu](../../doc/apps/draw_composer.md#toolbar-and-window-menu)
+- [Workspace and action registration architecture](../../doc/architecture/workspaces.md#register-and-project-actions)
 - [Guided scene workflow](../../doc/tutorials/draw/composer.md)
 - [HTTP protocol](../../doc/apps/composer/import_service.md) and [draw import ownership](../../doc/apps/composer/draw_import_lifecycle.md)
 - Lead checks: [scene IO](../../tests/draw/composer_io/README.md), [imports](../../tests/draw/composer_import/README.md), [integrated baking](../../tests/draw/composer_baking/README.md), [frame pacing](../../tests/draw/composer_frame_pacing/README.md)

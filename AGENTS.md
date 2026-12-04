@@ -78,6 +78,13 @@ Rebuilds the bg2e library and refreshes headers + current-platform lib inside a 
 - `assets/` — textures, HDR envmaps, test models (.bg2, .glb, .obj)
 - `bin/{linux|macos|windows}/` — runtime output (binary + shaders + assets)
 
+## Composer actions
+
+- Keep all Composer action definitions and calls to the engine's `registerAction` or `registerActions` in `apps/bg2e_composer/src/actions/`, under `bg2e_composer::actions`.
+- Add menu entries to the file for their top-level menu. Use `Shortcuts.cpp` for shortcut-only actions. Use `Toolbar.cpp` only if an action has no menu entry and is exposed by a toolbar.
+- Keep callbacks small and delegate editor, document, and window behavior to the class that owns it. Preserve stable action IDs, workspace masks, shortcut scopes, and separator placement when moving existing entries.
+- Register actions through `ActionRegistry` before configuring either workspace toolbar. Registration order determines menu order. Keep **Window** last in every workspace and **About** as its final entry.
+
 ## Key architecture facts
 
 - **Production rendering API**: `bg2e::render` is the current production rendering API and is implemented directly on Vulkan.

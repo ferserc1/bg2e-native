@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.18)
 
 set(APP_TARGET_NAME bg2e_composer)
 bundle_app_sdl(TARGET_NAME ${APP_TARGET_NAME})
+target_include_directories(${APP_TARGET_NAME} PRIVATE ${SDL2_INCLUDE_DIRS})
 
 # The shared bundle helper collects only top-level sources. Extend this app's
 # target with nested code, and track additions/removals for automatic reloads.

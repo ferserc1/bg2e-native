@@ -40,7 +40,7 @@ SceneWorkspace::SceneWorkspace(const std::shared_ptr<AppDelegate>& delegate,
 }
 
 void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session,
-    uint32_t width, uint32_t height, bg2e::ui::WorkspaceCollection& workspaces)
+    uint32_t width, uint32_t height)
 {
     _ui = session;
     initDrawableBrowser();
@@ -73,12 +73,7 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
     _toolbar.setTitle("Scene tools");
     _toolbar.options.noClose = true;
     const auto weakUi = weak_from_this();
-    registerActions(workspaces);
 
-    workspaces.configureToolbar(SceneSlot, _toolbar, {
-        .left = {},
-        .right = {"panel.model-properties", "panel.scene"}
-    }, bg2e::base::PlatformTools::settingsPath() / SceneToolbarPreferences);
     if (auto delegate = _delegate.lock())
     {
         _material.init(engine, delegate);
@@ -247,6 +242,24 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
             }
         }
     });
+}
+
+void SceneWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
+{
+    workspaces.configureToolbar(SceneSlot, _toolbar, {
+        .left = {},
+        .right = {"panel.model-properties", "panel.scene"}
+    }, bg2e::base::PlatformTools::settingsPath() / SceneToolbarPreferences);
+}
+
+void SceneWorkspace::cycleSelectionHighlight()
+{
+    constexpr float levels[]{0, 0.25f, 0.8f, 1};
+    _highlight = (_highlight + 1) % 4;
+    if (auto delegate = _delegate.lock())
+    {
+        delegate->setHighlight(levels[_highlight]);
+    }
 }
 
 void SceneWorkspace::draw(uint32_t width, uint32_t height)
