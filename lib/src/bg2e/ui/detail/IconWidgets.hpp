@@ -22,6 +22,7 @@
 #include <bg2e/ui/IconDrawOptions.hpp>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 
 struct ImDrawList;
@@ -39,11 +40,12 @@ struct IconButtonMetrics {
     float textWidth;
     float textHeight;
     float gap;
+    float checkSize;
 };
 
 std::shared_ptr<Icon> resolveIcon(const std::filesystem::path& path);
 IconButtonMetrics measureIconContent(const std::string& label, bool hasIcon, float size);
-IconButtonMetrics measureIconButton(const std::string& label, bool hasIcon, float size);
+IconButtonMetrics measureIconButton(const std::string& label, bool hasIcon, float size, bool hasCheck = false);
 
 // Already-scaled screen coordinates; optional target supports parent menu
 // headers after BeginMenu has entered the child popup. No item is submitted.
@@ -54,6 +56,7 @@ void drawIconContent(const std::string& label, const std::shared_ptr<Icon>& icon
     float size, const IconDrawOptions& options);
 void drawIconImage(const std::shared_ptr<Icon>& icon, float size, const IconDrawOptions& options);
 bool drawIconButton(const std::string& id, const std::string& label,
-    const std::shared_ptr<Icon>& icon, float size, const IconDrawOptions& options, bool selected = false);
+    const std::shared_ptr<Icon>& icon, float size, const IconDrawOptions& options,
+    std::optional<bool> checked = std::nullopt, float height = 0.0f);
 
 }

@@ -111,8 +111,10 @@ changes session defaults.
 
 Left/right entries retain insertion order. Shared float content measurements
 include icon boxes, text, inner spacing and frame padding for actionable entries.
-Every draw remeasures both groups, vertically centers entries, and packs right
-entries against the content edge. A customizable toolbar puts entries that
+Every draw remeasures both groups and packs right entries against the content
+edge. Buttons share the available content height, including **More Tools**,
+and center their labels and icons vertically. Auto-resizing toolbars use the
+tallest entry to size the row. A customizable toolbar puts entries that
 exceed the available width into **More Tools**. Other toolbars clip at the
 window edge. The embedding Window or Workspace sets the height. Use
 `Workspace::setToolBarHeight` to allow room for large icons or multiline labels.
@@ -135,7 +137,9 @@ An empty path makes the action available through the toolbar catalog alone.
 The toolbar creates each parent on first use and preserves registration order.
 Use stable action IDs so that saved layouts continue to resolve after a label,
 icon, or menu path changes. A shared definition supplies execution, availability,
-the checked state, and a dynamic label to both surfaces. The settings catalog
+the checked state, and a dynamic label to both surfaces. Buttons reserve space
+for a check mark when the action supplies a checked-state callback. The mark
+appears when the callback returns true. The settings catalog
 uses its base `label`. Shortcuts are independent of menu and button visibility.
 
 `registerActions` accepts a span of definitions or a braced list. Both

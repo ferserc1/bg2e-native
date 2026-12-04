@@ -13,6 +13,7 @@ scrolling/resizing remains available. Body:
 | Section | Controls |
 |---------|----------|
 | Interface | `Interface Scale` slider `1.0 .. 2.0` → `UserInterface::setScale()` (persisted by `UserInterface::cleanup`) |
+| Skin (optional) | Dark or Light, applied on the next frame and saved immediately. |
 | Toolbar (visible by default) | Presentation mode and logical icon size from 12 to 32. Edits the active session defaults. |
 | Scene Performance (optional) | Foreground/background scene FPS, with zero meaning unlimited; enabled by the second init argument. Takes priority over Background Performance. |
 | Background Performance (optional) | Enable limiting while unfocused and edit maximum background FPS (`0.1 .. 240`). Changes apply immediately through `app::MainLoop::current()` and persist in the `"app"` preferences context. |
@@ -34,6 +35,15 @@ The optional controls configure `MainLoop`. Use `init(false, true)` to show
 scene FPS controls. Call `setToolbarSettingsVisible(false)` to hide the
 Toolbar section. Composer does this and exposes appearance and layout through
 the individual toolbar's [Toolbar Settings](Toolbar_and_StatusBar.md#toolbar-customization).
+
+### Skin preferences
+
+To show the selector, call `enableSkinSelection(session, preferences)` with
+the UI session and the application's preferences. Both must remain alive
+while the selector is in use. The call loads `skin` and applies Light only
+when the stored value is the string `light`. The fallback is Dark for
+missing, mistyped, or unknown values. **Load defaults** applies and saves Dark.
+Composer enables the selector with its `ui` preferences.
 
 ---
 

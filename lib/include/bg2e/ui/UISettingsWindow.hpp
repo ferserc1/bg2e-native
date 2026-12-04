@@ -20,12 +20,20 @@
 
 #include <bg2e/ui/Window.hpp>
 
+namespace bg2e::app { class Preferences; }
+
 namespace bg2e {
 namespace ui {
+
+class UserInterface;
 
 class BG2E_API UISettingsWindow : public Window {
   public:
     void init(bool showBackgroundFrameRateSettings = false, bool sceneFrameRateSettings = false);
+
+    // Load and show the Dark/Light preference. Both objects must outlive
+    // use of the selector. Missing or invalid values select Dark.
+    void enableSkinSelection(UserInterface& session, app::Preferences& preferences);
 
     void setToolbarSettingsVisible(bool visible)
     {
@@ -34,10 +42,17 @@ class BG2E_API UISettingsWindow : public Window {
 
   private:
     void drawUI();
+    void drawSkinSelector();
     void drawToolbarSection();
     void drawBackgroundFrameRateSection();
     void drawSceneFrameRateSection();
 
+    void applySkinSelection();
+    void saveSkinSelection();
+
+    UserInterface* _skinSession = nullptr;
+    app::Preferences* _skinPreferences = nullptr;
+    bool _lightSkin = false;
     bool _showBackgroundFrameRateSettings = false;
     bool _sceneFrameRateSettings = false;
     bool _showToolbarSettings = true;

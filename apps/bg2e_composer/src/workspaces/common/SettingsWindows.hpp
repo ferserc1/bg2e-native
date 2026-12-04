@@ -32,7 +32,7 @@ class SettingsWindows {
   public:
     explicit SettingsWindows(const std::shared_ptr<AppDelegate>& delegate);
 
-    void init();
+    void init(bg2e::ui::UserInterface& session);
 
     bg2e::ui::GraphicsSettingsWindow& graphics();
     void openInterface();

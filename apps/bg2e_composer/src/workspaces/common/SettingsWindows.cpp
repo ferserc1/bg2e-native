@@ -51,10 +51,12 @@ SettingsWindows::SettingsWindows(const std::shared_ptr<AppDelegate>& delegate)
     _graphics.close();
 }
 
-void SettingsWindows::init()
+void SettingsWindows::init(bg2e::ui::UserInterface& session)
 {
     _uiSettings.init(true, true);
     _uiSettings.setToolbarSettingsVisible(false);
+    auto& preferences = bg2e::app::PreferencesStore::instance().preferences("ui");
+    _uiSettings.enableSkinSelection(session, preferences);
     _uiSettings.close();
 }
 

@@ -26,6 +26,7 @@
 #include <bg2e/ui/TexturePreview.hpp>
 #include <bg2e/ui/IconManager.hpp>
 #include <bg2e/ui/ToolbarConfiguration.hpp>
+#include <bg2e/ui/Skins.hpp>
 
 namespace bg2e {
 namespace draw {
@@ -83,6 +84,11 @@ class BG2E_API UserInterface {
     static void setScale(float scale);
     static void restoreAppearanceDefaults();
 
+    // Queue an engine skin for the next frame. Call on the UI thread.
+    // Can also be called before init(). This does not write preferences.
+    void setSkin(const skins::Dark& skin);
+    void setSkin(const skins::Light& skin);
+
     // Defaults belong to the active UI session. Before a session, get returns
     // IconsAndText/16; set requires an active session, including delegate initialization.
     // Changes are persisted to ui preferences. Per-toolbar overrides are separate.
@@ -104,6 +110,9 @@ class BG2E_API UserInterface {
     static bool s_uiScaleChanged;
 
     static void updateScale();
+
+  private:
+    static void applyFrameStyle(const Impl* session);
 };
 
 }

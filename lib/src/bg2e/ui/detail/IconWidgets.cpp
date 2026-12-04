@@ -24,6 +24,7 @@
 #include <bg2e/ui/UserInterface.hpp>
 #include <bg2e/gpu/Image.hpp>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -144,15 +145,20 @@ IconButtonMetrics measureIconContent(const std::string& label, bool hasIcon, flo
     const auto gap = hasIcon && !label.empty() ? style.ItemInnerSpacing.x : 0.0f;
     const auto width = iconSize + gap + text.x;
     const auto height = std::max({ImGui::GetTextLineHeight(), text.y, iconSize});
-    return {width, height, width, height, iconSize, text.x, text.y, gap};
+    return {width, height, width, height, iconSize, text.x, text.y, gap, 0.0f};
 }
 
-IconButtonMetrics measureIconButton(const std::string& label, bool hasIcon, float size)
+IconButtonMetrics measureIconButton(const std::string& label, bool hasIcon, float size, bool hasCheck)
 {
     auto metrics = measureIconContent(label, hasIcon, size);
-    const auto& padding = ImGui::GetStyle().FramePadding;
-    metrics.width += padding.x * 2.0f;
-    metrics.height += padding.y * 2.0f;
+    const auto& style = ImGui::GetStyle();
+    if (hasCheck)
+    {
+        metrics.checkSize = ImGui::GetTextLineHeight() * 0.75f;
+        metrics.contentWidth += metrics.checkSize + style.ItemInnerSpacing.x;
+    }
+    metrics.width = metrics.contentWidth + style.FramePadding.x * 2.0f;
+    metrics.height = metrics.contentHeight + style.FramePadding.y * 2.0f;
     return metrics;
 }
 
@@ -225,7 +231,8 @@ void drawIconImage(const std::shared_ptr<Icon>& icon, float size, const IconDraw
 }
 
 bool drawIconButton(const std::string& id, const std::string& label,
-    const std::shared_ptr<Icon>& icon, float size, const IconDrawOptions& options, bool selected)
+    const std::shared_ptr<Icon>& icon, float size, const IconDrawOptions& options,
+    std::optional<bool> checked, float height)
 {
     if (!IconAccess::current() || (icon && !IconAccess::belongsToCurrentSession(*icon)))
     {
@@ -235,7 +242,7 @@ bool drawIconButton(const std::string& id, const std::string& label,
     {
         throw std::invalid_argument("Icon buttons require a nonempty widget ID");
     }
-    const auto metrics = measureIconButton(label, bool(icon), size);
+    const auto metrics = measureIconButton(label, bool(icon), size, checked.has_value());
     bool pressed;
     {
         DisabledScope disabled(options.disabled);
@@ -246,15 +253,7 @@ bool drawIconButton(const std::string& id, const std::string& label,
         }
         // A regular button supplies navigation, focus, activation and background
         // exactly once. Draw content over its blank label without new UI items.
-        if (selected)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]);
-        }
-        pressed = ImGui::Button("##icon-button", ImVec2(metrics.width, metrics.height));
-        if (selected)
-        {
-            ImGui::PopStyleColor();
-        }
+        pressed = ImGui::Button("##icon-button", ImVec2(metrics.width, height > 0.0f ? height : metrics.height));
         if (ImGui::IsItemVisible())
         {
             const auto min = ImGui::GetItemRectMin();
@@ -265,8 +264,15 @@ bool drawIconButton(const std::string& id, const std::string& label,
             const auto x = min.x + style.FramePadding.x +
                 (max.x - min.x - style.FramePadding.x * 2.0f - metrics.contentWidth) * align.x;
             const auto y = min.y + style.FramePadding.y +
-                (max.y - min.y - style.FramePadding.y * 2.0f - metrics.contentHeight) * align.y;
+                (max.y - min.y - style.FramePadding.y * 2.0f - metrics.contentHeight) *
+                    (height > 0.0f ? 0.5f : align.y);
             paintContent(label, icon, metrics, x, y, options.tint);
+            if (checked.value_or(false))
+            {
+                ImGui::RenderCheckMark(ImGui::GetWindowDrawList(),
+                    ImVec2(x + metrics.contentWidth - metrics.checkSize, (min.y + max.y - metrics.checkSize) * 0.5f),
+                    ImGui::GetColorU32(ImGuiCol_Text), metrics.checkSize);
+            }
         }
     }
     tooltip(options.tooltip);

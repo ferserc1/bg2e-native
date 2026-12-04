@@ -377,7 +377,6 @@ void SceneWorkspace::draw(uint32_t width, uint32_t height)
         });
     }
     _performance.draw();
-    _settings->drawInterface();
     _lightmap.draw();
 }
 

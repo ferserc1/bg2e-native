@@ -118,6 +118,25 @@ between frames (never inside `drawUI()`).
 
 ---
 
+## UI skins
+
+Pass a built-in skin to the UI session on the UI thread. For example, in
+`UserInterfaceDelegate::init()` with the supplied `session` pointer:
+
+```cpp
+session->setSkin(bg2e::ui::skins::Dark{});
+```
+
+Use `skins::Light{1.0f}` to select the light palette with an opaque
+window background.
+
+Each call selects the skin for the next frame. The engine rebuilds the style
+from its unscaled base at the current UI scale and keeps the existing font.
+Both skins default to a window background opacity of 80%. Applications that
+leave the skin unset use the original style. The SDK exposes only the built-in
+skin types, and `setSkin()` leaves preference storage to the caller.
+The palettes and styling are based on the updated [dougbinks recipe](https://gist.github.com/dougbinks/8089b4bbaccaaf6fa204236978d165a9).
+
 ## Icons and toolbar defaults
 
 `icons()` returns the session-owned [IconManager](Icons.md#explicit-resources).

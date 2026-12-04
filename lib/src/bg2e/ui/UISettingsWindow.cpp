@@ -37,6 +37,7 @@ namespace bg2e::ui {
 
 namespace {
 constexpr char preferencesContext[] = "app";
+constexpr char skinKey[] = "skin";
 constexpr char backgroundLimitEnabledKey[] = "backgroundFrameRateLimitEnabled";
 constexpr char backgroundMaxFrameRateKey[] = "backgroundMaxFrameRate";
 constexpr char foregroundSceneFrameRateKey[] = "foregroundSceneMaxFrameRate";
@@ -91,12 +92,55 @@ void UISettingsWindow::init(bool showBackgroundFrameRateSettings, bool sceneFram
                     });
 }
 
+void UISettingsWindow::enableSkinSelection(UserInterface& session, app::Preferences& preferences)
+{
+    _skinSession = &session;
+    _skinPreferences = &preferences;
+    _lightSkin = preferences.get(skinKey, std::string("dark")) == "light";
+    applySkinSelection();
+}
+
+void UISettingsWindow::applySkinSelection()
+{
+    if (_lightSkin)
+    {
+        _skinSession->setSkin(skins::Light{});
+    }
+    else
+    {
+        _skinSession->setSkin(skins::Dark{});
+    }
+}
+
+void UISettingsWindow::saveSkinSelection()
+{
+    applySkinSelection();
+    _skinPreferences->set(skinKey, _lightSkin ? "light" : "dark");
+    _skinPreferences->save();
+}
+
+void UISettingsWindow::drawSkinSelector()
+{
+    static const std::vector<std::string> skins = {"Dark", "Light"};
+    uint32_t selection = _lightSkin ? 1u : 0u;
+    if (Value::comboBox("Skin", skins, selection))
+    {
+        _lightSkin = selection == 1u;
+        saveSkinSelection();
+    }
+}
+
 void UISettingsWindow::drawUI()
 {
     auto* mainLoop = app::MainLoop::current();
     if (Button::button("Load defaults"))
     {
         UserInterface::restoreAppearanceDefaults();
+        if (_skinSession)
+        {
+            _lightSkin = false;
+            saveSkinSelection();
+        }
         if (mainLoop)
         {
             mainLoop->restoreWindowTitleDefaults();
@@ -132,6 +176,11 @@ void UISettingsWindow::drawUI()
     if (Numeric::sliderFloat("Interface Scale", &scale, 1.0f, 2.0f))
     {
         UserInterface::setScale(scale);
+    }
+
+    if (_skinSession)
+    {
+        drawSkinSelector();
     }
 
     if (_showToolbarSettings)

@@ -45,7 +45,7 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
     _about.setLogo(bg2e::base::PlatformTools::assetPath() / "logo_2a.png");
     _about.setApplication("bg2 engine - Composer", "Copyright 2026 - Fernando Serrano Carpena");
 
-    _settings->init();
+    _settings->init(*session);
     _scene->init(engine, session, uiWidth(), uiHeight());
     _volumeToolbar.setTitle("Volume tools");
     _volumeToolbar.options.noClose = true;
@@ -220,6 +220,7 @@ void EditorUi::drawUI()
     {
         _scene->draw(uiWidth(), uiHeight());
     }
+    _settings->drawInterface();
     _about.draw();
 }
 

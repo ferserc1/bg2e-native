@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -242,7 +243,7 @@ struct ToolbarEntry {
     std::function<void()> action;
     IconDrawOptions options;
     detail::IconButtonMetrics metrics;
-    bool selected = false;
+    std::optional<bool> checked;
     bool separator = false;
 };
 }
@@ -254,6 +255,15 @@ void Toolbar::draw()
     {
         ToolbarIdentity identity(this);
         const auto settings = configuration();
+        const auto origin = ImGui::GetCursorScreenPos();
+        const auto content = ImGui::GetContentRegionAvail();
+        const auto available = content.x;
+        const auto availableHeight = options.autoResize ? 0.0f : content.y;
+        const auto& style = ImGui::GetStyle();
+        const auto iconSize = availableHeight > 0.0f
+            ? std::min(settings.iconSize, std::max(1.0f,
+                (availableHeight - style.FramePadding.y * 2.0f) / UserInterface::getScale()))
+            : settings.iconSize;
         std::unordered_set<int32_t> ids;
         const auto prepare = [&](const std::vector<ToolbarButton>& buttons, const std::vector<std::string>& actionIds)
         {
@@ -279,8 +289,8 @@ void Toolbar::draw()
                 entry.options.disabled = button.disabled;
                 entry.options.tooltip = !button.tooltip.empty() ? button.tooltip : (iconOnly ? text : std::string{});
                 entry.metrics = entry.action
-                    ? detail::measureIconButton(entry.label, bool(entry.icon), settings.iconSize)
-                    : detail::measureIconContent(entry.label, bool(entry.icon), settings.iconSize);
+                    ? detail::measureIconButton(entry.label, bool(entry.icon), iconSize)
+                    : detail::measureIconContent(entry.label, bool(entry.icon), iconSize);
                 entries.push_back(std::move(entry));
             }
             for (const auto& id : actionIds)
@@ -314,8 +324,12 @@ void Toolbar::draw()
                 entry.action = [action] { action->invoke(); };
                 entry.options.disabled = !action->isEnabled();
                 entry.options.tooltip = !action->tooltip.empty() ? action->tooltip : (iconOnly ? text : std::string{});
-                entry.metrics = detail::measureIconButton(entry.label, bool(entry.icon), settings.iconSize);
-                entry.selected = action->isChecked();
+                if (action->checked)
+                {
+                    entry.checked = action->isChecked();
+                }
+                entry.metrics = detail::measureIconButton(entry.label, bool(entry.icon), iconSize,
+                    entry.checked.has_value());
                 entries.push_back(std::move(entry));
             }
             return entries;
@@ -325,17 +339,15 @@ void Toolbar::draw()
         const auto& layout = activeLayout();
         const auto left = prepare(_leftButtons, layout.left);
         const auto right = prepare(_rightButtons, layout.right);
-        const auto origin = ImGui::GetCursorScreenPos();
-        const auto available = ImGui::GetContentRegionAvail().x;
-        const auto spacing = ImGui::GetStyle().ItemSpacing.x;
-        float rowHeight = 0.0f;
+        const auto spacing = style.ItemSpacing.x;
+        float naturalHeight = 0.0f;
         const auto groupWidth = [&](std::span<const ToolbarEntry> entries)
         {
             float width = 0.0f;
             for (const auto& entry : entries)
             {
                 width += entry.metrics.width;
-                rowHeight = std::max(rowHeight, entry.metrics.height);
+                naturalHeight = std::max(naturalHeight, entry.metrics.height);
             }
             if (!entries.empty())
             {
@@ -355,8 +367,8 @@ void Toolbar::draw()
         constexpr auto overflowLabel = "More Tools";
         if (hasOverflow)
         {
-            const auto overflow = detail::measureIconButton(overflowLabel, false, settings.iconSize);
-            rowHeight = std::max(rowHeight, overflow.height);
+            const auto overflow = detail::measureIconButton(overflowLabel, false, iconSize);
+            naturalHeight = std::max(naturalHeight, overflow.height);
             rightEdge -= overflow.width + spacing;
 
             const auto fit = [&](std::span<const ToolbarEntry> entries, float budget, float& width)
@@ -390,6 +402,7 @@ void Toolbar::draw()
                 rightEdge = origin.x + available;
             }
         }
+        const auto rowHeight = availableHeight > 0.0f ? availableHeight : naturalHeight;
         std::vector<std::function<void()>> actions;
         const auto render = [&](std::span<const ToolbarEntry> entries, float x)
         {
@@ -397,25 +410,26 @@ void Toolbar::draw()
             {
                 if (entry.separator)
                 {
-                    const float inset = ImGui::GetStyle().FramePadding.y;
+                    const float inset = std::min(style.FramePadding.y, rowHeight * 0.5f);
                     ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, origin.y + inset),
                         ImVec2(x + entry.metrics.width, origin.y + rowHeight - inset),
                         ImGui::GetColorU32(ImGuiCol_Separator));
                     x += entry.metrics.width + spacing;
                     continue;
                 }
-                ImGui::SetCursorScreenPos(ImVec2(x, origin.y + (rowHeight - entry.metrics.height) * 0.5f));
                 if (entry.action)
                 {
+                    ImGui::SetCursorScreenPos(ImVec2(x, origin.y));
                     if (detail::drawIconButton(entry.id, entry.label,
-                        entry.icon, settings.iconSize, entry.options, entry.selected))
+                        entry.icon, iconSize, entry.options, entry.checked, rowHeight))
                     {
                         actions.push_back(entry.action);
                     }
                 }
                 else
                 {
-                    detail::drawIconContent(entry.label, entry.icon, settings.iconSize, entry.options);
+                    ImGui::SetCursorScreenPos(ImVec2(x, origin.y + (rowHeight - entry.metrics.height) * 0.5f));
+                    detail::drawIconContent(entry.label, entry.icon, iconSize, entry.options);
                 }
                 x += entry.metrics.width + spacing;
             }
@@ -425,9 +439,8 @@ void Toolbar::draw()
         render(visibleRight, std::max(minimumRight, rightEdge - rightWidth));
         if (hasOverflow)
         {
-            ImGui::SetCursorScreenPos(ImVec2(std::max(origin.x, rightEdge + spacing),
-                origin.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f));
-            if (ImGui::Button(overflowLabel))
+            ImGui::SetCursorScreenPos(ImVec2(std::max(origin.x, rightEdge + spacing), origin.y));
+            if (ImGui::Button(overflowLabel, ImVec2(0.0f, rowHeight)))
             {
                 ImGui::OpenPopup("ToolbarOverflow");
             }
@@ -450,7 +463,7 @@ void Toolbar::draw()
                             pendingSeparator = false;
                         }
                         if (Menu::menuItem(entry.overflowLabel + "###" + entry.id, {},
-                            entry.selected, entry.action && !entry.options.disabled))
+                            entry.checked.value_or(false), entry.action && !entry.options.disabled))
                         {
                             actions.push_back(entry.action);
                         }

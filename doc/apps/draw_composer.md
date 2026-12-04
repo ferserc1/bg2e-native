@@ -8,6 +8,11 @@ Run `bg2e_composer [--backend vulkan|metal]`; `--help` lists accepted arguments.
 
 Graphics preferences use `draw.bg2e_composer.graphics`, separately from document lighting and former application preference scopes. **Window > Settings > Graphics** exposes active renderer settings; changes persist automatically. JSON import/export is optional. **Window > Settings > User Interface** controls foreground/background scene FPS independently of UI presentation; a zero cap is unlimited.
 
+Use **Window > Settings > User Interface > Skin** to switch between **Dark**
+and **Light** in either workspace. The change appears on the next frame and
+is saved for the next launch. Composer starts with Dark if the preference is
+missing or invalid. **Load defaults** restores Dark.
+
 ## Scene and Volume workspaces
 
 **Scene** edits the published document and its materials. **Volume** edits

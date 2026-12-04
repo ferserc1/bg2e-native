@@ -70,7 +70,7 @@ Owns the ImGui context and its SDL2 platform and Vulkan/Metal GPU adapters. One 
 | `static bool lastItemHovered()` | Tests the latest item, including disabled items. |
 | `static bool wantsMouse()` | Reads the current UI mouse-capture flag. |
 | `void processEvent(SDL_Event*)` | Forwards the event to `ImGui_ImplSDL2_ProcessEvent`. Called by `MainLoop` **after** the input manager. |
-| `void newFrame(gpu::CommandBuffer&, gpu::SurfaceFrame&)` | Applies pending scale changes, starts the ImGui frame, calls the frame override or `delegate->drawUI()`, then `ImGui::Render()`. |
+| `void newFrame(gpu::CommandBuffer&, gpu::SurfaceFrame&)` | Applies pending scale and skin changes, starts the ImGui frame, calls the frame override or `delegate->drawUI()`, then `ImGui::Render()`. |
 | `void draw(gpu::CommandBuffer&, gpu::SurfaceFrame&)` | Records UI draw data through the GPU GUI renderer into the supplied surface frame. |
 | `void cleanup()` | Persists `uiScale` to preferences. Releases the GPU adapter, previews and platform/context owners in order. |
 | `void setFrameOverride(std::function<void()>)` | Replaces the delegate's `drawUI()` with `fn` (used by `MainLoop::asyncLoad`). |
@@ -78,6 +78,7 @@ Owns the ImGui context and its SDL2 platform and Vulkan/Metal GPU adapters. One 
 | `void setDelegate(std::shared_ptr<UserInterfaceDelegate>)` | Installs the application UI delegate. |
 | `static float getScale()` | Current global UI scale factor (default `1.0`). |
 | `static void setScale(float)` | Sets the scale; style + font are rescaled on the next `newFrame()`. |
+| `void setSkin(const skins::Dark&)`, `void setSkin(const skins::Light&)` | Selects a built-in skin for this UI session. Applies on the next frame and can be called before initialization. |
 | `IconManager& icons()` | Session-owned permanent PNG cache, available during delegate initialization. |
 | `std::shared_ptr<TexturePreview> texturePreview(const std::shared_ptr<draw::Texture>&)` | Retained image/sampler snapshot from this draw UI engine. |
 | `static ToolbarConfiguration getToolbarConfiguration()` | Current session defaults, or IconsAndText/16 without a session. |
@@ -86,6 +87,15 @@ Owns the ImGui context and its SDL2 platform and Vulkan/Metal GPU adapters. One 
 Static state: `s_uiScale`, `s_uiFontLoaded`, `s_uiScaleChanged`. The base
 style is captured once and re-scaled (never rebuilt), and the engine font
 `DidactGothic-Regular.ttf` (16 px) is loaded from the asset path on first use.
+
+### `skins::Dark` / `skins::Light`
+
+**Header:** `<bg2e/ui/Skins.hpp>` · **Guide:** [UI skins](UserInterface.md#ui-skins)
+
+Each class takes an optional window background opacity from `0.0f` to
+`1.0f`, defaulting to `0.8f`. The constructors throw `std::invalid_argument`
+for non-finite or out-of-range values. A session without a skin selection
+uses the original style.
 
 ### `UserInterfaceDelegate`
 
@@ -655,6 +665,11 @@ FPS controls take priority when both flags are true.
 
 Use `setToolbarSettingsVisible(false)` to hide the session toolbar controls in
 applications with a dedicated Toolbar Settings window.
+
+Call `enableSkinSelection(UserInterface&, app::Preferences&)` to show the
+Dark/Light selector and apply the stored preference. Missing and invalid
+values select Dark. Changes save immediately under `skin` and take effect
+on the next frame. **Load defaults** restores Dark when the selector is enabled.
 
 Toolbar controls edit active-session defaults: Text / Icons with tooltips /
 Icons and text, plus a logical size slider from 12 to 32. Preferences use the

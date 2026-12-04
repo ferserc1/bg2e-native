@@ -34,6 +34,7 @@
 #include <cmath>
 #include <unordered_map>
 #include <exception>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -75,6 +76,23 @@ std::unordered_map<ImGuiContext*, ToolbarConfiguration*>& toolbarConfigurations(
     static std::unordered_map<ImGuiContext*, ToolbarConfiguration*> configurations;
     return configurations;
 }
+
+float checkedWindowOpacity(float opacity)
+{
+    if (!std::isfinite(opacity) || opacity < 0.0f || opacity > 1.0f)
+    {
+        throw std::invalid_argument("Window opacity must be finite and between 0 and 1");
+    }
+    return opacity;
+}
+}
+
+skins::Dark::Dark(float windowOpacity) : _windowOpacity(checkedWindowOpacity(windowOpacity))
+{
+}
+
+skins::Light::Light(float windowOpacity) : _windowOpacity(checkedWindowOpacity(windowOpacity))
+{
 }
 
 void detail::validateToolbarConfiguration(const ToolbarConfiguration& configuration)
@@ -101,10 +119,17 @@ static bool s_baseStyleInitialized = false;
 static ImGuiStyle s_baseStyle;
 
 struct UserInterface::Impl {
+    struct Skin {
+        bool dark;
+        float windowOpacity;
+    };
+
     std::unique_ptr<detail::ImGuiBackend> renderer;
     std::shared_ptr<detail::ImageRegistry> images;
     std::unique_ptr<IconManager> icons;
     ToolbarConfiguration toolbarConfiguration;
+    std::optional<Skin> skin;
+    bool skinChanged = false;
     ImGuiContext* context = nullptr;
     draw::Engine* drawEngine = nullptr;
     bool sdlStarted = false;
@@ -112,6 +137,32 @@ struct UserInterface::Impl {
     bool prepared = false;
     gpu::CommandBuffer* preparedCommand = nullptr;
     gpu::SurfaceFrame* preparedFrame = nullptr;
+
+    void applySkin(ImGuiStyle& style) const
+    {
+        if (!skin)
+        {
+            return;
+        }
+
+        // Adapt dougbinks' updated ImGui style recipe to the engine's palettes
+        // and window opacity. https://gist.github.com/dougbinks/8089b4bbaccaaf6fa204236978d165a9
+        if (skin->dark)
+        {
+            ImGui::StyleColorsDark(&style);
+        }
+        else
+        {
+            ImGui::StyleColorsLight(&style);
+        }
+        style.Colors[ImGuiCol_WindowBg].w = skin->windowOpacity;
+        style.ChildBorderSize = 1.0f;
+        style.FrameBorderSize = 0.0f;
+        style.PopupBorderSize = 1.0f;
+        style.WindowBorderSize = 0.0f;
+        style.FrameRounding = 3.0f;
+        style.Alpha = 1.0f;
+    }
 
     void shutdown()
     {
@@ -192,7 +243,10 @@ void UserInterface::init(draw::Engine* engine)
         throw std::invalid_argument("Metal UI is available only on macOS.");
     }
 #endif
-    _impl = std::make_shared<Impl>();
+    auto impl = std::make_shared<Impl>();
+    impl->skin = _impl->skin;
+    impl->skinChanged = impl->skin.has_value();
+    _impl = std::move(impl);
     _impl->drawEngine = engine;
     try
     {
@@ -264,6 +318,18 @@ void UserInterface::setScale(float scale)
     s_uiScaleChanged = true;
 }
 
+void UserInterface::setSkin(const skins::Dark& skin)
+{
+    _impl->skin = Impl::Skin{true, skin._windowOpacity};
+    _impl->skinChanged = true;
+}
+
+void UserInterface::setSkin(const skins::Light& skin)
+{
+    _impl->skin = Impl::Skin{false, skin._windowOpacity};
+    _impl->skinChanged = true;
+}
+
 ToolbarConfiguration UserInterface::getToolbarConfiguration()
 {
     const auto& configurations = toolbarConfigurations();
@@ -294,6 +360,11 @@ void UserInterface::setToolbarConfiguration(const ToolbarConfiguration& configur
 
 void UserInterface::updateScale()
 {
+    applyFrameStyle(nullptr);
+}
+
+void UserInterface::applyFrameStyle(const Impl* session)
+{
     if (!s_baseStyleInitialized)
     {
         s_baseStyle = ImGui::GetStyle();
@@ -309,6 +380,10 @@ void UserInterface::updateScale()
 
     auto& style = ImGui::GetStyle();
     style = s_baseStyle;
+    if (session)
+    {
+        session->applySkin(style);
+    }
 
     style.ScaleAllSizes(s_uiScale);
     ImGuiIO& io = ImGui::GetIO();
@@ -364,9 +439,10 @@ void UserInterface::clearFrameOverride()
 
 void UserInterface::finishFrame()
 {
-    if (s_uiScaleChanged)
+    if (s_uiScaleChanged || _impl->skinChanged)
     {
-        updateScale();
+        applyFrameStyle(_impl.get());
+        _impl->skinChanged = false;
     }
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
