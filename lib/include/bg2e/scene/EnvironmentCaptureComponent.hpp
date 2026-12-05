@@ -24,6 +24,17 @@
 
 namespace bg2e::scene {
 
+// Advance between frames on the graphics thread. Present progress before advancing
+// again. While waiting for the GPU, poll without acquiring a presentation frame.
+class BG2E_API EnvironmentExport {
+  public:
+    enum class Step { Present, WaitingForGpu, Complete };
+    virtual ~EnvironmentExport() = default;
+    virtual Step advance() = 0;
+    virtual const std::string& message() const = 0;
+    virtual float progress() const = 0;
+};
+
 class BG2E_API EnvironmentCaptureComponent : public Component {
   public:
     BG2E_COMPONENT_TYPE_NAME("EnvironmentCapture");
@@ -105,6 +116,7 @@ class BG2E_API EnvironmentCaptureComponent : public Component {
         return _reflections;
     }
 
+    std::unique_ptr<EnvironmentExport> beginExport();
     void exportAssets();
     void loadResources(draw::Engine& engine, SceneLoadProgress* progress = nullptr) override;
     std::shared_ptr<Component> clone() const override;

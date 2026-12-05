@@ -675,6 +675,11 @@ try
     {
         return true;
     }
+    if (_exportInProgress)
+    {
+        _closeAfterExport = true;
+        return false;
+    }
     if (_pendingIo || sceneLoading())
     {
         return false; // Finish the pending transaction before offering another action.
@@ -763,6 +768,10 @@ void AppDelegate::confirmQuitRequest()
 
 void AppDelegate::prepareFrame()
 {
+    if (_exportInProgress)
+    {
+        return;
+    }
     _preparing = true;
     struct ResetFlag {
         bool& flag;
@@ -808,7 +817,7 @@ void AppDelegate::prepareFrame()
         document()->commands->pump();
     }
     DefaultRenderLoopDelegate::prepareFrame();
-    if (commandFaulted())
+    if (_exportInProgress || commandFaulted())
     {
         return;
     }
@@ -870,8 +879,11 @@ void AppDelegate::cleanup()
         _stage->discardCandidate(_pendingIo->candidate);
     }
     _pendingIo.reset();
+    _exportInProgress = false;
+    _closeAfterExport = false;
     _asyncLoadInProgress = false;
     _sceneResourceLoad = false;
+    _resumeAfterResourceLoad = false;
     cancelImports();
     _importServer.stop(); // Wake blocked HTTP handlers before joining the listener.
     _imports.shutdown(); // Join all CPU readers before any app/Engine teardown.

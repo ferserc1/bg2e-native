@@ -95,6 +95,7 @@ class GraphicsExecution {
     virtual void requestSceneFrame()
     {
     }
+    virtual bool isScenePaused() const = 0;
     virtual void pauseScene(const glm::vec4& clearColor) = 0;
     virtual void resumeScene() = 0;
 

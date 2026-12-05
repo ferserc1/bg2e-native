@@ -43,6 +43,7 @@
 #include <cmath>
 #include <deque>
 #include <iomanip>
+#include <future>
 #include <sstream>
 #include <thread>
 #include <stdexcept>
@@ -236,8 +237,6 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
     struct ExecutionCleanup {
         std::unique_ptr<detail::GraphicsExecution>& execution;
         glm::uvec2& windowSize;
-        std::vector<std::jthread>& workers;
-        std::vector<std::shared_ptr<SafeUpdateToken>>& loadTokens;
         ui::UserInterface& userInterface;
         Application& application;
         plugin::SessionId session;
@@ -247,7 +246,12 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
         ~ExecutionCleanup()
         {
             loop._stopping.store(true);
-            workers.clear(); // Join CPU readers before any app/UI/Engine teardown.
+            // Capture jobs retire outstanding GPU work on destruction. CPU jobs
+            // join without depending on another event-loop iteration.
+            loop._operationStep = {};
+            loop._operationCompletion = {};
+            loop._operationLease.reset();
+
             std::vector<SafeUpdateSceneEntry> updates;
             {
                 std::lock_guard lock(loop._safeUpdateSceneMutex);
@@ -268,7 +272,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                 }
                 // Destroy captures outside the mutex and without allocating.
             }
-            loadTokens.clear(); // Cancel completions queued for the exiting run.
+
             base::CpuProfiler::stop();
             userInterface.clearFrameOverride();
             if (execution)
@@ -313,7 +317,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
             }
             windowSize = glm::uvec2{0, 0};
         }
-    } executionCleanup{_execution, _windowSize, _asyncLoadWorkers, _asyncLoadTokens, _userInterface, *application, _pluginSession, *this};
+    } executionCleanup{_execution, _windowSize, _userInterface, *application, _pluginSession, *this};
     int logicalWidth = 0;
     int logicalHeight = 0;
     SDL_GetWindowSize(window, &logicalWidth, &logicalHeight);
@@ -377,7 +381,10 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                     std::string pathStr(event.drop.file);
                     SDL_free(event.drop.file);
 
-                    application->inputDelegate()->fileDropped(std::filesystem::path(pathStr));
+                    if (!_operationStep)
+                    {
+                        application->inputDelegate()->fileDropped(std::filesystem::path(pathStr));
+                    }
                 }
                 else if (event.type == SDL_WINDOWEVENT &&
                          event.window.event == SDL_WINDOWEVENT_MINIMIZED)
@@ -428,7 +435,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                     }
                     _resizeRequested = false;
                 }
-                else if (event.type == SDL_KEYUP || event.type == SDL_KEYDOWN)
+                else if (!_operationStep && (event.type == SDL_KEYUP || event.type == SDL_KEYDOWN))
                 {
                     const auto bg2eEvent = KeyEvent::fromSDLEvent(event);
                     if (event.key.state == SDL_PRESSED)
@@ -442,7 +449,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                         _shortcuts.keyUp(bg2eEvent);
                     }
                 }
-                else if (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP)
+                else if (!_operationStep && (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
                 {
                     int x, y;
                     SDL_GetMouseState(&x, &y);
@@ -465,7 +472,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                         _inputManager.mouseMove(x, y);
                     }
                 }
-                else if (event.type == SDL_MOUSEWHEEL)
+                else if (!_operationStep && event.type == SDL_MOUSEWHEEL)
                 {
                     _inputManager.mouseWheel(event.wheel.x, event.wheel.y);
                 }
@@ -488,7 +495,12 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
 
         if (!quit)
         {
-            executeSafeUpdateScene();
+            // Scene mutations queued before or during an exclusive operation
+            // belong to the next idle boundary, after its snapshot is released.
+            if (!_operationStep)
+            {
+                executeSafeUpdateScene();
+            }
 
             drainMainThreadQueue();
 
@@ -559,6 +571,12 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                     displayedTitle = std::move(title);
                 }
                 _windowTitleDirty = false;
+            }
+
+            if (_operationStep && advanceOperation() == OperationStep::PollGpu)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                continue;
             }
 
             if (stopRendering)
@@ -703,6 +721,11 @@ void MainLoop::requestSceneFrame()
     requestFrame();
 }
 
+bool MainLoop::isScenePaused() const
+{
+    return _execution && _execution->isScenePaused();
+}
+
 void MainLoop::pauseScene(const glm::vec4& clearColor)
 {
     if (!_execution)
@@ -789,72 +812,121 @@ void MainLoop::drainMainThreadQueue()
     }
 }
 
-void MainLoop::asyncLoad(
-    std::function<void(ui::Loader*)> loadFn,
-    glm::vec4 clearColor,
-    std::function<void(std::exception_ptr)> onComplete)
+void MainLoop::runExclusiveOperation(std::string message, std::function<OperationStep(ui::Loader&)> step,
+    std::function<void(std::exception_ptr)> onComplete, glm::vec4 clearColor)
 {
-    if (!_execution || _stopping.load())
+    if (!_execution || _stopping.load() || _operationStep || !step)
     {
-        throw std::logic_error("MainLoop::asyncLoad requires an active run; no graphics execution is available.");
+        throw std::logic_error("Exclusive operation requires an idle, active main loop");
     }
-
-    auto registryLease = plugin::PluginManager::get().registryReadLease();
-    _execution->pauseScene(clearColor);
-
+    auto lease = plugin::PluginManager::get().registryReadLease();
+    _shortcuts.resetModifiers();
+    _inputManager.focusLost();
+    _loader.setMessage(message);
+    _loader.setProgress(0);
+    _resumeAfterOperation = !_execution->isScenePaused();
     if (_execution->userInterfaceReady())
     {
         _userInterface.setFrameOverride([this]
-                                        {
-                                            _loader.draw();
-                                        });
+        {
+            _loader.draw();
+        });
     }
+    if (_resumeAfterOperation)
+    {
+        _execution->pauseScene(clearColor);
+    }
+    _operationLease = std::move(lease);
+    _operationStep = std::move(step);
+    _operationCompletion = std::move(onComplete);
+    _presentBeforeOperation = true;
+    requestFrame();
+}
 
-    auto token = std::make_shared<SafeUpdateToken>();
+MainLoop::OperationStep MainLoop::advanceOperation()
+{
+    if (std::exchange(_presentBeforeOperation, false))
+    {
+        return OperationStep::Present;
+    }
+    std::exception_ptr error;
     try
     {
-        _asyncLoadTokens.push_back(token);
-        _asyncLoadWorkers.emplace_back([this, token, registryLease, fn = std::move(loadFn), complete = std::move(onComplete)]() mutable
-                {
-                    // Explicit local order keeps the read lease alive through
-                    // destruction of plugin-owned worker function captures.
-                    auto reader = std::move(registryLease);
-                    auto work = std::move(fn);
-                    auto completion = std::move(complete);
-                    std::exception_ptr error;
-                    try
-                    {
-                        work(&_loader);
-                    }
-                    catch (...)
-                    {
-                        error = std::current_exception();
-                    }
-
-                    safeUpdateScene([this, complete = std::move(completion), error]()
-                                    {
-                                        if (_execution->userInterfaceReady())
-                                        {
-                                            _userInterface.clearFrameOverride();
-                                        }
-                                        _execution->resumeScene();
-                                        if (complete)
-                                        {
-                                            complete(error);
-                                        }
-                                    }, token);
-                });
+        auto result = _operationStep(_loader);
+        if (result != OperationStep::Complete)
+        {
+            if (result == OperationStep::Present)
+            {
+                requestFrame();
+            }
+            return result;
+        }
     }
     catch (...)
     {
-        *token->alive = false;
-        if (_execution->userInterfaceReady())
-        {
-            _userInterface.clearFrameOverride();
-        }
-        _execution->resumeScene();
-        throw;
+        error = std::current_exception();
     }
+    auto lease = std::move(_operationLease);
+    _operationStep = {};
+    auto complete = std::move(_operationCompletion);
+    if (_execution->userInterfaceReady())
+    {
+        _userInterface.clearFrameOverride();
+    }
+    if (_resumeAfterOperation)
+    {
+        _execution->resumeScene();
+    }
+    if (complete)
+    {
+        complete(error);
+    }
+    requestFrame();
+    return OperationStep::Complete;
+}
+
+void MainLoop::asyncLoad(std::function<void(ui::Loader*)> loadFn, glm::vec4 clearColor,
+    std::function<void(std::exception_ptr)> onComplete)
+{
+    runBackgroundOperation("Loading...", std::move(loadFn), std::move(onComplete), clearColor);
+}
+
+void MainLoop::runBackgroundOperation(std::string message, std::function<void(ui::Loader*)> worker,
+    std::function<void(std::exception_ptr)> onComplete, glm::vec4 clearColor)
+{
+    auto task = std::make_shared<std::future<void>>();
+    runExclusiveOperation(std::move(message), [fn = std::move(worker), task](ui::Loader& loader) mutable
+    {
+        if (!task->valid())
+        {
+            *task = std::async(std::launch::async, [work = std::move(fn), &loader]() mutable
+            {
+                work(&loader);
+            });
+        }
+        if (task->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        {
+            return OperationStep::Present;
+        }
+        task->get();
+        return OperationStep::Complete;
+    }, [this, complete = std::move(onComplete)](std::exception_ptr error)
+    {
+        if (complete)
+        {
+            // Preserve asyncLoad's stopped boundary and hand off to incremental
+            // resource loading before the next scene frame.
+            try
+            {
+                _execution->waitIdle();
+            }
+            catch (...)
+            {
+                error = std::current_exception();
+            }
+            complete(error);
+        }
+    }, clearColor);
 }
 
 }

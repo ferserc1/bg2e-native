@@ -92,6 +92,15 @@ void carryProtection(const bg2e::db::SceneResourceProtection& reviewed, bg2e::db
 }
 
 
+void AppDelegate::finishSceneResourceLoad()
+{
+    _sceneResourceLoad = false;
+    if (std::exchange(_resumeAfterResourceLoad, false))
+    {
+        bg2e::app::MainLoop::current()->resumeScene();
+    }
+}
+
 void AppDelegate::asyncLoadGuarded(std::function<void(bg2e::ui::Loader*)> loadFn,
     glm::vec4 clearColor, std::function<void(std::exception_ptr)> onComplete)
 {
@@ -520,7 +529,12 @@ void AppDelegate::processDocumentIo()
                         owner->_sceneResourceLoad = true;
                         owner->_sceneLoader.setProgress(0);
                         owner->_sceneLoader.setMessage("Preparing scene resources...");
-                        bg2e::app::MainLoop::current()->pauseScene();
+                        auto* loop = bg2e::app::MainLoop::current();
+                        owner->_resumeAfterResourceLoad = !loop->isScenePaused();
+                        if (owner->_resumeAfterResourceLoad)
+                        {
+                            loop->pauseScene();
+                        }
                         owner->_status = "Preparing scene resources...";
                     }
                     catch (const std::exception& failure)
@@ -702,11 +716,7 @@ void AppDelegate::processDocumentIo()
         requestSceneFrame();
         _lastEnvironmentError.clear(); // A failed HDR on this document must be reported again.
         _status = operation.kind == Kind::New ? "New scene" : "Opened " + operation.path.filename().string();
-        if (_sceneResourceLoad)
-        {
-            _sceneResourceLoad = false;
-            bg2e::app::MainLoop::current()->resumeScene();
-        }
+        finishSceneResourceLoad();
         if (!operation.resourceWarnings.empty())
         {
             std::string warnings;
@@ -756,11 +766,7 @@ void AppDelegate::processDocumentIo()
         {
             _stage->discardCandidate(candidate);
         }
-        if (_sceneResourceLoad)
-        {
-            _sceneResourceLoad = false;
-            bg2e::app::MainLoop::current()->resumeScene();
-        }
+        finishSceneResourceLoad();
         _status = std::string(published ? "Scene opened; follow-up update failed: " : "Scene operation failed: ") + error.what();
         bg2e::app::MessageBox::showWarning("Scene operation failed", _status,
             {{0, "OK", bg2e::app::MessageBox::Return}});

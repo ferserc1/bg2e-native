@@ -45,65 +45,102 @@ class CubemapSceneRenderer {
         std::shared_ptr<scene::Node> root, glm::vec3 origin, uint32_t size,
         float nearPlane, float farPlane)
     {
+        std::shared_ptr<gpu::CubeMap> result;
+        try
+        {
+            result = prepare(engine, std::move(config), std::move(root), origin, size, nearPlane, farPlane);
+            for (uint32_t face = 0; face < 6; ++face)
+            {
+                engine.device()->immediateSubmit([&](gpu::CommandBuffer* cmd)
+                {
+                    recordFace(*cmd, face);
+                });
+            }
+        }
+        catch (...)
+        {
+            finish();
+            throw;
+        }
+        finish();
+        return result;
+    }
+
+    // Keep this renderer and its targets alive until the last recorded face completes.
+    std::shared_ptr<gpu::CubeMap> prepare(Engine& engine, RendererConfiguration config,
+        std::shared_ptr<scene::Node> root, glm::vec3 origin, uint32_t size,
+        float nearPlane, float farPlane)
+    {
         if (!root || !size || !std::isfinite(farPlane) || !(nearPlane > 0 && farPlane > nearPlane))
         {
             throw std::invalid_argument("Invalid cubemap scene, resolution or clipping planes");
         }
         config.internalExtent = config.outputExtent = {size, size};
         auto* device = engine.device();
-        auto cube = device->createCubeMap({.size = size, .debugName = "scene-capture-radiance"});
-        auto target = device->createImage({.size = config.outputExtent, .format = config.outputFormat,
+        _cube = device->createCubeMap({.size = size, .debugName = "scene-capture-radiance"});
+        _target = device->createImage({.size = config.outputExtent, .format = config.outputFormat,
             .usage = gpu::ImageUsage::ColorAttachment | gpu::ImageUsage::Sampled,
             .debugName = "scene-capture-frame-target"});
         // Cubemap rows run opposite to camera image rows. Flip after rasterization
         // to preserve winding and backface culling in the scene renderer.
-        auto faceImage = device->createImage({.size = config.outputExtent,
-            .format = cube->pixelFormat(),
+        _faceImage = device->createImage({.size = config.outputExtent,
+            .format = _cube->pixelFormat(),
             .usage = gpu::ImageUsage::ColorAttachment | gpu::ImageUsage::Sampled | gpu::ImageUsage::TransferSrc,
             .debugName = "scene-capture-oriented-face"});
         gpu::PipelineLayoutDescription layout;
         layout.debugName = "scene-capture-face-layout";
         layout.resourceBindings = {{0,{0,0},gpu::ResourceType::SampledImage,gpu::ShaderStage::Fragment,1},
             {0,{1,0},gpu::ResourceType::Sampler,gpu::ShaderStage::Fragment,1}};
-        pipeline::FullscreenPass orient;
-        orient.initialize(engine, base::PlatformTools::shaderPath(), "draw/environment/orient_face",
-            device->createPipelineLayout(layout), cube->pixelFormat(), 1);
+        _orient.initialize(engine, base::PlatformTools::shaderPath(), "draw/environment/orient_face",
+            device->createPipelineLayout(layout), _cube->pixelFormat(), 1);
+        _engine = &engine;
+        _origin = origin;
+        _projection = glm::perspective(glm::radians(90.0f), 1.0f, nearPlane, farPlane);
+        renderer.initialize(engine, config);
+        renderer.attachScene(std::move(root));
+        return _cube;
+    }
+
+    void recordFace(gpu::CommandBuffer& cmd, uint32_t face)
+    {
+        if (!_engine || face >= 6)
+        {
+            throw std::logic_error("Invalid cubemap face recording");
+        }
         const glm::vec3 directions[] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
         const glm::vec3 up[] = {{0,-1,0},{0,-1,0},{0,0,1},{0,0,-1},{0,-1,0},{0,-1,0}};
-        const auto projection = glm::perspective(glm::radians(90.0f), 1.0f, nearPlane, farPlane);
-        try
+        renderer.setCamera(glm::lookAt(_origin, _origin + directions[face], up[face]), _projection);
+        renderer.invalidateHistories();
+        FrameContext frame{*_engine, cmd, *_target, _target->size(), face, 0, 0, face};
+        renderer.update(frame);
+        auto linear = renderer.recordLinear(frame);
+        _orient.draw(frame, *_faceImage, {linear.get()}, 0, {});
+        cmd.transition(_faceImage.get(), gpu::ImageLayout::TransferSrc);
+        cmd.transition(_cube->image(), gpu::ImageLayout::TransferDst);
+        cmd.copyImage({_faceImage.get(), {0,1,0,1}}, {_cube->image(), {0,1,face,1}});
+        if (face == 5)
         {
-            renderer.initialize(engine, config);
-            renderer.attachScene(std::move(root));
-            for (uint32_t face = 0; face < 6; ++face)
-            {
-                renderer.setCamera(glm::lookAt(origin, origin + directions[face], up[face]), projection);
-                renderer.invalidateHistories();
-                device->immediateSubmit([&](gpu::CommandBuffer* cmd)
-                {
-                    FrameContext frame{engine, *cmd, *target, config.outputExtent, face, 0, 0, face};
-                    renderer.update(frame);
-                    auto linear = renderer.recordLinear(frame);
-                    orient.draw(frame, *faceImage, {linear.get()}, 0, {});
-                    cmd->transition(faceImage.get(), gpu::ImageLayout::TransferSrc);
-                    cmd->transition(cube->image(), gpu::ImageLayout::TransferDst);
-                    cmd->copyImage({faceImage.get(), {0,1,0,1}}, {cube->image(), {0,1,face,1}});
-                    if (face == 5)
-                    {
-                        cmd->transition(cube->image(), gpu::ImageLayout::ShaderReadOnly);
-                    }
-                });
-            }
+            cmd.transition(_cube->image(), gpu::ImageLayout::ShaderReadOnly);
         }
-        catch (...)
-        {
-            renderer.cleanup();
-            throw;
-        }
-        renderer.cleanup();
-        orient.cleanup();
-        return cube;
     }
+
+    void finish()
+    {
+        renderer.cleanup();
+        _orient.cleanup();
+        _target.reset();
+        _faceImage.reset();
+        _cube.reset();
+        _engine = nullptr;
+    }
+
+  private:
+    Engine* _engine = nullptr;
+    glm::vec3 _origin{};
+    glm::mat4 _projection{1.0f};
+    std::shared_ptr<gpu::CubeMap> _cube;
+    std::shared_ptr<gpu::Image> _target, _faceImage;
+    pipeline::FullscreenPass _orient;
 };
 
 }

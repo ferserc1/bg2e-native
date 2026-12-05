@@ -21,11 +21,11 @@
 #include "common.glsl"
 layout(set=0,binding=0) uniform textureCube source;
 layout(set=0,binding=1) uniform sampler filterSampler;
-layout(push_constant) uniform Params { float width, height, exposure; int face, sdr; } p;
+layout(push_constant) uniform Params { float width, height, exposure; int face, sdr; uint firstRow; } p;
 layout(location=0) out vec4 color;
 void main()
 {
-    vec2 uv = gl_FragCoord.xy / vec2(p.width, p.height);
+    vec2 uv = (gl_FragCoord.xy + vec2(0.0, float(p.firstRow))) / vec2(p.width, p.height);
     float longitude = (uv.x - 0.5) * 2.0 * PI;
     float polar = uv.y * PI;
     vec3 direction = p.face >= 0 ? cubeDirection(uint(p.face), uv)

@@ -23,8 +23,16 @@
 #include <bg2e/db/image.hpp>
 #include <bg2e/draw/CubemapSceneRenderer.hpp>
 #include <bg2e/draw/EquirectangularTextureGenerator.hpp>
+#include <bg2e/gpu/Queue.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/utils/utils.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <future>
+#include <thread>
+#include <utility>
 
 namespace bg2e::scene {
 
@@ -33,7 +41,338 @@ void EnvironmentCaptureComponent::loadResources(draw::Engine& engine, SceneLoadP
     _engine = &engine;
 }
 
-void EnvironmentCaptureComponent::exportAssets()
+namespace {
+
+struct CapturePixels {
+    std::vector<uint8_t> rgba8;
+    std::vector<float> rgba32;
+};
+
+struct OutputFile {
+    std::filesystem::path target, staged, backup;
+    bool backedUp = false;
+    bool published = false;
+};
+
+// Only the file worker touches this transaction. One output is encoded at a time.
+class CaptureFiles {
+  public:
+    CaptureFiles(const std::filesystem::path& directory, const std::string& baseName, bool faces, bool hdr)
+        : staging(directory / (".capture-" + utils::uniqueId()))
+    {
+        const char* suffixes[] = {"_px", "_nx", "_py", "_ny", "_pz", "_nz"};
+        for (unsigned i = 0; i < (faces ? 6u : 1u); ++i)
+        {
+            const auto name = baseName + (faces ? suffixes[i] : "") + (hdr ? ".hdr" : ".png");
+            files.push_back({directory / name, staging / name, staging / ("backup-" + std::to_string(i))});
+        }
+    }
+
+    ~CaptureFiles()
+    {
+        if (ownsStaging)
+        {
+            std::error_code ignored;
+            std::filesystem::remove_all(staging, ignored);
+        }
+    }
+
+    void write(unsigned index, gpu::Size2D size, CapturePixels pixels)
+    {
+        if (!ownsStaging)
+        {
+            if (!std::filesystem::create_directory(staging))
+            {
+                throw std::runtime_error("Unable to create capture staging directory");
+            }
+            ownsStaging = true;
+        }
+        if (!pixels.rgba32.empty())
+        {
+            db::saveImage(files[index].staged, pixels.rgba32.data(), size.width, size.height, 4);
+        }
+        else
+        {
+            db::saveImage(files[index].staged, pixels.rgba8.data(), size.width, size.height, 4);
+        }
+        if (index + 1 == files.size())
+        {
+            publish();
+            std::error_code cleanupError;
+            std::filesystem::remove_all(staging, cleanupError);
+            ownsStaging = bool(cleanupError);
+        }
+    }
+
+  private:
+    void publish()
+    {
+        try
+        {
+            for (auto& file : files)
+            {
+                const auto status = std::filesystem::symlink_status(file.target);
+                if (std::filesystem::exists(status))
+                {
+                    if (!std::filesystem::is_regular_file(status))
+                    {
+                        throw std::runtime_error("Invalid capture target: " + file.target.string());
+                    }
+                    std::filesystem::rename(file.target, file.backup);
+                    file.backedUp = true;
+                }
+                std::filesystem::rename(file.staged, file.target);
+                file.published = true;
+            }
+        }
+        catch (...)
+        {
+            // If rollback itself fails, retain the backups for recovery.
+            ownsStaging = false;
+            for (auto it = files.rbegin(); it != files.rend(); ++it)
+            {
+                if (it->published)
+                {
+                    std::filesystem::remove(it->target);
+                }
+                if (it->backedUp)
+                {
+                    std::filesystem::rename(it->backup, it->target);
+                }
+            }
+            ownsStaging = true;
+            throw;
+        }
+    }
+
+    std::filesystem::path staging;
+    std::vector<OutputFile> files;
+    bool ownsStaging = false;
+};
+
+class CaptureJob final : public EnvironmentExport {
+  public:
+    CaptureJob(draw::Engine& engine, draw::RendererConfiguration config, std::shared_ptr<Node> root,
+        glm::vec3 origin, const EnvironmentCaptureComponent& settings)
+        : engine(engine), faces(settings.asset() == EnvironmentCaptureComponent::Asset::Faces),
+          hdr(settings.format() == EnvironmentCaptureComponent::Format::HDR),
+          format(hdr ? gpu::PixelFormat::R32G32B32A32_SFLOAT : gpu::PixelFormat::R8G8B8A8_UNORM),
+          files(std::make_shared<CaptureFiles>(settings.directory(), settings.baseName(), faces, hdr))
+    {
+        try
+        {
+            cube = capture.prepare(engine, std::move(config), std::move(root), origin,
+                settings.faceSize(), settings.nearPlane(), settings.farPlane());
+        }
+        catch (...)
+        {
+            capture.finish();
+            throw;
+        }
+        const auto n = cube->size();
+        size = faces ? gpu::Size2D{n, n} : gpu::Size2D{4 * n, 2 * n};
+    }
+
+    ~CaptureJob() override
+    {
+        // Early shutdown may abandon a job between submit and the next poll.
+        if (command || !captureFinished)
+        {
+            try
+            {
+                engine.device()->waitIdle();
+                if (!captureFinished)
+                {
+                    capture.finish();
+                }
+            }
+            catch (...)
+            {
+            }
+        }
+    }
+
+    const std::string& message() const override
+    {
+        return status;
+    }
+
+    float progress() const override
+    {
+        const float converted = output + float(row) / size.height;
+        return (face + converted) / (6 + outputCount());
+    }
+
+    Step advance() override
+    {
+        if (command)
+        {
+            if (!command->recordingCompletion()->completed())
+            {
+                return Step::WaitingForGpu;
+            }
+            command.reset();
+            if (face < 6)
+            {
+                ++face;
+                if (face < 6)
+                {
+                    status = "Rendering face " + std::to_string(face + 1) + " of 6";
+                }
+                else
+                {
+                    capture.finish();
+                    captureFinished = true;
+                    describeConversion();
+                }
+                return Step::Present;
+            }
+            readBand();
+            if (row == size.height)
+            {
+                status = "Writing " + outputLabel();
+                writer = std::async(std::launch::async, &CaptureFiles::write, files, output, size,
+                    std::exchange(pixels, CapturePixels{}));
+            }
+            return Step::Present;
+        }
+        if (writer.valid())
+        {
+            if (writer.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            {
+                return Step::Present;
+            }
+            writer.get();
+            if (++output == outputCount())
+            {
+                return Step::Complete;
+            }
+            row = 0;
+            recordBand = {};
+            describeConversion();
+            return Step::Present;
+        }
+        if (face < 6)
+        {
+            submit("environment-capture-face-" + std::to_string(face), [this](auto& cmd)
+            {
+                capture.recordFace(cmd, face);
+            });
+        }
+        else
+        {
+            submitBand();
+        }
+        return Step::WaitingForGpu;
+    }
+
+  private:
+    unsigned outputCount() const
+    {
+        return faces ? 6 : 1;
+    }
+
+    std::string outputLabel() const
+    {
+        return faces ? "face " + std::to_string(output + 1) + " of 6" : "panorama";
+    }
+
+    void describeConversion()
+    {
+        status = "Converting and reading " + outputLabel();
+    }
+
+    template<class Record>
+    void submit(const std::string& name, Record record)
+    {
+        const auto& queue = engine.device()->graphicsQueue();
+        auto next = queue.createCommandBuffer(name);
+        next->begin();
+        record(*next);
+        next->end();
+        queue.submit(next.get());
+        command = std::move(next);
+    }
+
+    void submitBand()
+    {
+        if (!recordBand)
+        {
+            std::optional<gpu::CubemapFace> selected;
+            if (faces)
+            {
+                selected = static_cast<gpu::CubemapFace>(output);
+            }
+            recordBand = draw::EquirectangularTextureGenerator::prepare(engine, *cube, format, 0, selected);
+            const size_t channels = size_t(size.width) * size.height * 4;
+            if (hdr)
+            {
+                pixels.rgba32.reserve(channels);
+            }
+            else
+            {
+                pixels.rgba8.reserve(channels);
+            }
+        }
+        // readPixels is synchronous. Bound each transfer and reuse the band target.
+        constexpr unsigned budget = 4 * 1024 * 1024;
+        const uint32_t rows = std::min(size.height - row,
+            std::max(1u, uint32_t(budget / (size.width * gpu::pixelFormatBytes(format)))));
+        if (!band || band->size().height != rows)
+        {
+            band = engine.device()->createImage({.size = {size.width, rows}, .format = format,
+                .usage = gpu::ImageUsage::ColorAttachment | gpu::ImageUsage::TransferSrc | gpu::ImageUsage::Sampled,
+                .debugName = "environment-capture-conversion-band"});
+        }
+        submit("environment-capture-convert-" + std::to_string(output) + "-row-" + std::to_string(row),
+            [this](auto& cmd)
+            {
+                recordBand(cmd, *band, row);
+            });
+    }
+
+    void readBand()
+    {
+        const gpu::ImageSubresourceRange range{0, 1, 0, 1};
+        std::vector<uint8_t> bytes;
+        band->readPixels(bytes, range, band->currentLayout(range));
+        if (bytes.size() != size_t(size.width) * band->size().height * gpu::pixelFormatBytes(format))
+        {
+            throw std::runtime_error("Unexpected capture band byte count");
+        }
+        if (hdr)
+        {
+            const size_t offset = pixels.rgba32.size();
+            pixels.rgba32.resize(offset + bytes.size() / sizeof(float));
+            std::memcpy(pixels.rgba32.data() + offset, bytes.data(), bytes.size());
+        }
+        else
+        {
+            pixels.rgba8.insert(pixels.rgba8.end(), bytes.begin(), bytes.end());
+        }
+        row += band->size().height;
+    }
+
+    draw::Engine& engine;
+    bool faces, hdr;
+    gpu::PixelFormat format;
+    std::shared_ptr<CaptureFiles> files;
+    draw::CubemapSceneRenderer<> capture;
+    bool captureFinished = false;
+    std::shared_ptr<gpu::CubeMap> cube;
+    std::shared_ptr<gpu::Image> band;
+    draw::EquirectangularTextureGenerator::RecordBand recordBand;
+    std::shared_ptr<gpu::CommandBuffer> command;
+    gpu::Size2D size{};
+    unsigned face = 0, output = 0, row = 0;
+    CapturePixels pixels;
+    std::future<void> writer;
+    std::string status = "Rendering face 1 of 6";
+};
+
+}
+
+std::unique_ptr<EnvironmentExport> EnvironmentCaptureComponent::beginExport()
 {
     const std::filesystem::path stem(_baseName);
     if (!_engine || !ownerNode() || !scene() || !scene()->rootNode())
@@ -69,72 +408,17 @@ void EnvironmentCaptureComponent::exportAssets()
     config.reflections->setRoughnessSpread(_reflections.roughnessSpread);
     config.indirectLighting = _globalIllumination.enabled
         ? draw::IndirectLightingMode::GlobalIllumination : draw::IndirectLightingMode::IBL;
-    draw::CubemapSceneRenderer<> capture;
-    auto cube = capture.capture(*_engine, config, scene()->rootNode()->shared_from_this(),
-        glm::vec3(ownerNode()->worldMatrix()[3]), _faceSize, _nearPlane, _farPlane);
-    const bool hdr = _format == Format::HDR;
-    const auto pixelFormat = hdr ? gpu::PixelFormat::R32G32B32A32_SFLOAT : gpu::PixelFormat::R8G8B8A8_UNORM;
-    const char* suffixes[] = {"_px", "_nx", "_py", "_ny", "_pz", "_nz"};
-    const bool faces = _asset == Asset::Faces;
-    const auto staging = _directory / (".capture-" + utils::uniqueId());
-    if (!std::filesystem::create_directory(staging))
+    return std::make_unique<CaptureJob>(*_engine, std::move(config), scene()->rootNode()->shared_from_this(),
+        glm::vec3(ownerNode()->worldMatrix()[3]), *this);
+}
+
+void EnvironmentCaptureComponent::exportAssets()
+{
+    auto job = beginExport();
+    while (job->advance() != EnvironmentExport::Step::Complete)
     {
-        throw std::runtime_error("Unable to create capture staging directory");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    struct OutputFile {
-        std::filesystem::path target, staged, backup;
-        bool backedUp = false;
-        bool published = false;
-    };
-    std::vector<OutputFile> files;
-    try
-    {
-        for (unsigned i = 0; i < (faces ? 6u : 1u); ++i)
-        {
-            const auto name = _baseName + (faces ? suffixes[i] : "") + (hdr ? ".hdr" : ".png");
-            const auto target = _directory / name;
-            const auto status = std::filesystem::symlink_status(target);
-            if (std::filesystem::exists(status) && !std::filesystem::is_regular_file(status))
-            {
-                throw std::runtime_error("Invalid capture target: " + target.string());
-            }
-            files.push_back({target, staging / name, staging / ("backup-" + std::to_string(i))});
-            std::optional<gpu::CubemapFace> face;
-            if (faces)
-            {
-                face = static_cast<gpu::CubemapFace>(i);
-            }
-            auto texture = draw::EquirectangularTextureGenerator::generate(*_engine, *cube, pixelFormat, 0, face);
-            db::saveImage(files.back().staged, *texture);
-        }
-        for (auto& file : files)
-        {
-            if (std::filesystem::exists(file.target))
-            {
-                std::filesystem::rename(file.target, file.backup);
-                file.backedUp = true;
-            }
-            std::filesystem::rename(file.staged, file.target);
-            file.published = true;
-        }
-    }
-    catch (...)
-    {
-        for (auto it = files.rbegin(); it != files.rend(); ++it)
-        {
-            if (it->published)
-            {
-                std::filesystem::remove(it->target);
-            }
-            if (it->backedUp)
-            {
-                std::filesystem::rename(it->backup, it->target);
-            }
-        }
-        std::filesystem::remove_all(staging);
-        throw;
-    }
-    std::filesystem::remove_all(staging);
 }
 
 std::shared_ptr<Component> EnvironmentCaptureComponent::clone() const

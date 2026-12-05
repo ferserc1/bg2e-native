@@ -106,7 +106,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     bool sceneLoading() const
     {
-        return _asyncLoadInProgress || _sceneResourceLoad;
+        return _asyncLoadInProgress || _sceneResourceLoad || _exportInProgress;
     }
     void drawSceneLoader()
     {
@@ -551,8 +551,12 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     void queueDrawableCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare);
     bool saveBeforeReplace();
     bool _preparing = false;
+    bool _exportInProgress = false;
+    bool _closeAfterExport = false;
     bool _asyncLoadInProgress = false;
     bool _sceneResourceLoad = false;
+    bool _resumeAfterResourceLoad = false;
+    void finishSceneResourceLoad();
     bg2e::ui::Loader _sceneLoader;
     bool _quitPending = false;
     bool _quitConfirmed = false;

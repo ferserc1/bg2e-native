@@ -235,6 +235,7 @@ class BG2E_API MainLoop {
     // Main-thread only, during an active run. In draw, scene invalidation is
     // independent of presentation; while paused, refresh remains pending.
     void requestSceneFrame();
+    bool isScenePaused() const;
     void pauseScene(const glm::vec4& clearColor = {0.f, 0.f, 0.f, 1.f});
     void resumeScene();
 
@@ -259,6 +260,17 @@ class BG2E_API MainLoop {
     }
 
     void requestResizeEvent();
+
+    enum class OperationStep { Present, PollGpu, Complete };
+
+    // Main-thread steps run between frames, including while minimized. PollGpu
+    // keeps pumping events without acquiring another potentially blocked drawable.
+    void runExclusiveOperation(std::string message, std::function<OperationStep(ui::Loader&)> step,
+        std::function<void(std::exception_ptr)> onComplete, glm::vec4 clearColor = {0.f, 0.f, 0.f, 1.f});
+
+    // CPU-only worker with thread-safe loader updates and a stopped-boundary completion.
+    void runBackgroundOperation(std::string message, std::function<void(ui::Loader*)> worker,
+        std::function<void(std::exception_ptr)> onComplete, glm::vec4 clearColor = {0.f, 0.f, 0.f, 1.f});
 
     // The worker must not mutate a live scene or concurrently use the UI's GPU
     // queue/resources. Completion runs at the stopped main-thread boundary.
@@ -290,8 +302,12 @@ class BG2E_API MainLoop {
     std::mutex _safeUpdateSceneMutex;
 
     ui::Loader _loader;
-    std::vector<std::jthread> _asyncLoadWorkers;
-    std::vector<std::shared_ptr<SafeUpdateToken>> _asyncLoadTokens;
+    std::shared_ptr<void> _operationLease;
+    std::function<OperationStep(ui::Loader&)> _operationStep;
+    std::function<void(std::exception_ptr)> _operationCompletion;
+    bool _presentBeforeOperation = false;
+    bool _resumeAfterOperation = false;
+    OperationStep advanceOperation();
 
     std::mutex _mainThreadQueueMutex;
     std::queue<std::function<void()>> _mainThreadQueue;

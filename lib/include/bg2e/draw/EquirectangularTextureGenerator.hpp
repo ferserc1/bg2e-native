@@ -21,11 +21,20 @@
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/gpu/CubeMap.hpp>
 #include <optional>
+#include <functional>
+
+namespace bg2e::gpu { class CommandBuffer; }
 
 namespace bg2e::draw {
 
 class BG2E_API EquirectangularTextureGenerator {
   public:
+    // Record a horizontal band into a target of the requested output format.
+    // The cube and the returned recorder must outlive all recorded submissions.
+    using RecordBand = std::function<void(gpu::CommandBuffer&, gpu::Image&, uint32_t firstRow)>;
+    static RecordBand prepare(Engine& engine, gpu::CubeMap& cube, gpu::PixelFormat output,
+        float exposureEV, std::optional<gpu::CubemapFace> face);
+
     // A selected face produces a square image. Otherwise generate a 2:1 panorama.
     static std::shared_ptr<gpu::Image> generate(Engine& engine, gpu::CubeMap& cube,
         gpu::PixelFormat output = gpu::PixelFormat::R32G32B32A32_SFLOAT, float exposureEV = 0,

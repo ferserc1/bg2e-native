@@ -197,6 +197,11 @@ class DrawGraphicsExecution : public GraphicsExecution {
         _renderLoop.setSceneMaxFrameRate(fps);
     }
 
+    bool isScenePaused() const override
+    {
+        return _renderLoop.isScenePaused();
+    }
+
     void pauseScene(const glm::vec4& clearColor) override
     {
         _renderLoop.pauseScene(clearColor);

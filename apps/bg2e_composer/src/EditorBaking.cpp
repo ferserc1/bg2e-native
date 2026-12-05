@@ -16,7 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
+#include "EvaluatedSceneSnapshot.hpp"
 #include "AppDelegate.hpp"
 #include "command/material/MaterialCommands.hpp"
 
@@ -66,138 +66,7 @@ struct GeneratedImageSource {
     }
 };
 
-// Capture only evaluated rendering inputs. Controllers and procedural component
-// updates must not write into the scene used by an in-progress bake.
-std::shared_ptr<bg2e::scene::Node> snapshotBakeNode(
-    const std::shared_ptr<bg2e::scene::Node>& source,
-    std::unordered_map<bg2e::scene::Node*, std::shared_ptr<bg2e::scene::Node>>& nodes,
-    std::string& warnings)
-{
-    auto copy = std::make_shared<bg2e::scene::Node>(source->name());
-    nodes.emplace(source.get(), copy);
-    copy->setDisabled(source->disabled());
-    if (source->disabled())
-    {
-        return copy;
-    }
-    if (source->transform())
-    {
-        copy->addComponent(std::make_shared<bg2e::scene::TransformComponent>(source->transform()->matrix()));
-    }
-    if (auto* instance = source->drawableInstance())
-    {
-        if (auto cloned = instance->clone())
-        {
-            copy->addComponent(std::move(cloned));
-        }
-        else
-        {
-            warnings += " Warning: " + source->name() + ": instance occluder could not be captured.";
-        }
-    }
-    else if (auto* owner = source->drawable(); owner && owner->resourceHandle().valid() && owner->resourcesLoaded())
-    {
-        const auto cache = owner->resourceHandle().context();
-        auto instance = std::make_shared<bg2e::scene::DrawableInstanceComponent>();
-        const auto bound = instance->setResource(*cache, owner->resourceHandle());
-        if (!bound.ok())
-        {
-            throw std::runtime_error(bound.message);
-        }
-        instance->setRayTracingEnabled(owner->rayTracingEnabled());
-        for (uint32_t sub = 0; sub < owner->submeshesCount(); ++sub)
-        {
-            instance->setMaterial(owner->effectiveMaterial(sub), sub);
-            const auto transform = owner->submeshTransform(sub);
-            instance->setSubmeshTransform(transform, sub);
-            if (instance->localSubmeshTransform(sub) != transform)
-            {
-                throw std::runtime_error("Cannot capture owner submesh placement for bake: " + source->name());
-            }
-            instance->setSubmeshName(owner->submeshName(sub), sub);
-            instance->setSubmeshGroupName(owner->submeshGroupName(sub), sub);
-            instance->setSubmeshVisibility(owner->submeshVisibility(sub), sub);
-        }
-        instance->prepareResources(cache->engine());
-        if (!instance->resourcesLoaded())
-        {
-            throw std::runtime_error("Cannot capture owner appearance for bake: " + source->name());
-        }
-        copy->addComponent(std::move(instance));
-    }
-    else if (auto* component = source->drawableRender())
-    {
-        auto drawable = component->drawable();
-        auto* text = dynamic_cast<bg2e::scene::TextComponent*>(component);
-        if (drawable && (!text || text->canRender()))
-        {
-            copy->addComponent(std::make_shared<bg2e::scene::DrawableComponent>(drawable->clone()));
-        }
-    }
-    if (auto* light = source->light())
-    {
-        copy->addComponent(light->clone());
-    }
-    if (auto* environment = source->environment())
-    {
-        copy->addComponent(environment->clone());
-    }
-    for (const auto& child : source->children())
-    {
-        copy->addChild(snapshotBakeNode(child, nodes, warnings));
-    }
-    return copy;
 }
-}
-
-void AppDelegate::exportEnvironmentCapture(std::shared_ptr<bg2e::scene::EnvironmentCaptureComponent> component,
-    const std::filesystem::path& folder)
-{
-    const auto generation = document()->generation;
-    enqueueRendererUpdate(rendererGeneration(), [this, generation, component, folder](auto&)
-    {
-        if (!document() || document()->generation != generation || !component->ownerNode() ||
-            !_stage->contains(component->ownerNode()) || component->directory() != folder)
-        {
-            return;
-        }
-        try
-        {
-            std::string warnings;
-            std::unordered_map<bg2e::scene::Node*, std::shared_ptr<bg2e::scene::Node>> nodes;
-            auto root = snapshotBakeNode(document()->root, nodes, warnings);
-            if (!warnings.empty())
-            {
-                throw std::runtime_error(warnings);
-            }
-            if (!root->transform())
-            {
-                root->addComponent(std::make_shared<bg2e::scene::TransformComponent>());
-            }
-            root->transform()->setMatrix(document()->root->worldMatrix());
-            auto copy = std::static_pointer_cast<bg2e::scene::EnvironmentCaptureComponent>(component->clone());
-            nodes.at(component->ownerNode())->addComponent(copy);
-            bg2e::scene::Scene snapshot;
-            snapshot.setSceneRoot(root);
-            auto source = document()->root->scene();
-            if (source && source->hasExplicitMainEnvironment())
-            {
-                auto selected = source->mainEnvironment();
-                auto found = selected ? nodes.find(selected->ownerNode()) : nodes.end();
-                snapshot.setMainEnvironment(found == nodes.end() ? nullptr : found->second->environment());
-            }
-            copy->loadResources(*_engine);
-            copy->exportAssets();
-            _status = "Environment capture exported to " + folder.string();
-        }
-        catch (const std::exception& error)
-        {
-            _status = error.what();
-        }
-    });
-    requestSceneFrame();
-}
-
 
 void AppDelegate::render(const bg2e::draw::FrameContext& frame)
 {
@@ -553,28 +422,13 @@ void AppDelegate::startLightmapTargets(std::vector<std::weak_ptr<bg2e::scene::No
             owner->_wasContinuousRendering = wasContinuous;
             try
             {
-                std::string warnings;
-                std::unordered_map<bg2e::scene::Node*, std::shared_ptr<bg2e::scene::Node>> snapshots;
-                auto snapshotRoot = snapshotBakeNode(owner->document()->root, snapshots, warnings);
-                if (snapshotRoot->transform())
+                EvaluatedSceneSnapshot snapshot(owner->document()->root);
+                while (!snapshot.advance())
                 {
-                    snapshotRoot->transform()->setMatrix(owner->document()->root->worldMatrix());
                 }
-                else
-                {
-                    snapshotRoot->addComponent(std::make_shared<bg2e::scene::TransformComponent>(
-                        owner->document()->root->worldMatrix()));
-                }
-                owner->_bakeScene = std::make_shared<bg2e::scene::Scene>();
-                owner->_bakeScene->setSceneRoot(snapshotRoot);
-                auto* sourceScene = owner->document()->root->scene();
-                if (sourceScene && sourceScene->hasExplicitMainEnvironment())
-                {
-                    auto* selected = sourceScene->mainEnvironment();
-                    auto found = selected ? snapshots.find(selected->ownerNode()) : snapshots.end();
-                    owner->_bakeScene->setMainEnvironment(found != snapshots.end()
-                        ? found->second->environment() : nullptr);
-                }
+                auto& snapshots = snapshot.nodes;
+                auto& warnings = snapshot.warnings;
+                owner->_bakeScene = snapshot.scene;
                 for (const auto& weakTarget : targets)
                 {
                     auto target = weakTarget.lock();
@@ -613,7 +467,7 @@ void AppDelegate::startLightmapTargets(std::vector<std::weak_ptr<bg2e::scene::No
                 contextConfiguration.device = owner->_engine->device();
                 contextConfiguration.backend = owner->_engine->backendType();
                 contextConfiguration.frameSlots = owner->_engine->frameSlotCount();
-                contextConfiguration.sceneRoot = snapshotRoot;
+                contextConfiguration.sceneRoot = owner->_bakeScene->rootNode()->shared_from_this();
                 if (auto deferred = dynamic_cast<bg2e::draw::RendererDeferred*>(&renderer);
                     deferred && deferred->environmentGenerator())
                 {

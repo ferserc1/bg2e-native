@@ -19,11 +19,11 @@
 #include <metal_stdlib>
 using namespace metal;
 #include "common.metal"
-struct Params { float width, height, exposure; int face, sdr; };
+struct Params { float width, height, exposure; int face, sdr; uint firstRow; };
 fragment float4 fragMain(float4 position [[position]], constant Params& p [[buffer(0)]],
     texturecube<float> source [[texture(0)]], sampler filter [[sampler(0)]])
 {
-    float2 uv = position.xy / float2(p.width, p.height);
+    float2 uv = (position.xy + float2(0.0, float(p.firstRow))) / float2(p.width, p.height);
     float longitude = (uv.x - 0.5) * 2.0 * PI;
     float polar = uv.y * PI;
     float3 direction = p.face >= 0 ? cubeDirection(uint(p.face), uv)

@@ -334,6 +334,11 @@ void AppDelegate::componentAction(const std::shared_ptr<bg2e::scene::Component>&
     if (auto capture = std::dynamic_pointer_cast<bg2e::scene::EnvironmentCaptureComponent>(component);
         capture && intent.objectPath.empty() && intent.action == "exportAssets")
     {
+        if (!workspaceTransitionIdle() || _workspaceTransition || lightmapBakeActive())
+        {
+            _status = "Environment capture requires an idle document";
+            return;
+        }
         auto folder = capture->directory();
         std::error_code error;
         if (!std::filesystem::is_directory(folder, error))
@@ -345,12 +350,27 @@ void AppDelegate::componentAction(const std::shared_ptr<bg2e::scene::Component>&
             }
             bg2e::ui::ReflectionEditIntent change{{{capture->typeName(), "directory", {}, false}},
                 bg2e::reflection::PropertyType::Path, folder};
-            auto result = submitSceneCommand(std::make_unique<command::component::EditProperty>(_stage, capture, change),
-                {}, command::Boundary::CpuValue);
+            const auto generation = document()->generation;
+            auto result = document()->commands->submit(std::make_unique<command::component::EditProperty>(
+                _stage, capture, change), command::Boundary::CpuValue, {},
+                [this, generation, capture]
+                {
+                    return document() && document()->generation == generation && _stage->contains(capture->ownerNode());
+                },
+                [this, capture, folder](bg2e::app::CommandResult applied)
+                {
+                    if (applied.accepted())
+                    {
+                        exportEnvironmentCapture(capture, folder);
+                    }
+                });
             if (!result.accepted())
             {
-                return;
+                _status = std::string(result.message);
             }
+            document()->commands->pump();
+            requestSceneFrame();
+            return;
         }
         exportEnvironmentCapture(capture, folder);
         return;
