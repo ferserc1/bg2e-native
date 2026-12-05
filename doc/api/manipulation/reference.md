@@ -124,3 +124,5 @@ The asset can be regenerated with `python3 scripts/create_sun_light_gizmo.py`.
 It uses named `SolarBody` and `SolarEmissionDirection` submeshes, without transform
 handle names or external textures. See [Environment](../draw/Environment.md#solar-gizmo-asset)
 for the asset format and [Light](../base/Light.md#solar-lights) for solar units.
+
+`GizmoType::EnvironmentCapture` displays `environment-capture-gizmo.bg2` at a capture node. [EnvironmentCaptureComponent](../scene/EnvironmentCaptureComponent.md)

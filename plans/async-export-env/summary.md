@@ -1,5 +1,9 @@
 # Asynchronous environment export in Composer
 
+## Implementation outcome
+
+This document records the original proposal. The implemented path keeps GPU submissions on the main thread and polls their completion between frames. CPU workers handle encoding and file publication. The loader retains its last presented frame while a GPU submission is pending. The [architecture and current behavior](../../doc/architecture/composer_blocking_operations.md) describe the two consumers and the remaining synchronous sections. The verification scenarios below are acceptance criteria, not recorded test results.
+
 ## Objective
 
 While an environment export is running, block editor interactions and keep the application loop responsive. The user should see which stage is running, including progress across the six cubemap faces. Window events, repainting, progress updates and orderly shutdown must continue throughout rendering, GPU readback and file writing.

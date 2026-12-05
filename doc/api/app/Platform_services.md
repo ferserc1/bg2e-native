@@ -22,6 +22,8 @@ auto folder = FileDialog::getPickFolderPath();
 Empty paths mean that the user cancelled. Instance methods use filters supplied
 through `setFilters()`. `imageFilters` contains the built-in image filter set.
 
+`FileDialog::pickFolder(initialDirectory)` opens the picker at the supplied path. An empty initial path uses the last folder stored in preferences.
+
 ## FileHistory
 
 `FileHistory::get()` returns the singleton recent-file registry. Histories are

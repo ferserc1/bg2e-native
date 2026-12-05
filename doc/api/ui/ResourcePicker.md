@@ -13,7 +13,7 @@ static bool ResourcePicker::draw(
     bool readOnly = false);
 ```
 
-The widget combines an editable path field and a same-line **Browse** button.
+The widget shows **Browse**, an optional **Clear** button and a read-only filename on the same line. Hover over the filename to see the full path.
 The native dialog uses `resourceKind` as its filter label and
 `resourceExtensions` as its extension list. Leading dots and wildcards are
 normalized; an empty list falls back to all files.

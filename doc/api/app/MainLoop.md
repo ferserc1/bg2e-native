@@ -162,19 +162,19 @@ the application is in the foreground.
 ## Scene controls
 
 ```cpp
+bool isScenePaused() const;
 void requestSceneFrame();
 void pauseScene(const glm::vec4& clearColor = {0.f, 0.f, 0.f, 1.f});
 void resumeScene();
 ```
 
-Call these methods on the main thread during an active run; otherwise they throw
+The query returns false outside a run. Call the three mutating methods on the main thread during an active run, otherwise they throw
 `std::logic_error`. Each requests a presentation wakeup. In draw,
 `requestSceneFrame()` marks the retained scene dirty; while paused, it stays
 pending until resume. `requestFrame()` alone does not dirty the scene.
 `pauseScene()` preserves the last valid scene and stores a clear color for a
 replacement target (for example, after resize). UI preparation/composition keeps
-running. `resumeScene()` requests a scene refresh. Do not mix manual pause ownership with an overlapping asyncLoad operation:
-async completion resumes the scene unconditionally.
+running. `resumeScene()` requests a scene refresh. Exclusive operations remember whether they acquired the pause and resume only in that case.
 
 See the [window/UI example](../../../examples/draw/README.md).
 
@@ -186,7 +186,7 @@ void safeUpdateScene(std::function<void()> fn,
 ```
 
 The callable is queued and executed on the main thread at a safe point before
-the next rendered frame. Enqueuing automatically requests a frame, so completion
+a subsequent rendered frame. While an exclusive operation is active, the queue waits for the next idle boundary. Enqueuing automatically requests a frame, so completion
 work from a worker thread is not held until a low background deadline.
 
 When a `SafeUpdateToken` is supplied, the queue keeps only a weak reference to
@@ -203,10 +203,9 @@ void asyncLoad(
 );
 ```
 
-`asyncLoad()` pauses scene drawing, runs `loadFn` on a loop-owned joinable worker thread,
-then queues restoration and `onComplete` on the main thread. The worker must not
-mutate main-thread-only engine state directly. Progress methods on the supplied
-loader are thread-safe.
+`asyncLoad()` calls `runBackgroundOperation("Loading...", loadFn, onComplete, clearColor)`. Use the latter to choose an initial message. The worker receives a thread-safe loader for progress and must finish independently of main-thread callbacks. A supplied completion runs after restoration and a graphics idle wait, and receives any exception.
+
+For incremental work, call `runExclusiveOperation(message, step, onComplete, clearColor)`. Each main-thread step takes a `ui::Loader&` and returns `MainLoop::OperationStep::Present`, `PollGpu` or `Complete`. Only one operation can occupy the loop. A step exception reaches the main-thread completion handler. The caller owns GPU completion dependencies. See [operation scheduling, input and shutdown](../../architecture/composer_blocking_operations.md).
 
 ## Timers and exit
 
@@ -224,7 +223,7 @@ walks through concrete source and ownership. The selected draw Device uses
 [tracked submissions and waitIdle](../gpu/Submission_tracking_and_waitIdle.md).
 Safe updates and teardown require coordination with background GPU producers:
 waitIdle reopens admission on return. MainLoop joins async workers before normal
-or exceptional graphics/UI cleanup and expires completion tokens when run exits.
+or exceptional graphics/UI cleanup and discards pending operation completion handlers when the run exits.
 A worker must return without depending on a future main-thread completion.
 A successful example run does not imply arbitrary cross-thread scene access.
 

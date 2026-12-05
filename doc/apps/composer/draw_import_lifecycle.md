@@ -6,7 +6,7 @@ Request IDs, document generations, renderer generations and weak destination/rei
 
 The localhost server admits one HTTP import until completion; `/status` stays responsive while the accepted handler waits. Service stop fails/wakes its request before joining handlers. No HTTP handler touches graph/GPU state. Shutdown retires bake work, stops/joins CPU and HTTP readers, detaches UI/settings, and releases renderer/extraction before scene resources and Engine teardown. Cancellation is cooperative around CPU parser calls; synchronous realization cannot be interrupted.
 
-Open Scene has a separate guarded document operation: MainLoop worker IO/JSON, document-generation checked completion, then one component realization per Loader frame before adoption. MainLoop joins its workers before normal/exceptional graphics cleanup and expires exit completion tokens. This worker lifecycle is shared infrastructure; Composer's scene/import/publication policies remain app-owned.
+Open Scene has a separate guarded document operation: MainLoop worker IO/JSON, document-generation checked completion, then one component realization per Loader frame before adoption. MainLoop joins outstanding CPU work before graphics cleanup and discards pending operation completions on exit. See [exclusive operations with progress](../../architecture/composer_blocking_operations.md). This worker lifecycle is shared infrastructure; Composer's scene/import/publication policies remain app-owned.
 
 Composer scene edits, import adoption and the user-visible Undo/Redo menu are
 described in the [command/memento architecture guide](../../architecture/command-memento/index.md).

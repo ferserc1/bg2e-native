@@ -3,6 +3,8 @@
 For JSON fields and the BG2 dependency chain, see the
 [drawable scene format](../api/db/DrawableSceneFormat.md).
 
+- [Exclusive operations with progress in Composer](composer_blocking_operations.md) covers scene opening, environment export and GPU polling between presentations.
+
 - [Workspaces in Composer](workspaces.md) and [geometry builder architecture](geometry_builder.md).
 
 - [Command/memento editing](command-memento/index.md): reusable app history API,

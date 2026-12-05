@@ -38,6 +38,9 @@ The internal graphics execution interface is not an application API.
 | `safeUpdateScene(fn, token)` | Queues main-thread work and requests a prompt frame. |
 | `timeout()` | Returns the loop-owned timer scheduler. |
 | `requestResizeEvent()` | Requests resize handling and a frame. |
+| `isScenePaused()` | Queries the current pause state. |
+| `runExclusiveOperation(message, step, completion, clearColor)` | Advances a single exclusive operation between frames. |
+| `runBackgroundOperation(message, worker, completion, clearColor)` | Runs CPU work with a thread-safe loader and stopped-boundary completion. |
 | `asyncLoad(fn, clearColor, completion)` | Runs loading work off-thread and completes safely on the main thread. |
 
 ## Scene and mesh updates

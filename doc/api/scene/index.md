@@ -63,3 +63,7 @@ Find/Update/Input/Transform visitors. Render traversal/bindings live in draw.
 - [DrawableComponent](DrawableComponent.md): exclusive mutable model owner.
 - [DrawableInstanceComponent](DrawableInstanceComponent.md): independent appearance over shared geometry/BLAS.
 - [Architecture](../../architecture/drawable_caches_and_instances.md): persistence, replacement and cleanup boundaries.
+
+## Environment capture
+
+[EnvironmentCaptureComponent](EnvironmentCaptureComponent.md) renders a panorama or six face images from an authored position and exposes synchronous and incremental export.

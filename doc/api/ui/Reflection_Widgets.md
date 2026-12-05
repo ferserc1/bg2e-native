@@ -43,7 +43,7 @@ visible inside a disabled group.
 | `Vec2`, `Vec3`, `Vec4`, `Mat4` | Matching vector/matrix editor |
 | `Color` | Color picker |
 | `Enum` | Combo box populated by `enumOptions` |
-| `Path` | Visible path label |
+| `Path` | Browse button and read-only path display. DirectoryPicker opens a folder dialog, other path editors open a file dialog. |
 | `Resource` | [`ResourcePicker`](ResourcePicker.md), preserving String/Path storage |
 | `Object` | Nested reflected tree |
 | `PolymorphicObject` | Subtype selector plus base and derived reflected fields |

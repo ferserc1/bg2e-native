@@ -137,7 +137,7 @@ std::shared_ptr<void> registryReadLease();
 Acquire on the manager thread outside callbacks **before** launching background
 scene parsing. Hold the returned host token until every registry read and related
 worker capture destructor has completed. A live reader makes loading/unloading
-return `Busy`. MainLoop's `asyncLoad` acquires one automatically. This reader token
+return `Busy`. MainLoop holds a registry read lease for exclusive operations, including background jobs started by `asyncLoad`, through step destruction and normal completion. This reader token
 is separate from a module lease; it protects registry mutation, not arbitrary
 plugin object lifetimes. Direct unguarded concurrent registry mutation is outside
 the contract.

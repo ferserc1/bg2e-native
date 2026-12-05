@@ -210,3 +210,9 @@ header, `hedr`, JSON `mtrl`, empty `join`, named `plst` blocks, positions, norma
 two UV arrays, triangle indices and `endf`. Numeric arrays and lengths are big
 endian. The two submeshes are `SolarBody` and `SolarEmissionDirection`; neither is
 a transform handle. No BG2 loader or vendored library changes are needed.
+
+## Capturing a scene into an environment image
+
+`draw::CubemapSceneRenderer<>` owns an independent renderer for six world-axis views. `capture()` drives all six synchronously. Incremental callers use `prepare()`, record ordered faces 0–5 with `recordFace()`, wait for each submission to finish before target reuse, then call `finish()`. Keep the returned cubemap for conversion.
+
+`draw::EquirectangularTextureGenerator::generate()` converts a cubemap to a whole panorama or one selected face. Its `prepare()` returns a recorder that takes a command buffer, output image and first row. Keep the recorder and source cube alive until the recorded work completes. Composer uses that path for bounded readback. [Capture component](../scene/EnvironmentCaptureComponent.md) · [Scheduling and ownership](../../architecture/composer_blocking_operations.md)

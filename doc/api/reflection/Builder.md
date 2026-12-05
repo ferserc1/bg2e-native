@@ -295,6 +295,8 @@ public:
     PropertyBuilder& combo();
     PropertyBuilder& colorEditor();
     PropertyBuilder& angle();
+    PropertyBuilder& filePicker();
+    PropertyBuilder& directoryPicker();
 
     PropertyBuilder& enumValue(std::string label, int64_t value);
     PropertyBuilder& resource(std::string kind,
@@ -315,6 +317,8 @@ editor.
 `input`, `slider`, `drag`, `checkbox`, `combo`, `colorEditor`, `angle` set
 `editor`. `editor(PropertyEditor)` sets it explicitly. `colorEditor()` is the
 method name to avoid clashing with the `Color` type.
+
+`filePicker()` and `directoryPicker()` select the native browser for a `PropertyType::Path` and preserve its filesystem path storage. Applying either to another property type throws `std::logic_error`. The [Environment Capture directory](../scene/EnvironmentCaptureComponent.md) uses `directoryPicker()`.
 
 **Enum options:**
 `enumValue(label, value)` appends to `metadata.enumOptions`. The templated

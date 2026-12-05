@@ -1,0 +1,36 @@
+# Exclusive operations with progress in Composer
+
+Composer needs exclusive access to the document while opening a scene or exporting an environment. The window must still handle events and show which part of the operation is running. The application loop owns input gating, scene pause and presentation. Composer owns document identity, command admission and the decision to adopt a scene or publish files.
+
+## Choosing an execution model
+
+| Work | Entry point | Where work advances |
+| --- | --- | --- |
+| Blocking CPU work, such as parsing a scene document | `MainLoop::runBackgroundOperation(message, worker, onComplete, clearColor)` | A managed CPU worker receives a thread-safe `ui::Loader*`. The loop polls its future. `asyncLoad` supplies the initial “Loading...” message for existing callers. |
+| Work that needs live graphics resources, such as rendering a capture | `MainLoop::runExclusiveOperation(message, step, onComplete, clearColor)` | The loop calls `step(ui::Loader&)` on the main thread between frames. The caller retains its state across steps and can delegate CPU-only stages to a worker. |
+
+Start the operation on the main thread during an active run. Settle pending edits and validate the document before dispatch. Admission requires an idle operation slot. The loop retains a plugin registry read lease, clears shortcut modifiers and any captured input, pauses scene drawing if needed, installs the loader UI override when available and requests the first frame. Keyboard, pointer, wheel and file-drop events bypass editor actions while window events, timers and main-thread dispatch continue. Queued `safeUpdateScene` mutations wait for the next idle boundary. The owner must also gate its own document commands, imports and per-frame mutations. [MainLoop implementation](../../lib/src/bg2e/app/MainLoop.cpp)
+
+| Result from a main-thread step | What happens next |
+| --- | --- |
+| `Present` | Request a frame so the loader can show the new message and progress. Publish the stage before starting expensive work. |
+| `PollGpu` | Keep processing events and poll again after a short sleep. The loop skips drawable acquisition and presentation on that iteration, avoiding a wait behind the outstanding GPU submission. The last presented indicator stays on screen. |
+| `Complete` | Release the step state, clear the override and resume the scene if this operation paused it. Invoke the completion handler on the main thread. A thrown step exception follows the same path with an `exception_ptr`. |
+
+For a background operation with a completion handler, the loop also waits for graphics execution to become idle before calling the handler. A general exclusive step has no such completion barrier. Its owner must establish GPU completion before reusing or releasing resources. At shutdown the loop releases operation state before graphics and plugin teardown. A running CPU future joins there, so its worker must be able to finish without a main-thread callback. Pending completion handlers are discarded on exit. [MainLoop API](../api/app/MainLoop.md#asynchronous-loading)
+
+## Opening a scene
+
+1. Composer accepts Open through its document I/O path. For a scene document, `asyncLoadGuarded` sets the busy flag and calls `asyncLoad`. The worker reads and parses JSON. It reports the filename, then hands the parsed schema back to the main thread.
+2. At completion Composer checks for an exception and verifies the document generation. It hands off to a second, Composer-owned loader and holds the scene paused during resource loading. The main thread creates a candidate graph, prepares its font registry and collects its components.
+3. Each subsequent update loads one component, displays its node name and updates the bar by completed component count. A single model upload or environment build can still delay that frame. Composer collects recoverable drawable warnings and adopts the prepared candidate at the document boundary. A failure before adoption leaves the previous document available.
+4. Composer clears the resource-loader state and resumes rendering if that phase acquired the pause. The prior paused state survives both phases. [Document I/O and handoff](../../apps/bg2e_composer/src/DocumentIo.cpp)
+
+## Exporting an environment
+
+1. **Admission and snapshot.** The inspector sends the parameterless `exportAssets` intent. If the directory is missing or invalid, Composer opens the folder picker. Cancellation returns to editing. A newly chosen directory is a reversible property edit. Its successful completion queues the export at a renderer update boundary. Composer checks the document generation, component membership, destination and editor availability. It builds an evaluated scene snapshot in slices, including current transforms, drawable instances and materials, renderable text, lights and the selected environment. The snapshot can retain live drawable cache handles, so graphics work stays on the owning thread. [Composer adapter](../../apps/bg2e_composer/src/EnvironmentExport.cpp) · [Snapshot also used by lightmap baking](../../apps/bg2e_composer/src/EvaluatedSceneSnapshot.cpp)
+2. **Six faces.** `beginExport()` prepares a capture renderer. Composer presents “Rendering face 1 of 6” before submitting that face. Each face uses the existing graphics queue and its own command recording. Subsequent steps poll `recordingCompletion()` before reusing the targets and announcing the next face. Vulkan and Metal use the same scheduling code. Events continue during the wait. Repainting a new loader frame must wait until the step returns `Present`. [Face recording](../../lib/include/bg2e/draw/CubemapSceneRenderer.hpp)
+3. **Conversion and readback.** The job converts either one panorama or six face images in horizontal bands. The shader uses the band's first row in full-image coordinates. Each conversion is submitted and polled before synchronous `readPixels` on the graphics thread. A band holds at most 4 MiB of pixel data. This bounds transfer size. Renderer initialization, recording, driver waits and an individual readback can still delay an event-loop iteration. [Conversion](../../lib/src/bg2e/draw/EquirectangularTextureGenerator.cpp)
+4. **Writing and publication.** A CPU worker takes ownership of one output's pixels, encodes HDR or PNG and writes a staged file. The loader can repaint while the worker runs. After all files are staged, the worker backs up existing targets and renames the replacements into place. A failed publication attempts rollback in reverse order and preserves backups if rollback itself fails. Filesystem writes are outside document undo history. Composer displays the destination or error and retries a deferred window-close request so the usual unsaved-document check can run. [Export job and file transaction](../../lib/src/bg2e/scene/EnvironmentCaptureComponent.cpp) · [Composer close handling](../../apps/bg2e_composer/src/AppDelegate.cpp)
+
+The export bar counts six rendered faces plus the converted fraction of each output image. File encoding can still be active when the bar reaches its end. The status message identifies that stage. For authoring settings and output names, see the [component reference](../api/scene/EnvironmentCaptureComponent.md).

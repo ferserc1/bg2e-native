@@ -71,6 +71,10 @@ Shift-click extends selection in the hierarchy, viewport and submesh list. Struc
 
 On fresh Open, the first enabled depth-first Environment is selected. Later additions cannot replace a valid active component. Removing it restores renderer defaults without promoting previously ignored components; a newly eligible component can fill an empty selection. Select the active node to edit procedural RGB, assign floating-point `.hdr`/`.exr`, or Clear its HDR reference. Stored colors survive HDR assignment and become visible after clearing. Browse cancellation preserves the path. Errors remain visible in status/inspector and retain last-good GPU resources. See [Environment selection and generation](../api/draw/Environment.md).
 
+## Exporting an environment
+
+Place a node at the desired capture point and add **Environment Capture** in the inspector. Choose **Equirectangular** or **Cubemap faces**, HDR or SDR, the face resolution and the destination. Use **Export Assets...** to capture the evaluated document, including unsaved appearance edits. The loader shows the current face, conversion and file writing while editing is locked. Cancelling the folder picker leaves the editor idle. Undo can restore a changed directory property. The exported files remain on disk. [Settings and filenames](../api/scene/EnvironmentCaptureComponent.md) · [Operation lifecycle](../architecture/composer_blocking_operations.md)
+
 ## Text and font authoring
 
 Select the document root in **Window > Scene**, choose **Text Fonts** beside

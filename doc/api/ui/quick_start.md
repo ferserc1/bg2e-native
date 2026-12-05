@@ -637,8 +637,8 @@ if (auto* info = reflection::TypeRegistry::get().type("bg2e::base::Light"))
   **disabled**, not hidden — the value stays visible.
 - Enum properties use their registered options in a combo. Unknown current
   values remain intact until the user chooses a known option.
-- `Path` properties are visible labels; properties promoted with `resource()`
-  use `ResourcePicker` with an editable path and filtered native file dialog.
+- `Path` properties use a file or directory browser and display the selected path.
+  Properties promoted with `resource()` use a filtered file dialog and display the filename.
 - Polymorphic objects expose an optional subtype selector and draw both their
   base and active-derived reflected fields.
 - Object properties recurse as nested trees, capped at
@@ -677,12 +677,8 @@ MainLoop::current()->asyncLoad([](ui::Loader* loader) {
 - `setMessage`/`setProgress` are mutex-guarded — call them from any thread.
   `draw()` itself must run on the main thread only (the override guarantees
   that).
-- Worker exceptions are captured and passed to the optional onComplete callback.
-  When its token remains live, completion runs on the main thread, clears the
-  override and resumes the scene before notifying the caller. Workers join before
-  graphics teardown; exiting run tokens cancel queued restoration callbacks. **Never touch engine/scene objects inside
-  the callable** — schedule through `MainLoop::safeUpdateScene()` or the main
-  thread queue instead.
+- Worker exceptions reach the optional main-thread completion after the loop clears the override, restores the pause it acquired and waits for idle graphics execution. Exiting the run joins outstanding work and discards pending completion. Keep the worker CPU-only and let it finish independently of queued scene updates.
+
 - `Loader` can also be used standalone: call `loader.draw()` manually once per
   frame from `drawUI()` (or your own `setFrameOverride`) to show your own
   progress overlay.

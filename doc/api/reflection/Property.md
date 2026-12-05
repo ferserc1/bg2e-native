@@ -18,7 +18,7 @@ enum class PropertyType {
 
 enum class PropertyEditor {
     Default, Input, Slider, Drag,
-    Checkbox, Combo, Color, Angle
+    Checkbox, Combo, Color, Angle, FilePicker, DirectoryPicker
 };
 
 struct PropertyMetadata {
@@ -143,6 +143,8 @@ a range, and setting a range does not force a slider.
 | `Combo` | Dropdown, populated from `metadata.enumOptions`. |
 | `Color` | Color picker. |
 | `Angle` | Angle editor (degrees). |
+| `FilePicker` | Browse for a file on a `Path` property. |
+| `DirectoryPicker` | Browse for a directory on a `Path` property. |
 
 The editor is set through the [`PropertyBuilder`](Builder.md#propertybuildert)
 shortcuts, not by touching `PropertyInfo::editor` directly. `PropertyEditor` is

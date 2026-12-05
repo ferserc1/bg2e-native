@@ -41,21 +41,7 @@ app::MainLoop::current()->asyncLoad([tasks](bg2e::ui::Loader* loader) {
 
 This fragment assumes caller-provided CPU-only tasks/process and a live MainLoop;
 it is not a standalone source file. Captured task data lives through the worker.
-The sequence in lib/src/bg2e/app/MainLoop.cpp is:
-
-```text
-asyncLoad(fn, clearColor, onComplete)
-  1. Pause scene through the active graphics execution adapter.
-  2. Install Loader frame override when UI is initialized.
-  3. Start a loop-owned std::jthread; invoke fn and capture exceptions.
-  4. Queue a SafeUpdateToken-guarded main-thread completion.
-  5. If current: clear override, resume scene, invoke onComplete(error).
-  6. On exit: join workers, expire tokens, then release UI/graphics resources.
-```
-
-Because the override swaps out the whole UI for the loader, users cannot
-interact with menus/panels during the load — that is the intended modal
-behavior.
+The loop presents the initial message, starts the worker and polls its future between frames. The loader replaces the editor UI. When work finishes, the loop clears the override, restores the pause it acquired and calls the supplied completion at a stopped graphics boundary. At shutdown it joins outstanding work and discards a pending completion. Incremental graphics jobs can also use this loader from main-thread steps. [Composer examples](../../architecture/composer_blocking_operations.md)
 
 ### Rules for the worker callback
 

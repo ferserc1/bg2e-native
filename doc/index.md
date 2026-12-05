@@ -15,6 +15,7 @@ Draw is the production scene renderer over Vulkan or Metal. Start with the
 - [Deferred rendering](deferred_render_model.md) and [application delegates](delegate_system.md)
 - [Lightmaps](lightmap_baking.md) and [standalone baking](tutorials/draw/standalone_lightmaps.md)
 - [Safe scene updates](safe_update_scene.md), [workspace layout](workspace_api.md), [workspace architecture](architecture/workspaces.md), [input](input_delegate.md)
+- [Composer operations with progress](architecture/composer_blocking_operations.md) and [environment capture settings](api/scene/EnvironmentCaptureComponent.md)
 - [Geometry builder](architecture/geometry_builder.md) and [Composer Volume workflow](apps/composer/volume.md)
 - [Resource reuse and profiling](architecture/production_performance.md)
 

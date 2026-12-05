@@ -92,11 +92,7 @@ color while UI continues. The font/style and uiScale preferences remain shared.
 
 ## Frame override
 
-`setFrameOverride(fn)` temporarily replaces `delegate->drawUI()`. It is the
-mechanism behind `app::MainLoop::asyncLoad()`: the scene is paused, the
-`Loader` overlay is drawn instead of the UI, and `clearFrameOverride()`
-restores normal operation when the worker thread completes. Set/clear it only
-between frames (never inside `drawUI()`).
+`setFrameOverride(fn)` replaces `delegate->drawUI()` for frames composed during an exclusive operation, including `asyncLoad`. MainLoop installs the loader when UI is available and clears the override at completion or teardown. Set or clear an override between frames. [Composer operation lifecycle](../../architecture/composer_blocking_operations.md)
 
 ---
 

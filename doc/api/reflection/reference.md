@@ -12,7 +12,7 @@ Every symbol lives under `bg2e::reflection`. The umbrella header
 | Enum | Header | Description |
 |------|--------|-------------|
 | [PropertyType](Property.md#propertytype) | `reflection/Property.hpp` | Kind of a reflected value, including `Enum`, `Resource`, `Object`, and `PolymorphicObject`. |
-| [PropertyEditor](Property.md#propertyeditor) | `reflection/Property.hpp` | UI editor hint (orthogonal to constraints): `Default`, `Input`, `Slider`, `Drag`, `Checkbox`, `Combo`, `Color`, `Angle`. Not extended for `Object` properties. |
+| [PropertyEditor](Property.md#propertyeditor) | `reflection/Property.hpp` | UI editor hint (orthogonal to constraints): `Default`, `Input`, `Slider`, `Drag`, `Checkbox`, `Combo`, `Color`, `Angle`, `FilePicker`, `DirectoryPicker`. Not extended for `Object` properties. |
 
 ## Constants
 

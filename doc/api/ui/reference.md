@@ -134,12 +134,7 @@ may update it while the main thread draws it.
 | `float getProgress() const` | Current progress. |
 | `void draw()` | Draws the overlay. Main thread only, once per ImGui frame. |
 
-Normally driven via `app::MainLoop::asyncLoad(callback, clearColor)`, which
-installs `loader.draw()` as UI frame override while `callback` runs in a
-loop-owned joinable worker. Worker exceptions are captured and forwarded to the
-optional main-thread completion callback after restoration. Workers join before
-graphics teardown; queued exit completions are cancelled. See
-[MainLoop async ownership](../app/MainLoop.md#asynchronous-loading).
+MainLoop installs the loader as the frame override for exclusive steps and background workers. `asyncLoad` is the loading convenience wrapper. Normal completion clears the override and restores the pause acquired by the operation. At shutdown, outstanding workers join before graphics teardown. [MainLoop operation API](../app/MainLoop.md#asynchronous-loading)
 
 ---
 
@@ -646,7 +641,7 @@ a visible label. Object and polymorphic object properties recurse safely.
 
 **Header:** `<bg2e/ui/ResourcePicker.hpp>` · **Guide:** [Resource picker](ResourcePicker.md)
 
-`static bool draw(label, path, metadata, readOnly)` draws an editable path and
+`static bool draw(label, path, metadata, readOnly)` displays the filename and provides a
 native file chooser using reflected resource filters and relative-path policy.
 
 ---

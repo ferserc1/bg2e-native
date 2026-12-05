@@ -33,3 +33,9 @@ These checks describe the accepted instance workflow. Exact backend/package
 coverage is not inferred. See [full policy](../../apps/draw_composer.md#drawable-instances).
 
 For editable boolean solids, see [Author geometry in Composer](../../apps/composer/volume.md).
+
+## Capture a panorama
+
+1. Place a node at the position you want to sample and choose **Add Component > Environment Capture**.
+2. Keep **Equirectangular**, **HDR** and a face resolution of 512. Set **Base name** to `courtyard` and choose **Export Assets...**. Select a destination folder if prompted.
+3. Watch the six face stages, conversion and writing. When Composer reports the destination, open `courtyard.hdr`. The output is 2048 × 1024. Choose **Cubemap faces** for six 512 × 512 images. [Component reference](../../api/scene/EnvironmentCaptureComponent.md)

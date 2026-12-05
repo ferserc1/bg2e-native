@@ -27,10 +27,13 @@ main-thread work and renderer preparation remain part of the actual loop:
 
 ```
 1. Process SDL events (input, window events)
-2. executeSafeUpdateScene()    ← deferred scene mutations run here
+2. If no exclusive operation is active, drain queued safe scene mutations
 3. Drain main-thread work and due timers
-4. Active execution prepares/acquires/renders/presents when a frame is due
+4. Advance the exclusive operation, if any
+5. Prepare/acquire/render/present when due, skipping acquisition on a GPU polling iteration
 ```
+
+Work queued during an exclusive operation stays pending until an idle boundary. A worker that needs to post a scene mutation must return without waiting for that mutation to execute. [Exclusive operation lifecycle](architecture/composer_blocking_operations.md)
 
 `executeSafeUpdateScene()` does:
 

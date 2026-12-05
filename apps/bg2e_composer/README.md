@@ -18,3 +18,5 @@ persistent trace in Debug or Release. The log is written beside the executable;
 copy it before restarting, since a new session replaces the previous log.
 See [deep debug logging](../../plans/deep-debug-tools/README.md) for file ownership,
 retention, failure behavior and diagnostic limitations.
+
+Use the Environment Capture inspector to export a panorama or six cubemap faces. See [capture settings](../../doc/api/scene/EnvironmentCaptureComponent.md) and [exclusive operations with progress](../../doc/architecture/composer_blocking_operations.md).

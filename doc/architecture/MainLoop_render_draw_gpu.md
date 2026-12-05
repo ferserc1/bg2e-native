@@ -551,9 +551,7 @@ The wait is an intentional safe mutation boundary, not a per-frame wait.
 
 Source: [MainLoop.cpp](../../lib/src/bg2e/app/MainLoop.cpp).
 
-`asyncLoad` requires an active execution, pauses scene drawing and installs a Loader override when UI is ready. A loop-owned joinable worker executes loadFn and captures any exception. Its token-guarded safe-update completion clears the override, resumes scene drawing and calls onComplete on the main thread. Normal and exceptional run exit join workers before graphics/UI/Engine cleanup; exiting-run completion tokens expire.
-
-Workers must not mutate live graph/GPU state or wait for main-thread callbacks in order to finish. Loader progress is thread-safe. Async loading has no nested pause ownership: overlapping loads/manual pauses require caller coordination because completion resumes the scene. Composer adds its own guarded IO and document-generation checks; shared worker ownership does not supply cancellation inside a third-party parser or asynchronous GPU realization.
+MainLoop admits one exclusive operation. It pauses a running scene, draws the loader and defers queued safe scene updates until the operation releases the slot. CPU jobs run through `runBackgroundOperation`, including the `asyncLoad` compatibility entry point. Jobs that retain graphics resources advance on the main thread using `runExclusiveOperation`. A GPU polling iteration processes events and skips presentation. Completion restores the pause owned by the operation. Shutdown joins CPU work and releases operation state before graphics cleanup. [Composer operation lifecycle and examples](composer_blocking_operations.md)
 
 ## Synchronization and shutdown
 
