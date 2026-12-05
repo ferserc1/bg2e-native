@@ -79,3 +79,7 @@
 #include <bg2e/draw/pipeline/SMAAProcessor.hpp>
 
 #include <bg2e/draw/pipeline/FrameAccumulator.hpp>
+
+#include <bg2e/draw/CubemapSceneRenderer.hpp>
+
+#include <bg2e/draw/EquirectangularTextureGenerator.hpp>

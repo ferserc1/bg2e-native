@@ -146,8 +146,13 @@ std::filesystem::path FileDialog::saveFile()
 
 std::filesystem::path FileDialog::pickFolder()
 {
+    return pickFolder({});
+}
+
+std::filesystem::path FileDialog::pickFolder(const std::filesystem::path& initialDirectory)
+{
     Preferences prefs;
-    auto lastPath = prefs.get<std::string>("fileDialog.lastFolderPath", "");
+    auto lastPath = initialDirectory.empty() ? prefs.get<std::string>("fileDialog.lastFolderPath", "") : initialDirectory.string();
 
     NFD::Guard nfdGuard;
 

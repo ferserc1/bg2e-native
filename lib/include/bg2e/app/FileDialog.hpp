@@ -41,6 +41,8 @@ class BG2E_API FileDialog {
 
     std::filesystem::path pickFolder();
 
+    std::filesystem::path pickFolder(const std::filesystem::path& initialDirectory);
+
     void setFilters(const FileFilters& filters);
 
     static std::filesystem::path getOpenFilePath(const FileFilters& filters);

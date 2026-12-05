@@ -213,6 +213,7 @@ void UISettingsWindow::drawUI()
         {"Directional Light", GizmoType::DirectionalLight},
         {"Sun Light", GizmoType::SunLight},
         {"Environment", GizmoType::Environment},
+        {"Environment Capture", GizmoType::EnvironmentCapture},
         {"Drawable Instance", GizmoType::DrawableInstance},
     };
 

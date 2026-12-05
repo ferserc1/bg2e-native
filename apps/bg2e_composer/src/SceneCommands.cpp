@@ -16,6 +16,8 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
+#include <bg2e/app/FileDialog.hpp>
 #include "AppDelegate.hpp"
 #include "command/scene/StructureCommands.hpp"
 #include "command/scene/SelectionCommands.hpp"
@@ -327,6 +329,30 @@ void AppDelegate::componentAction(const std::shared_ptr<bg2e::scene::Component>&
     using command::component::Action;
     if (!settleEditDrafts())
     {
+        return;
+    }
+    if (auto capture = std::dynamic_pointer_cast<bg2e::scene::EnvironmentCaptureComponent>(component);
+        capture && intent.objectPath.empty() && intent.action == "exportAssets")
+    {
+        auto folder = capture->directory();
+        std::error_code error;
+        if (!std::filesystem::is_directory(folder, error))
+        {
+            folder = bg2e::app::FileDialog().pickFolder();
+            if (folder.empty())
+            {
+                return;
+            }
+            bg2e::ui::ReflectionEditIntent change{{{capture->typeName(), "directory", {}, false}},
+                bg2e::reflection::PropertyType::Path, folder};
+            auto result = submitSceneCommand(std::make_unique<command::component::EditProperty>(_stage, capture, change),
+                {}, command::Boundary::CpuValue);
+            if (!result.accepted())
+            {
+                return;
+            }
+        }
+        exportEnvironmentCapture(capture, folder);
         return;
     }
     if (const auto builder = std::dynamic_pointer_cast<bg2e::scene::GeometryBuilderComponent>(component);

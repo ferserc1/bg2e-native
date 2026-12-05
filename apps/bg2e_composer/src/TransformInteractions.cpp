@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "AppDelegate.hpp"
 #include "command/scene/TransformInteraction.hpp"
 
@@ -85,7 +86,7 @@ void AppDelegate::initializeTransformInteractions()
                     type != typeid(DrawableInstanceComponent) && type != typeid(GeometryBuilderComponent) &&
                     type != typeid(TextComponent) && type != typeid(TextFontComponent) &&
                     type != typeid(CameraComponent) && type != typeid(LightComponent) &&
-                    type != typeid(EnvironmentComponent) && type != typeid(OrbitCameraComponent) &&
+                    type != typeid(EnvironmentCaptureComponent) && type != typeid(EnvironmentComponent) && type != typeid(OrbitCameraComponent) &&
                     type != typeid(PolarTransformControllerComponent) &&
                     type != typeid(bg2e::manipulation::GizmoComponent) &&
                     type != typeid(bg2e::manipulation::SelectableComponent))

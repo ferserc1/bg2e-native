@@ -58,7 +58,9 @@ enum class PropertyEditor
     Checkbox,
     Combo,
     Color,
-    Angle
+    Angle,
+    FilePicker,
+    DirectoryPicker
 };
 
 struct PropertyMetadata {

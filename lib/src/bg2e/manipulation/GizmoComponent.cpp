@@ -31,6 +31,8 @@
 #include <bg2e/app/MessageBox.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
+
 #include <cmath>
 #include <stdexcept>
 
@@ -47,6 +49,7 @@ std::unordered_map<GizmoType, float> GizmoComponent::_gizmoScales = {
     {GizmoType::DirectionalLight, 0.08f},
     {GizmoType::SunLight, 0.08f},
     {GizmoType::Environment, 0.08f},
+    {GizmoType::EnvironmentCapture, 0.08f},
     {GizmoType::Transform, 0.25f},
     {GizmoType::DrawableInstance, 0.05f},
 };
@@ -58,6 +61,7 @@ std::unordered_map<GizmoType, float> GizmoComponent::_gizmoOpacities = {
     {GizmoType::DirectionalLight, 0.6f},
     {GizmoType::SunLight, 0.6f},
     {GizmoType::Environment, 0.6f},
+    {GizmoType::EnvironmentCapture, 0.6f},
     {GizmoType::Transform, 1.0f},
     {GizmoType::DrawableInstance, 0.6f},
 };
@@ -69,6 +73,7 @@ std::unordered_map<GizmoType, bool> GizmoComponent::_gizmoVisible = {
     {GizmoType::DirectionalLight, true},
     {GizmoType::SunLight, true},
     {GizmoType::Environment, true},
+    {GizmoType::EnvironmentCapture, true},
     {GizmoType::Transform, true},
     {GizmoType::DrawableInstance, false},
 };
@@ -152,6 +157,11 @@ GizmoType GizmoComponent::resolveGizmoType() const
     if (node->environment())
     {
         return GizmoType::Environment;
+    }
+
+    if (node->getComponent<scene::EnvironmentCaptureComponent>())
+    {
+        return GizmoType::EnvironmentCapture;
     }
 
     if (node->drawableInstance())
@@ -251,6 +261,9 @@ std::shared_ptr<draw::Drawable> GizmoComponent::getDrawGizmo(GizmoType type)
         break;
     case GizmoType::Environment:
         parsed.reset(db::loadMeshBg2(assets, "environment.bg2"));
+        break;
+    case GizmoType::EnvironmentCapture:
+        parsed.reset(db::loadMeshBg2(assets, "environment-capture-gizmo.bg2"));
         break;
     case GizmoType::DrawableInstance:
         mesh = instanceCages();

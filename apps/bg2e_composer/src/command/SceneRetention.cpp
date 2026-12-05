@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "SceneRetention.hpp"
 #include "../StageScene.hpp"
 
@@ -293,7 +294,7 @@ bool supportedComponent(const bg2e::scene::Component& component)
     return type == typeid(TransformComponent) || type == typeid(DrawableComponent) || type == typeid(DrawableInstanceComponent) ||
         type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
         type == typeid(CameraComponent) || type == typeid(LightComponent) ||
-        type == typeid(EnvironmentComponent) || type == typeid(OrbitCameraComponent) ||
+        type == typeid(EnvironmentCaptureComponent) || type == typeid(EnvironmentComponent) || type == typeid(OrbitCameraComponent) ||
         type == typeid(PolarTransformControllerComponent) || type == typeid(FixedScaleTransformControllerComponent) ||
         type == typeid(InputChainJointComponent) || type == typeid(OutputChainJointComponent) ||
         type == typeid(bg2e::manipulation::SelectableComponent) || type == typeid(bg2e::manipulation::GizmoComponent);

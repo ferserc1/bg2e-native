@@ -76,18 +76,7 @@ bool ResourcePicker::draw(
 
     bool changed = false;
 
-    // Non-editable field showing only the file name (last path component),
-    // followed by the browse button on the same line
-    auto fileName = value.filename().string();
-    const auto textCapacity = std::max(1024, static_cast<int>(fileName.size()) + 256);
-    const bool showClear = metadata.resourceCanClear || metadata.resourceCanSelectEmpty;
-    const auto browseWidth = static_cast<float>(
-        Layout::calcButtonWidth("Browse") + Layout::getItemHorizontalSpacing() +
-        (showClear ? Layout::calcButtonWidth("Clear") + Layout::getItemHorizontalSpacing() : 0.0f));
-    ImGui::SetNextItemWidth(Layout::getContentRegionAvailWidth() - browseWidth);
-    Value::text(label, fileName, true, textCapacity);
-
-    if (Button::button("Browse##" + label, true))
+    if (Button::button("Browse##" + label))
     {
         app::FileDialog dialog;
         const auto filterName = metadata.resourceKind.empty() ? "Resources" : metadata.resourceKind;
@@ -113,13 +102,19 @@ bool ResourcePicker::draw(
     {
         Layout::sameLine();
         Group::beginDisabled(value.empty() || readOnly);
-        if (Button::button("Clear##" + label, true))
+        if (Button::button("Clear##" + label))
         {
             value.clear();
             changed = true;
         }
         Group::endDisabled();
     }
+
+    Layout::sameLine();
+    auto fileName = value.filename().string();
+    ImGui::SetNextItemWidth(std::max(1.0f, float(Layout::getContentRegionAvailWidth())));
+    Value::text(label, fileName, true, int(fileName.size() + 1));
+    Text::tooltip(value.string());
 
     if (readOnly)
     {

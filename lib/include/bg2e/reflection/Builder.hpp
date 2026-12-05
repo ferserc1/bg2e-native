@@ -250,6 +250,26 @@ class PropertyBuilder {
         return *this;
     }
 
+    PropertyBuilder& directoryPicker()
+    {
+        if (info().type != PropertyType::Path)
+        {
+            throw std::logic_error("DirectoryPicker requires a filesystem path property");
+        }
+        info().editor = PropertyEditor::DirectoryPicker;
+        return *this;
+    }
+
+    PropertyBuilder& filePicker()
+    {
+        if (info().type != PropertyType::Path)
+        {
+            throw std::logic_error("FilePicker requires a filesystem path property");
+        }
+        info().editor = PropertyEditor::FilePicker;
+        return *this;
+    }
+
     PropertyBuilder& clearableResource(bool enabled = true)
     {
         info().metadata.resourceCanClear = enabled;

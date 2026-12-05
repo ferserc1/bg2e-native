@@ -28,6 +28,9 @@
 #include <bg2e/ui/Value.hpp>
 #include <bg2e/ui/ResourcePicker.hpp>
 
+#include <bg2e/app/FileDialog.hpp>
+#include <bg2e/ui/Layout.hpp>
+
 #include <any>
 #include <charconv>
 #include <limits>
@@ -509,9 +512,9 @@ bool ReflectionWidget::editValue(std::any& value, const reflection::PropertyInfo
             value = next;
         }
     }
-    else if (proxy.type == PropertyType::String || proxy.type == PropertyType::Path)
+    else if (proxy.type == PropertyType::String)
     {
-        auto text = proxy.type == PropertyType::Path ? std::any_cast<std::filesystem::path>(value).string() : std::any_cast<std::string>(value);
+        auto text = std::any_cast<std::string>(value);
         const auto capacity = std::max(size_t(1024), text.size() + 256);
         if (capacity > size_t(std::numeric_limits<int>::max()))
         {
@@ -519,7 +522,7 @@ bool ReflectionWidget::editValue(std::any& value, const reflection::PropertyInfo
         }
         else if (Value::text(label, text, int(capacity)))
         {
-            value = proxy.type == PropertyType::Path ? std::any(std::filesystem::path(text)) : std::any(text);
+            value = text;
             changed = true;
         }
     }
@@ -768,7 +771,24 @@ bool ReflectionWidget::drawScalarProperty(
     }
     case PropertyType::Path: {
         auto v = std::any_cast<std::filesystem::path>(prop.getter(instance));
-        Text::text(nameFor(prop) + ": " + v.string());
+        Text::text(nameFor(prop));
+        if (Button::button("Browse...##" + prop.name))
+        {
+            app::FileDialog dialog;
+            dialog.setFilters({{"Files", "*"}});
+            const auto selected = prop.editor == PropertyEditor::DirectoryPicker
+                ? dialog.pickFolder(v) : dialog.openFile();
+            if (!selected.empty() && selected != v && !readOnly)
+            {
+                prop.setter(instance, selected);
+                v = selected;
+                changed = true;
+            }
+        }
+        Layout::sameLine();
+        auto pathText = v.string();
+        Value::text("##path-" + prop.name, pathText, true, int(pathText.size() + 1));
+        Text::tooltip(v.string());
         break;
     }
     case PropertyType::Resource: {

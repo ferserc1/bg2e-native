@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include <string_view>
 
 #include <bg2e/scene/drawable_resources.hpp>
@@ -189,6 +190,8 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         std::shared_ptr<bg2e::scene::Component> replacement);
     bool componentEditIntent(const std::shared_ptr<bg2e::scene::Component>& component,
         bg2e::ui::EditPhase phase, uint64_t interaction, const bg2e::ui::ReflectionEditIntent& intent);
+    void exportEnvironmentCapture(std::shared_ptr<bg2e::scene::EnvironmentCaptureComponent> component,
+        const std::filesystem::path& folder);
     void componentAction(const std::shared_ptr<bg2e::scene::Component>& component,
         const bg2e::ui::ReflectionActionIntent& intent);
     bg2e::app::CommandResult editSubmeshMetadata(command::scene::MetadataRequest request);

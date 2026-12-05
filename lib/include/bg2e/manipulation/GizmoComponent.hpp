@@ -52,7 +52,8 @@ enum class GizmoType
     Environment,
     Transform,
     SunLight,
-    DrawableInstance
+    DrawableInstance,
+    EnvironmentCapture
 };
 
 // Identifies which part of the transform gizmo is being interacted with. The

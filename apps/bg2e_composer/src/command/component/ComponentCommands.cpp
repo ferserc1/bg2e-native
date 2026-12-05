@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "ComponentCommands.hpp"
 
 #include <bg2e/reflection/Registry.hpp>
@@ -83,6 +84,10 @@ bool equalScalar(const std::any& a, const std::any& b)
     if (a.type() == typeid(double))
     {
         return std::any_cast<const double&>(a) == std::any_cast<const double&>(b);
+    }
+    if (a.type() == typeid(std::filesystem::path))
+    {
+        return std::any_cast<const std::filesystem::path&>(a) == std::any_cast<const std::filesystem::path&>(b);
     }
     if (a.type() == typeid(std::string))
     {
@@ -514,7 +519,7 @@ bool supportedProperty(Component& component, const bg2e::ui::ReflectionEditInten
         }
     }
     if (intent.type == PropertyType::Object || intent.type == PropertyType::PolymorphicObject ||
-        intent.type == PropertyType::Resource || intent.type == PropertyType::Path)
+        intent.type == PropertyType::Resource || (intent.type == PropertyType::Path && !dynamic_cast<EnvironmentCaptureComponent*>(&component)))
     {
         return false;
     }

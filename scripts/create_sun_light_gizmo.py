@@ -115,7 +115,11 @@ def main():
     direction = Mesh('SolarEmissionDirection')
     direction.tube((0, 0, 0.30), (0, 0, 1.60), 0.065)
     direction.tube((0, 0, 1.60), (0, 0, 2.10), 0.22, 0.0, segments=16)
-    meshes = (body, direction)
+    destination = Path(__file__).resolve().parents[1] / "assets" / "sun-light-gizmo.bg2"
+    write_meshes(destination, (body, direction))
+
+
+def write_meshes(destination, meshes):
     materials = [dict(name=mesh.name, **{'class': 'PBRMaterial'}, albedo=[1, 1, 1, 1],
                       metallic=0, roughness=1, isUnlit=True) for mesh in meshes]
     # Tokens are ASCII FourCCs; lengths, float32 arrays and int32 indices are big endian.
@@ -131,7 +135,6 @@ def main():
         data += b't1ar' + array(uv, 'f')
         data += b'indx' + array(mesh.indices, 'i')
     data += b'endf'
-    destination = Path(__file__).resolve().parents[1] / 'assets' / 'sun-light-gizmo.bg2'
     destination.write_bytes(data)
 
 

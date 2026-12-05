@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "AppDelegate.hpp"
 #include "command/material/MaterialCommands.hpp"
 
@@ -148,6 +149,55 @@ std::shared_ptr<bg2e::scene::Node> snapshotBakeNode(
     return copy;
 }
 }
+
+void AppDelegate::exportEnvironmentCapture(std::shared_ptr<bg2e::scene::EnvironmentCaptureComponent> component,
+    const std::filesystem::path& folder)
+{
+    const auto generation = document()->generation;
+    enqueueRendererUpdate(rendererGeneration(), [this, generation, component, folder](auto&)
+    {
+        if (!document() || document()->generation != generation || !component->ownerNode() ||
+            !_stage->contains(component->ownerNode()) || component->directory() != folder)
+        {
+            return;
+        }
+        try
+        {
+            std::string warnings;
+            std::unordered_map<bg2e::scene::Node*, std::shared_ptr<bg2e::scene::Node>> nodes;
+            auto root = snapshotBakeNode(document()->root, nodes, warnings);
+            if (!warnings.empty())
+            {
+                throw std::runtime_error(warnings);
+            }
+            if (!root->transform())
+            {
+                root->addComponent(std::make_shared<bg2e::scene::TransformComponent>());
+            }
+            root->transform()->setMatrix(document()->root->worldMatrix());
+            auto copy = std::static_pointer_cast<bg2e::scene::EnvironmentCaptureComponent>(component->clone());
+            nodes.at(component->ownerNode())->addComponent(copy);
+            bg2e::scene::Scene snapshot;
+            snapshot.setSceneRoot(root);
+            auto source = document()->root->scene();
+            if (source && source->hasExplicitMainEnvironment())
+            {
+                auto selected = source->mainEnvironment();
+                auto found = selected ? nodes.find(selected->ownerNode()) : nodes.end();
+                snapshot.setMainEnvironment(found == nodes.end() ? nullptr : found->second->environment());
+            }
+            copy->loadResources(*_engine);
+            copy->exportAssets();
+            _status = "Environment capture exported to " + folder.string();
+        }
+        catch (const std::exception& error)
+        {
+            _status = error.what();
+        }
+    });
+    requestSceneFrame();
+}
+
 
 void AppDelegate::render(const bg2e::draw::FrameContext& frame)
 {
