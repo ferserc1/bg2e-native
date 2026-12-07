@@ -452,11 +452,13 @@ endfunction()
 function(bundle_app)
     set(options)
     set(oneValueArgs TARGET_NAME SHADERS_SRC OUTPUT_DIRECTORY)
-    cmake_parse_arguments(BL "${options}" "${oneValueArgs}" "" ${ARGN})
+    cmake_parse_arguments(BL "${options}" "${oneValueArgs}" "SOURCES" ${ARGN})
 
-    file(GLOB APP_SOURCE_FILES
-        "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp"
-    )
+    if(BL_SOURCES)
+        set(APP_SOURCE_FILES ${BL_SOURCES})
+    else()
+        file(GLOB APP_SOURCE_FILES "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
+    endif()
     file(GLOB APP_HEADER_FILES
         "${CMAKE_CURRENT_LIST_DIR}/src/*.hpp"
     )

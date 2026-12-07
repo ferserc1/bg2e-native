@@ -1,6 +1,8 @@
 # Default cmake build directory
 build
 bin
+build-tests
+build-tests-xcode
 
 # Dedicated build directory used by scripts/update_libraries.sh and
 # scripts/update_libraries.ps1

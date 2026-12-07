@@ -140,7 +140,7 @@ def check_sources():
         assert f'#include "temporal_history_response.{language}"' in shared
         assert 'if (alpha > alpha0)' in shared and 'oldCount = min(oldCount,trustCap)' in shared
         assert 'max(1.0,1.0/max(alpha,CURRENT_STATISTICS_EPSILON)-1.0)' in shared
-        assert shared.index('if (dataBlock.adaptive.w > 0.5 && !frozen)') < shared.index('HistoryResponse response =')
+        assert shared.index('if (dataBlock.adaptive.w > 0.5 && !frozen') < shared.index('HistoryResponse response =')
         assert shared.index('previous = response.history') < shared.index('oldWeight = 1.0-alpha')
     assert canonical[0] == canonical[1]
 

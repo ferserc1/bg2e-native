@@ -28,6 +28,10 @@
 #include <regex>
 #include <string>
 
+namespace bg2e::lib {
+class MaterialNode;
+}
+
 namespace bg2e::utils {
 
 // A reusable snapshot of a partial PBR material definition. Missing, null and
@@ -73,6 +77,10 @@ class BG2E_API MaterialModifier {
                          TextureLoadedCallback callback = {}) const;
 
   private:
+    friend class bg2e::lib::MaterialNode;
+    std::shared_ptr<json::JsonNode> libraryProperties() const;
+    const std::filesystem::path& libraryBasePath() const;
+
     struct Data;
     std::shared_ptr<const Data> _data;
 };

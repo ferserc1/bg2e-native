@@ -18,7 +18,7 @@
 
 #include <bg2e/utils/MaterialModifier.hpp>
 #include <bg2e/json/NodeReader.hpp>
-#include "MaterialModifierJson.hpp"
+#include "../json/StrictJsonParser.hpp"
 #include "../base/TextDiagnostics.hpp"
 
 #include <cmath>
@@ -129,7 +129,7 @@ MaterialModifier::MaterialModifier(const std::string& text, const std::filesyste
 {
     try
     {
-        auto node = detail::MaterialModifierJson(text).parse();
+        auto node = json::detail::StrictJsonParser(text).parse();
         _data = MaterialModifier(node, path)._data;
     }
     catch (const std::logic_error&)
@@ -232,6 +232,65 @@ MaterialModifier::MaterialModifier(const std::shared_ptr<json::JsonNode>& node,
         data->lightEmissionUV.reset();
     }
     _data = std::move(data);
+}
+
+std::shared_ptr<json::JsonNode> MaterialModifier::libraryProperties() const
+{
+    if (!_data)
+    {
+        return nullptr;
+    }
+    json::JsonObject properties;
+    const auto write = [&properties](const char* key, const auto& value) {
+        if (value)
+        {
+            properties.emplace(key, json::JSON(*value));
+        }
+    };
+    write("alphaCutoff", _data->alphaCutoff);
+    write("refractionFactor", _data->refractionFactor);
+    write("metalness", _data->metalness);
+    write("roughness", _data->roughness);
+    write("sheenIntensity", _data->sheenIntensity);
+    write("lightEmission", _data->lightEmission);
+    write("isTransparent", _data->isTransparent);
+    write("isSolid", _data->isSolid);
+    write("unlit", _data->unlit);
+    write("doubleSided", _data->doubleSided);
+    write("metalnessInvert", _data->metalnessInvert);
+    write("roughnessInvert", _data->roughnessInvert);
+    write("lightEmissionInvert", _data->lightEmissionInvert);
+    write("albedoUV", _data->albedoUV);
+    write("metalnessChannel", _data->metalnessChannel);
+    write("metalnessUV", _data->metalnessUV);
+    write("roughnessChannel", _data->roughnessChannel);
+    write("roughnessUV", _data->roughnessUV);
+    write("normalUV", _data->normalUV);
+    write("ambientOcclussionChannel", _data->ambientOcclussionChannel);
+    write("ambientOcclussionUV", _data->ambientOcclussionUV);
+    write("lightEmissionChannel", _data->lightEmissionChannel);
+    write("lightEmissionUV", _data->lightEmissionUV);
+    write("albedoScale", _data->albedoScale);
+    write("normalScale", _data->normalScale);
+    write("metalnessScale", _data->metalnessScale);
+    write("roughnessScale", _data->roughnessScale);
+    write("ambientOcclussionScale", _data->ambientOcclussionScale);
+    write("lightEmissionScale", _data->lightEmissionScale);
+    write("albedo", _data->albedo);
+    write("fresnelTint", _data->fresnelTint);
+    write("sheenColor", _data->sheenColor);
+    write("albedoTexture", _data->albedoTexture);
+    write("normalTexture", _data->normalTexture);
+    write("metalnessTexture", _data->metalnessTexture);
+    write("roughnessTexture", _data->roughnessTexture);
+    write("ambientOcclussion", _data->ambientOcclussion);
+    write("lightEmissionTexture", _data->lightEmissionTexture);
+    return json::JSON(std::move(properties));
+}
+
+const std::filesystem::path& MaterialModifier::libraryBasePath() const
+{
+    return _data->basePath;
 }
 
 bool MaterialModifier::isValid() const

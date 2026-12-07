@@ -1,0 +1,37 @@
+{
+  "fileType": "vwgl::library",
+  "version": "1.2",
+  "root": [
+    {
+      "type": "group",
+      "id": "samples",
+      "name": "Samples",
+      "uuid": "fba0f52c-faa4-49ad-8d88-c31e772e68ce",
+      "children": [
+        {
+          "type": "model",
+          "id": "plane",
+          "name": "Plane",
+          "file": "Plane.bg2",
+          "hidden": true,
+          "metadata": {
+            "tags": ["test", {"enabled": true, "weights": [0.5, null]}]
+          }
+        },
+        {
+          "type": "material",
+          "id": "white",
+          "name": "White",
+          "icon": "white_texture.png",
+          "materialModifier": {
+            "class": "PBRMaterial",
+            "albedoTexture": "white_texture.png",
+            "roughnessTexture": "white_texture.png",
+            "roughness": 0.25,
+            "doubleSided": false
+          }
+        }
+      ]
+    }
+  ]
+}

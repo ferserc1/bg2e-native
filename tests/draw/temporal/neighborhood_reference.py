@@ -175,7 +175,7 @@ def check_sources():
         canonical.append(block)
         shared = (ROOT / f'shaders/src/draw/lib/temporal_reprojection.{language}').read_text()
         call = shared.index('CurrentStatistics currentStatistics =')
-        assert shared.rfind('if (dataBlock.adaptive.w > 0.5 && !frozen)', 0, call) > 0
+        assert shared.rfind('if (dataBlock.adaptive.w > 0.5 && !frozen', 0, call) > 0
         assert f'#if TEMPORAL_ADAPTIVE\n#include "temporal_current_statistics.{language}"\n#include "temporal_history_response.{language}"\n#endif' in shared
         assert 'float reactivity = response.reactivity;' in shared
     assert canonical[0] == canonical[1]

@@ -17,7 +17,7 @@ class InspectionContracts(unittest.TestCase):
         header = read('lib/include/bg2e/draw/RendererDebug.hpp')
         members = header.split('enum class RendererDebugView : uint32_t')[1].split('};')[0]
         views = re.findall(r'\b[A-Z]\w*\b', members)
-        ui = read('apps/bg2e_composer/src/EditorDebug.cpp')
+        ui = read('apps/bg2e_composer/src/workspaces/scene/EditorDebug.cpp')
         labels = re.findall(r'"([^"\n]*)"', ui.split('views{')[1].split('};')[0])
         self.assertEqual(len(views), len(labels))
         self.assertEqual(labels[views.index('GlobalIllumination')], 'Global illumination')
@@ -37,9 +37,11 @@ class InspectionContracts(unittest.TestCase):
                         source.index('_configuration.temporal->record({'))
         self.assertLess(source.index('RendererDebugStage::Accumulated,*accumulated.image'),
                         source.index('_configuration.denoise->record({'))
-        self.assertLess(source.index('recordGIUpsampling(frame.commandBuffer,selectedOwner'),
-                        source.index('RendererDebugStage::Filtered,*signal,layer',
-                                     source.index('recordGIUpsampling(frame.commandBuffer,selectedOwner')))
+        reconstruction = source.index('recordGIUpsampling(frame.commandBuffer,slot.gi')
+        accumulation = source.index('resolveSignal(pipeline::TemporalSignal::DiffuseRadiance,*signal)', reconstruction)
+        capture = source.index('RendererDebugStage::Filtered,*signal,layer', reconstruction)
+        self.assertLess(reconstruction, accumulation)
+        self.assertLess(accumulation, capture)
         self.assertLess(source.index('_configuration.upscaler->record(upscale)'),
                         source.index('RendererDebugView::AfterUpscale'))
         self.assertLess(source.index('recordDebugFinal(frame)'), source.index('slot.finalRecorded = true'))

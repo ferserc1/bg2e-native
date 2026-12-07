@@ -25,14 +25,12 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace bg2e::utils::detail {
+namespace bg2e::json::detail {
 
-// Material input must fail as a whole on malformed JSON. The general engine
-// parser currently tolerates missing separators and can return partial roots.
-// Keep this strict reader private to the modifier, producing native JsonNodes.
-class MaterialModifierJson {
+// Persistence readers use this parser to reject malformed input as a whole.
+class StrictJsonParser {
   public:
-    explicit MaterialModifierJson(std::string_view text) : _text(text)
+    explicit StrictJsonParser(std::string_view text) : _text(text)
     {
     }
 
@@ -53,7 +51,7 @@ class MaterialModifierJson {
 
     [[noreturn]] static void fail()
     {
-        throw std::invalid_argument("Invalid material JSON");
+        throw std::invalid_argument("Invalid JSON");
     }
     char peek() const
     {

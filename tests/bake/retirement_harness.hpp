@@ -19,6 +19,9 @@
 #pragma once
 
 #include "uv_surface/probe.hpp"
+#include "batch/probe.hpp"
+#include "standalone/probe.hpp"
+#include <bg2e/db/mesh_bg2.hpp>
 #include "integrated/probe.hpp"
 #include "output/probe.hpp"
 #include "retirement_uv.hpp"
@@ -44,10 +47,11 @@ class RetirementProbe final : public app::DrawOffscreenApplicationDelegate {
 
     void initConfig(int argc, char** argv, app::DrawOffscreenApplicationConfig& config) override
     {
-        if (argc > 3)
+        if (argc > 4 || (argc == 4 && (!_integrated || std::string_view(argv[3]) != "standalone")))
         {
-            throw std::invalid_argument("Expected [vulkan|metal] [shader-root]");
+            throw std::invalid_argument("Expected [vulkan|metal] [shader-root] [standalone]");
         }
+        _standalone = argc == 4;
         if (argc > 1)
         {
             const std::string_view backend(argv[1]);
@@ -83,9 +87,12 @@ class RetirementProbe final : public app::DrawOffscreenApplicationDelegate {
         {
             return;
         }
-        runRetirementMaterialProbe(*_engine, _shaders);
-        runBakePixelConversionProbe();
-        runBakeOutputGpuProbe(*_engine->device(), _engine->backendType(), _shaders);
+        if (!_standalone)
+        {
+            runRetirementMaterialProbe(*_engine, _shaders);
+            runBakePixelConversionProbe();
+            runBakeOutputGpuProbe(*_engine->device(), _engine->backendType(), _shaders);
+        }
         draw::environment::EnvironmentGenerator generator(*_engine, _shaders);
         gpu::ImageDescription skyDescription;
         skyDescription.debugName = "retirement-harness-sky-description-image";
@@ -104,8 +111,11 @@ class RetirementProbe final : public app::DrawOffscreenApplicationDelegate {
         }
         sky->upload({skyPixels.data(), skyPixels.size() * sizeof(float)});
         auto environment = generator.build(sky);
-        runRetirementNumericProbe(*_engine, _shaders, environment);
-        runBakeGiCompositionProbe(*_engine->device(), _engine->backendType(), _shaders, environment);
+        if (!_standalone)
+        {
+            runRetirementNumericProbe(*_engine, _shaders, environment);
+            runBakeGiCompositionProbe(*_engine->device(), _engine->backendType(), _shaders, environment);
+        }
         auto resource = std::make_shared<draw::Drawable>();
         resource->setMesh(std::make_shared<geo::Mesh>(uvSurfaceQuad()));
         resource->load(_engine);
@@ -113,6 +123,32 @@ class RetirementProbe final : public app::DrawOffscreenApplicationDelegate {
         target->addComponent(std::make_shared<scene::DrawableComponent>(resource));
         auto root = std::make_shared<scene::Node>("Bake probe scene");
         root->addChild(target);
+        if (_standalone)
+        {
+            auto secondResource = std::make_shared<draw::Drawable>();
+            secondResource->setMesh(std::make_shared<geo::Mesh>(uvSurfaceQuad()));
+            secondResource->load(_engine);
+            auto second = std::make_shared<scene::Node>("Second UV bake target");
+            second->addComponent(std::make_shared<scene::DrawableComponent>(secondResource));
+            root->addChild(second);
+            runStandaloneBakeProbe(*_engine, root, target, second, environment, _shaders, LightmapMode::RTAO);
+            runStandaloneBakeProbe(*_engine, root, target, second, environment, _shaders, LightmapMode::RTGI);
+
+            // CTest runs the process in a fresh scratch directory.
+            const auto directory = std::filesystem::current_path();
+            const auto source = directory / "batch-input.bg2";
+            if (std::filesystem::exists(source))
+            {
+                throw std::runtime_error("Standalone bake probe needs a fresh scratch directory");
+            }
+            db::Bg2Mesh mesh;
+            mesh.mesh = std::make_shared<geo::Mesh>(uvSurfaceQuad());
+            mesh.materials.resize(mesh.mesh->submeshes.size());
+            mesh.submeshNames.resize(mesh.mesh->submeshes.size(), "Batch input");
+            db::storeMeshBg2(source, &mesh);
+            runLightmapOutputProbe(*_engine, target, source, directory / "batch-output");
+            return;
+        }
         runIntegratedBakeProbe(*_engine, root, target, environment, _shaders, LightmapMode::RTAO);
         runIntegratedBakeProbe(*_engine, root, target, environment, _shaders, LightmapMode::RTGI);
         // Local contexts and native resource owners release while Engine is alive.
@@ -120,6 +156,7 @@ class RetirementProbe final : public app::DrawOffscreenApplicationDelegate {
 
   private:
     bool _integrated;
+    bool _standalone = false;
     draw::Engine* _engine = nullptr;
     std::filesystem::path _shaders;
 };

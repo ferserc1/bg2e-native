@@ -110,7 +110,7 @@ def check_sources():
     for language in ('glsl', 'metal'):
         path = f'shaders/src/draw/lib/temporal_reprojection.{language}'
         owned.append(path)
-        source = without_features(read(path), {"TEMPORAL_MOMENTS", "TEMPORAL_METRICS"})
+        source = without_features(read(path), {"TEMPORAL_MOMENTS", "TEMPORAL_METRICS", "TEMPORAL_STABLE_GI"})
         block = re.search(r'#if TEMPORAL_ADAPTIVE\n(            // Freeze.*?)#endif', source, re.S).group(1)
         assert 'dataBlock.adaptive.w > 0.5 && !frozen' in block
         assert 'float reactivity = response.reactivity' in block and '(1.0-geometricConfidence)' in block

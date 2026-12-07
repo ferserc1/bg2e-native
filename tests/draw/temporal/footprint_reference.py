@@ -311,7 +311,8 @@ def check():
         for a, b in (('ivec2', 'int2'), ('vec2', 'float2'), ('vec3', 'float3'), ('vec4', 'float4')):
             block = block.replace(a, b)
         footprints.append(block)
-        original = (root / f'shaders/src/draw/lib/temporal.{lang}').read_text()
+        original = without_features((root / f'shaders/src/draw/lib/temporal.{lang}').read_text(),
+                                    {'TEMPORAL_STABLE_GI'})
         assert source[source.index('            float oldWeight'):].split('\n#if TEMPORAL_DIAGNOSTIC')[0] == original[original.index('            float oldWeight'):].split('\n#if TEMPORAL_DIAGNOSTIC')[0]
         for expression in ('tap < 4', 'minimumCount = min(minimumCount,previousNormal.w)',
                            'validWeight > 1e-6', 'candidate.rgb *= candidate.a',

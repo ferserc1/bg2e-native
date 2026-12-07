@@ -176,3 +176,52 @@ The recommended process is:
 - Re-run CMake configuration.
 
 Once configured, CLion will correctly detect Vulkan headers and libraries, and the project will configure and build normally.
+
+
+## Running tests
+
+Run these commands from the repository root. Install Python 3 and the build
+dependencies listed above, and replace the Vulkan SDK path with your installation.
+
+### Linux and macOS with Ninja
+
+```sh
+cmake -S . -B build-tests -G Ninja -DVULKAN_SDK=/path/to/sdk -DBG2E_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-tests
+ctest --test-dir build-tests --output-on-failure
+```
+
+On macOS, use Xcode when testing native file dialogs.
+
+```sh
+cmake -S . -B build-tests-xcode -G Xcode -DVULKAN_SDK=/path/to/sdk -DBG2E_BUILD_TESTS=ON
+cmake --build build-tests-xcode --config Debug
+ctest --test-dir build-tests-xcode -C Debug --output-on-failure
+```
+
+### Windows with Visual Studio 2022
+
+In PowerShell, with `$env:VULKAN_SDK` set to the SDK installation:
+
+```powershell
+cmake -S . -B build-tests -G "Visual Studio 17 2022" "-DVULKAN_SDK=$env:VULKAN_SDK" -DBG2E_BUILD_TESTS=ON
+cmake --build build-tests --config Debug
+ctest --test-dir build-tests -C Debug --output-on-failure
+```
+
+### Selecting tests
+
+Add `-N` to your CTest command to list the tests without running them. Use
+`-R '^library_round_trip$'` to run the library round-trip test alone.
+
+- `-L cpu` selects CPU checks, including library round trips and Python references.
+- `-L python` selects Python checks. The diagnostic-log check launches a built
+  C++ executable.
+- `-L gpu` selects graphics checks. These use Metal on macOS and Vulkan on Linux
+  and Windows. Some bake and rendering checks require ray-tracing capabilities.
+- `-LE 'window|manual'` excludes tests that need a display or human interaction.
+
+Set `BG2E_RUN_INTERACTIVE_TESTS=ON` at configure time to enable the keyboard and
+mouse test. Add `-L manual` to your CTest command and close the test window
+after checking the input events. The visual acceptance procedures in the
+individual test READMEs still require manual verification.

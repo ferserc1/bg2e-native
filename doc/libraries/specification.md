@@ -1,0 +1,136 @@
+# Library format and C++ SDK behavior
+
+A bg2 engine library is a JSON file containing an ordered tree of groups, 3D models, and material modifiers. All three node types can coexist in a library. A library also has a resource directory next to its JSON file, named after the file without its extension.
+
+This specification defines version 1.2 and the intended behavior of the C++ library API and `bg2e::ui`.
+
+## File structure
+
+The top-level JSON value is an object.
+
+| Property | JSON type | Meaning |
+| --- | --- | --- |
+| `fileType` | String | Format marker. Writers emit `"vwgl::library"`. |
+| `version` | String | Format version. Writers emit `"1.2"`. Readers assume `"1.2"` when the field is absent. |
+| `root` | Array of node objects | Ordered list of top-level nodes. Use an empty array for an empty library. |
+
+The reader attempts to load versions newer than it supports using the fields it recognizes. It may log a warning about the version. Version 1.1 uses the same tree structure and an older material modifier representation. See [Material modifiers](#material-modifiers).
+
+## Node types
+
+Every node is a JSON object. The only required node field is `type`. A missing, invalid, or unknown `type` produces a warning and the reader skips that node. If the skipped object contains children, they are skipped with it. Loading continues for other nodes. A node's type is fixed once the node is created.
+
+### Common properties
+
+| Property | JSON type | Meaning |
+| --- | --- | --- |
+| `type` | String | Required. One of `"group"`, `"model"`, or `"material"`. |
+| `id` | String | Optional identifier scoped to the node's siblings. The top-level list is a single sibling scope. |
+| `uuid` | String | Optional persistent identifier in the input file. Loading retains supplied UUIDs and generates UUIDs for nodes that lack them. Saving writes both supplied and generated UUIDs. |
+| `name` | String | Optional display name. |
+| `icon` | String or null | Optional path to an icon in the resource directory. A missing, null, or empty icon path uses the UI's default icon for the node type. |
+| `hidden` | Boolean or null | Optional visibility flag. Only the JSON value `true` marks the node hidden. `false`, `null`, and omission leave it visible. |
+| `metadata` | Any JSON value | Optional application data. Supports strings, numbers, booleans, null, arrays, and objects, including recursive combinations. |
+
+### Type-specific properties
+
+| `type` | Property | JSON type | Meaning |
+| --- | --- | --- | --- |
+| `group` | `children` | Array of node objects | Optional ordered list of children. A group without children is empty. Groups may contain any of the three node types, including other groups. |
+| `model` | `file` | String | Optional path to the model file in the resource directory. An empty string represents an unset path. |
+| `material` | `materialModifier` | Object | Optional partial PBR material definition using the current C++ modifier format. |
+
+Top-level nodes and group children use the same definitions. A group with the ID `filters` follows the ordinary group rules. Applications may use it for catalog data.
+
+Readers silently ignore unrecognized node fields, including `folderName`, `selected`, the deprecated `materialType`, and a top-level node property named `infoLink`. These fields are outside the SDK format and have no round-trip preservation requirement. Keys inside `metadata` carry application-defined meanings regardless of their names.
+
+## Identity and lookup
+
+- A node is independently addressable in memory through its object identity, even when it has no ID or display name.
+- UUID lookup is scoped to the library. Repeated UUIDs produce a warning and do not prevent loading. A lookup returns only one of the matching nodes. Which node it returns is unspecified.
+- ID lookup uses the full path of IDs from the root, with `/` as the separator. For example, `SOFAS/ARI/3DARIPU00DSB` identifies a model under two groups. A lookup path requires an ID for the node and every ancestor in the path. Such paths are unavailable for nodes with missing or empty IDs and for descendants of groups with missing or empty IDs. These nodes can still be found by UUID.
+- Sibling IDs are expected to be unique. Ambiguous sibling IDs or repeated full ID paths produce a warning and do not prevent loading. The SDK provides no guarantee about which matching node a lookup returns. Multiple nodes in a sibling scope without identifying information also produce a warning and retain separate in-memory identities.
+- API searches include hidden nodes. This applies regardless of how a library widget is configured.
+
+## Resources
+
+For a library at `<directory>/catalog.json`, resolve SDK resource references against `<directory>/catalog/`. For example, `"file": "chairs/chair.bg2"` refers to `<directory>/catalog/chairs/chair.bg2`.
+
+This rule applies to model files, node icons, and texture paths in material modifiers. Resource references written by the SDK are relative paths within the associated resource directory. Group membership does not alter the base directory. Any file or URL mentioned in `metadata` remains ordinary JSON data. This includes relative paths, absolute paths, and URLs. The application is responsible for interpreting and resolving those strings.
+
+### Loading
+
+Load a node with a broken resource reference and log a warning. Retain enough information about the broken reference for the UI to identify it. A missing or empty reference is unset. For a texture in a material modifier, a broken reference behaves as unset when applying the modifier, so it leaves the target texture unchanged.
+
+### Saving
+
+Place all referenced resources in the directory associated with the destination library file. If the file is saved under a different name or in a different location, make the resources available under the new resource directory and write paths relative to it. This includes the files needed by referenced assets.
+
+For each broken reference, emit a warning and write the associated field as an empty string. This applies to model files, icons, and modifier texture paths. On the next load, the empty field is treated as unset. Metadata is written as JSON data without resource relocation.
+
+## Material modifiers
+
+A material modifier is a patch applied to a PBR material. An absent, null, incorrectly typed, or otherwise unsupported property leaves the corresponding target setting unchanged. A valid value such as `false` or `0` is an explicit setting. An empty string is unset for a texture property.
+
+The current [C++ interface](../../lib/include/bg2e/utils/MaterialModifier.hpp) and [implementation](../../lib/src/bg2e/utils/MaterialModifier.cpp) define the accepted properties. All modifier properties are optional. If the `class` discriminator is provided, the supported value is `"PBRMaterial"`.
+
+| Value type | Properties |
+| --- | --- |
+| Number | `alphaCutoff`, `refractionFactor`, `metalness`, `roughness`, `sheenIntensity`, `lightEmission` |
+| Boolean | `isTransparent`, `isSolid`, `unlit`, `doubleSided`, `metalnessInvert`, `roughnessInvert`, `lightEmissionInvert` |
+| UV set index, integer 0 or 1 | `albedoUV`, `metalnessUV`, `roughnessUV`, `normalUV`, `ambientOcclussionUV`, `lightEmissionUV` |
+| Texture channel index, integer 0 through 3 | `metalnessChannel`, `roughnessChannel`, `ambientOcclussionChannel`, `lightEmissionChannel` |
+| Two-number scale array | `albedoScale`, `normalScale`, `metalnessScale`, `roughnessScale`, `ambientOcclussionScale`, `lightEmissionScale` |
+| RGB or RGBA color array | `albedo`, `fresnelTint`, `sheenColor` |
+| Texture path string | `albedoTexture`, `normalTexture`, `metalnessTexture`, `roughnessTexture`, `ambientOcclussion`, `lightEmissionTexture` |
+
+The library reader loads the compatible subset of a version 1.1 modifier. Legacy properties and values unsupported by the current C++ modifier, such as `diffuse`, `metallic`, a vector in `normal`, or a numeric `ambientOcclussion`, are ignored. A future explicit import action will handle migration of legacy fields.
+
+## C++ UI behavior
+
+- The library widget supports an option to show or suppress hidden nodes in the tree. Composer shows hidden nodes. Search results display matching nodes even when they are hidden in the tree.
+- The widget displays a default icon for each node type when the node has no icon. Broken model, icon, and texture references are indicated in the UI.
+- Node editors keep the node type fixed.
+- `bg2e::ui` provides a reusable JSON value editor, used by the library UI for `metadata`. It can edit any JSON root value and add, edit, or remove members of objects and elements of arrays at any nesting level. It supports strings, numbers, booleans, null, arrays, and objects.
+- The material modifier editor reuses the existing material editor controls where possible. Each modifier property has an independent way to indicate whether the patch defines it, such as a checkbox beside the existing property control. Disabling a property leaves that setting unchanged when the modifier is applied.
+
+## Example
+
+```json
+{
+  "fileType": "vwgl::library",
+  "version": "1.2",
+  "root": [
+    {
+      "type": "group",
+      "id": "seating",
+      "name": "Seating",
+      "children": [
+        {
+          "type": "model",
+          "id": "chair",
+          "name": "Chair",
+          "file": "chairs/chair.bg2"
+        },
+        {
+          "type": "material",
+          "id": "fabric",
+          "name": "Fabric",
+          "icon": "fabric/preview.jpg",
+          "materialModifier": {
+            "class": "PBRMaterial",
+            "albedoTexture": "fabric/albedo.jpg",
+            "roughness": 0.8
+          },
+          "metadata": {
+            "tags": ["upholstery"],
+            "catalog": { "active": true, "priority": 2 }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+This example is valid input without UUIDs. Saving it through the SDK writes a UUID for each node.
