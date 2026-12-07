@@ -573,7 +573,12 @@ StandaloneBakeSceneAssembler::Assembly StandaloneBakeSceneAssembler::assemble(
         draw::RenderQueueVisitor visitor;
         visitor.enqueue(context->rootNode(),*_engine,queue);
     }
-    context->updateAll();
+    context->updateLights();
+    context->updateEnvironment();
+    if (scene::Scene::sceneHasCamera(context->rootNode()))
+    {
+        context->updateCamera();
+    }
     std::set<std::filesystem::path> paths{std::filesystem::canonical(contextPath),std::filesystem::canonical(input)};
     std::unordered_set<const scene::Node*> nodes;
     std::unordered_set<std::string> identifiers;

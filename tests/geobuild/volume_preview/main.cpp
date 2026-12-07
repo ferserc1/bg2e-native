@@ -27,6 +27,7 @@
 #include <bg2e/gpu/OffscreenSurface.hpp>
 #include <bg2e/geobuild/RegionPicking.hpp>
 
+#include <iostream>
 #include <source_location>
 #include <stdexcept>
 #include <utility>
@@ -150,6 +151,7 @@ class Probe final : public app::DrawOffscreenApplicationDelegate {
         _surface->colorImage(0)->readPixels(pixels, {}, gpu::ImageLayout::TransferSrc);
         std::size_t neutral = 0;
         std::size_t active = 0;
+        std::size_t wallNormals = 0;
         std::size_t hovered = 0, warm = 0, cool = 0, hoverOutline = 0, selectedOutline = 0;
         const auto matches = [](uint8_t r, uint8_t g, uint8_t b, glm::vec4 color)
         {
@@ -158,6 +160,13 @@ class Probe final : public app::DrawOffscreenApplicationDelegate {
         for (std::size_t i = 0; i < pixels.size(); i += 4)
         {
             const auto r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+            constexpr glm::vec3 operandTint(0.58f, 0.72f, 0.78f);
+            for (const float normalZ : {0.0f, 1.0f})
+            {
+                const glm::vec4 normalColor(0.5f, 0.5f, normalZ, 1.0f);
+                const auto tinted = glm::mix(glm::vec3(normalColor), operandTint, 0.045f);
+                wallNormals += matches(r, g, b, normalColor) || matches(r, g, b, {tinted, 1.0f});
+            }
             neutral += r >= 130 && r <= 135 && g >= 136 && g <= 141 && b >= 143 && b <= 148;
             active += r > 230 && g > 150 && g < 190 && b < 85;
             hovered += r < 117 && g > 197 && b > 218;
@@ -172,7 +181,12 @@ class Probe final : public app::DrawOffscreenApplicationDelegate {
         }
         if (_completed == 0)
         {
-            require(neutral > 100 && active > 10 && hovered > 10);
+            if (wallNormals <= 100 || active <= 10 || hovered <= 10)
+            {
+                throw std::runtime_error("Unexpected preview pixels (wall normals, active, hovered): " +
+                    std::to_string(wallNormals) + ", " + std::to_string(active) + ", " +
+                    std::to_string(hovered));
+            }
         }
         if (_completed == 1)
         {
@@ -258,7 +272,8 @@ class Probe final : public app::DrawOffscreenApplicationDelegate {
         handles.describe(primitive, glm::mat4(1), HandleMode::Translate, {}, DimensionHandle::PositiveX);
         handles.append(draws, view, projection);
         require(!draws.empty());
-        require(handles.beginTransform(TransformHandle::TranslateX, *camera->camera(), {80, 60}));
+        require(handles.beginTransform(TransformHandle::TranslateX, *camera->camera(), {80, 60},
+            math::LinearSnapSettings{}));
         const auto baseline = handles.matrix();
         handles.updateTransform({100, 60});
         require(handles.matrix() != baseline);
@@ -313,8 +328,16 @@ class Probe final : public app::DrawOffscreenApplicationDelegate {
 
 int main(int argc, char** argv)
 {
-    require(argc == 2);
-    app::OffscreenApplication application;
-    application.init(0, nullptr, "bg2e.geobuild.volume-preview", std::make_shared<Probe>(argv[1]));
-    return application.run();
+    try
+    {
+        require(argc == 2);
+        app::OffscreenApplication application;
+        application.init(0, nullptr, "bg2e.geobuild.volume-preview", std::make_shared<Probe>(argv[1]));
+        return application.run();
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
 }

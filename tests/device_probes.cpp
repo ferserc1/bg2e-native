@@ -148,7 +148,7 @@ int main(int argc, char** argv)
             {"draw_temporal_reprojection", [&] { return runTemporalReprojectionProbe(engine, shaders); }},
             {"draw_temporal_surface", [&] { return runTemporalSurfaceProbe(engine, shaders); }},
             {"draw_tracing_tables", [&] { return runTracingTableProbe(engine); }},
-            {"draw_upscaling_motion", [&] { return runOpaqueMotionProbe(engine, shaders); }},
+            {"draw_upscaling_motion", [&] { return draw::upscaling_probe::runOpaqueMotionProbe(engine, shaders); }},
             {"gpu_advanced_tracing", [&] { return gpu::tests::runAdvancedTracingProbe(*engine.device(), config.backend, shaders); }},
             {"utils_blue_noise_gpu", [&] { return utils::tests::checkBlueNoiseGpu(*engine.device(), config.backend, shaders); }}
         };

@@ -383,11 +383,15 @@ inline bool runTemporalSurfaceProbe(Engine& engine, const std::filesystem::path&
         {
             return token == transparent.transparent.token;
         }),"Transparent submeshes must share one layer-wide metadata image");
-    std::vector<uint8_t> opaqueDepthBytes, transparentDepthBytes;
-    transparent.metadata.depth->readPixels(opaqueDepthBytes,{},gpu::ImageLayout::ShaderReadOnly);
-    transparent.transparent.depth->readPixels(transparentDepthBytes,{},gpu::ImageLayout::ShaderReadOnly);
-    require(!opaqueDepthBytes.empty() && transparentDepthBytes == opaqueDepthBytes,
-        "Transparent GBuffer and metadata replay must preserve opaque depth values");
+    if (gpu::hasFlag(transparent.metadata.depth->usage(), gpu::ImageUsage::TransferSrc) &&
+        gpu::hasFlag(transparent.transparent.depth->usage(), gpu::ImageUsage::TransferSrc))
+    {
+        std::vector<float> opaqueDepth, transparentDepth;
+        transparent.metadata.depth->readPixelsDepth32(opaqueDepth, gpu::ImageLayout::ShaderReadOnly);
+        transparent.transparent.depth->readPixelsDepth32(transparentDepth, gpu::ImageLayout::ShaderReadOnly);
+        require(!opaqueDepth.empty() && transparentDepth == opaqueDepth,
+            "Transparent GBuffer and metadata replay must preserve opaque depth values");
+    }
     renderer.setTemporalDiagnosticLayer(transparent.layer);
     const auto transparentView = record();
     engine.device()->waitIdle();

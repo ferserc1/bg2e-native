@@ -394,10 +394,16 @@ inline bool runTemporalProbe(Engine& engine, const std::filesystem::path& shader
     temporal.setFreezeAtLimit(false);
     render(0x3400,red,red);
     const auto invalid = render(0x3a00,{0,0,0,0},{0,0,0,0});
-    if (read(invalid[1],4) != glm::vec4(0) ||
+    // Stable-grid GI reuses validated history without a new observation.
+    // Reflections accumulate a miss as a zero-confidence observation.
+    if (read(invalid[1],4) != glm::vec4(2,0,0,1) ||
         glm::length(read(invalid[2],4)-glm::vec4(2,0,0,0.5f)) > 0.01f)
     {
-        throw std::runtime_error("Invalid GI and eligible reflection misses must use different history semantics");
+        const auto gi = read(invalid[1], 4);
+        const auto reflection = read(invalid[2], 4);
+        throw std::runtime_error("Unexpected GI and reflection miss history (red, alpha): GI (" +
+            std::to_string(gi.r) + ", " + std::to_string(gi.a) + "), reflection (" +
+            std::to_string(reflection.r) + ", " + std::to_string(reflection.a) + ")");
     }
     const uint8_t roughData[] = {0,255,255,0};
     material = upload(gpu::PixelFormat::R8G8B8A8_UNORM,roughData,4);

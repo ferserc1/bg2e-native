@@ -20,10 +20,12 @@
 
 // Add apps/model_edit/src to the manual probe's include path.
 #include <AppDelegate.hpp>
+#include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/geo/cube.hpp>
 #include <bg2e/ui/DrawMaterialEditor.hpp>
 
 #include <cmath>
+#include <source_location>
 #include <stdexcept>
 
 namespace model_edit::tests {
@@ -32,15 +34,17 @@ namespace model_edit::tests {
 inline void runEditorToolsProbe(const std::shared_ptr<AppDelegate>& delegate, bg2e::draw::Engine& engine)
 {
     using namespace bg2e;
-    auto require = [](bool value)
+    auto require = [](bool value, std::source_location where = std::source_location::current())
     {
         if (!value)
         {
-            throw std::runtime_error("Editor tool probe failed");
+            throw std::runtime_error("Editor tool probe failed at line " + std::to_string(where.line()));
         }
     };
     auto drawable = std::make_shared<draw::Drawable>();
     drawable->setMesh(geo::createCube(2, 2, 2));
+    drawable->material().setNormalTexture(std::make_shared<base::Texture>(
+        base::PlatformTools::assetPath() / "gray_texture.png"));
     drawable->load(&engine);
     auto node = std::make_shared<scene::Node>("Probe mesh");
     node->addComponent(new scene::DrawableComponent(drawable));
@@ -73,6 +77,8 @@ inline void runEditorToolsProbe(const std::shared_ptr<AppDelegate>& delegate, bg
     require(std::abs(drawable->material().roughness() - 0.17f) < 0.0001f && stage->document().dirty);
     require(drawable->materialDefinition().roughness() == drawable->material().roughness());
     require(drawable->material().albedo().r == albedo.r);
+    // Notification queues a scene rebind for the next stopped boundary.
+    delegate->prepareFrame();
 
     auto image = drawable->drawMaterial(0)->normalTexture()->imageResource();
     require(editor.queueTextureSettings(draw::TextureSlot::Normal, [](auto& settings)
@@ -81,8 +87,13 @@ inline void runEditorToolsProbe(const std::shared_ptr<AppDelegate>& delegate, bg
     }));
     delegate->prepareFrame();
     require(drawable->drawMaterial(0)->normalTexture()->imageResource() == image);
-    require(drawable->materialDefinition().normalTexture()->addressModeU() == base::Texture::AddressModeClampToEdge);
+    const auto normal = drawable->materialDefinition().normalTexture();
+    if (!normal || normal->addressModeU() != base::Texture::AddressModeClampToEdge)
+    {
+        throw std::runtime_error("Normal sampling edit did not reach the material definition: " + editor.error());
+    }
 
+    delegate->prepareFrame();
     delegate->duplicateSelection();
     delegate->prepareFrame();
     require(root->children().size() == 2);
@@ -90,11 +101,13 @@ inline void runEditorToolsProbe(const std::shared_ptr<AppDelegate>& delegate, bg
     require(copy != drawable && copy->mesh() != drawable->mesh());
     require(copy->drawMaterial(0)->normalTexture()->image() != image.get());
     const auto sourceX = drawable->mesh()->vertices.at(0).position.x;
+    delegate->prepareFrame();
     delegate->editGeometry(3);
     delegate->prepareFrame();
     require(std::abs(drawable->mesh()->vertices.at(0).position.x - sourceX * 0.01f) < 0.0001f);
     require(copy->mesh()->vertices.at(0).position.x == sourceX);
 
+    delegate->prepareFrame();
     unsigned staleCalls = 0;
     delegate->queueNodeEdit(node, [&staleCalls](auto&)
     {

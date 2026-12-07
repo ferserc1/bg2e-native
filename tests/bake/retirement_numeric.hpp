@@ -130,6 +130,8 @@ inline void runRetirementNumericProbe(draw::Engine& engine,
     auto occluder = std::make_shared<draw::Drawable>();
     occluder->setMesh(makeOverhangMesh());
     occluder->material().setAlbedo(base::Color::Red());
+    occluder->material().setDoubleSided(true);
+    occluder->material().setLightEmission(5.0f);
     occluder->load(&engine);
     auto overhang = std::make_shared<scene::Node>("Overhang");
     overhang->addComponent(std::make_shared<scene::DrawableComponent>(occluder));
@@ -167,6 +169,8 @@ inline void runRetirementNumericProbe(draw::Engine& engine,
     record();
     const auto gi = baker->readPixels();
     const auto& hdr = std::get<std::vector<float>>(gi.rgb);
+    // The lightmap stores a multiplier relative to the sky. Check color
+    // under the red emissive overhang, where the source differs from the sky.
     const auto i = at(.36f, .36f);
     if (hdr.size() != 64 * 64 * 3 ||
         !std::all_of(hdr.begin(), hdr.end(), [](float v)
@@ -175,7 +179,9 @@ inline void runRetirementNumericProbe(draw::Engine& engine,
         }) ||
         (std::abs(hdr[i] - hdr[i + 1]) <= .02f && std::abs(hdr[i + 1] - hdr[i + 2]) <= .02f))
     {
-        throw std::runtime_error("RTGI lost finite, independently colored RGB32F output");
+        throw std::runtime_error("RTGI lost finite, independently colored RGB32F output: " +
+            (hdr.size() == 64 * 64 * 3 ? std::to_string(hdr[i]) + ", " + std::to_string(hdr[i + 1]) +
+                ", " + std::to_string(hdr[i + 2]) : "unexpected pixel count"));
     }
     baker->cleanup();
     context.cleanup();

@@ -24,6 +24,7 @@
 #include <bg2e/geo/cube.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace bg2e::draw::tests {
@@ -54,6 +55,8 @@ inline void runComposerCloneProbe(Engine& engine, const std::filesystem::path& d
     const auto oldPosition = drawable->mesh()->vertices.at(0).position;
     cloned->mesh()->vertices.at(0).position.x += 2;
     cloned->reload();
+    cloned->materialDefinition().setRoughness(0.23f);
+    drawable->materialDefinition().setRoughness(0.81f);
     cloned->material().setRoughness(0.23f);
     drawable->material().setRoughness(0.81f);
     require(drawable->mesh()->vertices.at(0).position == oldPosition, "CPU clone edit changed original geometry");
@@ -65,10 +68,19 @@ inline void runComposerCloneProbe(Engine& engine, const std::filesystem::path& d
     auto loaded = db::loadScene(path, engine);
     auto first = loaded->rootNode()->children().at(0)->children().at(0)->drawable()->drawable();
     auto second = loaded->rootNode()->children().at(0)->children().at(1)->drawable()->drawable();
-    require(first->mesh()->vertices.at(0).position != second->mesh()->vertices.at(0).position &&
-        first->material().roughness() != second->material().roughness(), "Export merged independent cloned state");
-    require(original->drawable()->resourcePath().empty() && copy->drawable()->resourcePath().empty(),
-        "Complete export changed live source references");
+    const auto maxX = [](const Drawable& model)
+    {
+        const auto& vertices = model.mesh()->vertices;
+        return std::max_element(vertices.begin(), vertices.end(), [](const auto& a, const auto& b)
+        {
+            return a.position.x < b.position.x;
+        })->position.x;
+    };
+    require(maxX(*second) > maxX(*first), "Export merged independent cloned geometry");
+    require(first->material().roughness() != second->material().roughness(),
+        "Export merged independent cloned materials");
+    require(original->drawable()->resourcePath() != copy->drawable()->resourcePath(),
+        "Complete export assigned a shared source reference to independent clones");
     first->cleanup();
     second->cleanup();
     cloned->cleanup();

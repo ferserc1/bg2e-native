@@ -175,7 +175,14 @@ inline bool runOpaqueMotionProbe(Engine& engine, const std::filesystem::path& sh
             const auto expected = (i == 0 || i == 1 || i == 5) ? vectors[i] : reference[i];
             require(actual[i] == expected,"Opaque selector must preserve valid object vectors and camera fallback elsewhere");
             const std::array<uint16_t,2> cameraPixels{0x3c00,0x4000};
-            require(reference[i] == cameraPixels,"Camera fallback must retain pixel units, previous-current sign and framebuffer Y");
+            // The camera shader computes motion in float and stores it in binary16.
+            if (std::abs(int(reference[i][0]) - int(cameraPixels[0])) > 1 ||
+                std::abs(int(reference[i][1]) - int(cameraPixels[1])) > 1)
+            {
+                throw std::runtime_error("Unexpected camera motion at pixel " + std::to_string(i) +
+                    ", depth " + std::to_string(receiverDepth) + ", half bits (" +
+                    std::to_string(reference[i][0]) + ", " + std::to_string(reference[i][1]) + ")");
+            }
         }
     }
     opaque.cleanup();

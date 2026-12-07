@@ -369,6 +369,11 @@ TemporalSurfaceResult TemporalSurfacePass::record(const FrameContext& frame, con
     {
         description.format = _depthFormat;
         description.usage = DepthUsage;
+        const auto readbackUsage = DepthUsage | gpu::ImageUsage::TransferSrc;
+        if (_engine->device()->formatCapabilities(_depthFormat).supports(readbackUsage))
+        {
+            description.usage = readbackUsage;
+        }
         description.debugName = "draw temporal private opaque receiver depth";
         invocation->result.depth = _pool->image(frame.commandBuffer,description);
     }

@@ -33,6 +33,10 @@ function(bg2e_test_target name source)
         target_link_libraries(${name} PRIVATE ${BG2E_LIB_TARGET})
         if(WIN32)
             bg2e_stage_engine_runtime(APP_TARGET ${name} ENGINE_TARGET ${BG2E_LIB_TARGET})
+        elseif(APPLE)
+            get_filename_component(test_sdl_library_dir "${SDL2_LIBRARY}" DIRECTORY)
+            set_property(TARGET ${name} APPEND PROPERTY BUILD_RPATH
+                "${test_sdl_library_dir}" "${VULKAN_SDK}/lib")
         endif()
     endif()
     if(TEST_COMPOSER)
@@ -102,12 +106,12 @@ bg2e_cpp_test(geobuild_publication geobuild/publication/main.cpp GPU)
 set(interop_fixture "${CMAKE_CURRENT_BINARY_DIR}/scratch/wall-$<CONFIG>")
 bg2e_test_target(geobuild_interoperability geobuild/interoperability/main.cpp GPU COMPOSER)
 bg2e_register_test(geobuild_interoperability geobuild_interoperability gpu
-    @scratch@ FIXTURE_DIR "${interop_fixture}")
+    @scratch@/scene FIXTURE_DIR "${interop_fixture}")
 set_tests_properties(geobuild_interoperability PROPERTIES FIXTURES_SETUP geobuild_wall)
 bg2e_cpp_test(geobuild_volume_preview geobuild/volume_preview/main.cpp GPU COMPOSER
     ARGS "${BG2E_SHADER_DIR}")
 bg2e_cpp_test(geobuild_volume_publication geobuild/volume_publication/main.cpp GPU COMPOSER
-    ARGS "${interop_fixture}/original/wall.json" @scratch@)
+    ARGS "${interop_fixture}/scene/original/wall.json" @scratch@)
 set_tests_properties(geobuild_volume_publication PROPERTIES FIXTURES_REQUIRED geobuild_wall)
 add_test(NAME geobuild_interoperability_cleanup
     COMMAND ${CMAKE_COMMAND} -E rm -rf "${interop_fixture}")
@@ -163,6 +167,10 @@ foreach(probe IN ITEMS bake_contracts bake_output bake_publication bake_uv_contr
 endforeach()
 
 bg2e_test_target(test_device_probes device_probes.cpp GPU)
+if(APPLE)
+    target_include_directories(test_device_probes SYSTEM PRIVATE
+        "${PROJECT_SOURCE_DIR}/lib/third_party/metal-cpp")
+endif()
 foreach(probe IN ITEMS bake_assembly draw_acceleration_reuse draw_bindings draw_composer_clone
     draw_deferred_composition draw_denoise draw_drawable_resources draw_environment draw_environment_sdr
     draw_resource_io draw_resource_pools
@@ -174,7 +182,8 @@ foreach(probe IN ITEMS bake_assembly draw_acceleration_reuse draw_bindings draw_
         "${BG2E_SHADER_DIR}" @scratch@)
 endforeach()
 bg2e_register_test(draw_db_load test_device_probes gpu draw_db_load "${test_backend}"
-    "${BG2E_SHADER_DIR}" @scratch@ "${ASSETS_PATH}/test-scene/test-scene.json")
+    "${BG2E_SHADER_DIR}" @scratch@ "${interop_fixture}/scene/original/wall.json")
+set_tests_properties(draw_db_load PROPERTIES FIXTURES_REQUIRED geobuild_wall)
 
 bg2e_test_target(test_gpu_mrt gpu/mrt_probe/main.cpp GPU)
 set(mrt_shader_dir "${CMAKE_CURRENT_BINARY_DIR}/mrt-shaders")

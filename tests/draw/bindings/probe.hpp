@@ -62,7 +62,7 @@ inline void runDrawQueueProbe(Engine& engine)
     parent->addChild(child);
     auto disabled = std::make_shared<scene::Node>("disabled");
     disabled->setDisabled(true);
-    disabled->addComponent(new scene::DrawableComponent(drawable));
+    disabled->addComponent(new scene::DrawableComponent(drawable->clone()));
     root->addChild(disabled);
     auto light = std::make_shared<scene::Node>("light");
     light->addComponent(new scene::TransformComponent(glm::translate(glm::mat4{1}, glm::vec3(1, 0, 0))));
@@ -105,7 +105,9 @@ inline void runDrawQueueProbe(Engine& engine)
     drawable->material(1).setIsSolid(true);
     auto far = std::make_shared<scene::Node>("far instance");
     far->addComponent(new scene::TransformComponent(glm::translate(glm::mat4{1}, glm::vec3(20, 0, 0))));
-    far->addComponent(new scene::DrawableComponent(drawable));
+    auto farDrawable = drawable->clone();
+    farDrawable->load(&engine);
+    far->addComponent(new scene::DrawableComponent(farDrawable));
     parent->addChild(far);
     RenderQueue mixed;
     visitor.enqueue(root.get(), engine, mixed);
@@ -137,6 +139,7 @@ inline void runDrawQueueProbe(Engine& engine)
         throw std::runtime_error("Failed extraction changed the last complete snapshot");
     }
     drawable->setSubmeshVisibility(false, 1);
+    farDrawable->setSubmeshVisibility(false, 1);
     visitor.enqueue(root.get(), engine, mixed);
     if (mixed.items().size() != 2)
     {

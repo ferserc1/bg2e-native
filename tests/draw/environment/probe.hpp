@@ -215,7 +215,10 @@ inline void runSdrEnvironmentProbe(Engine& engine, const std::filesystem::path& 
                             const float expected = channel < 3 ? linear[channel] * scale : 1.0f;
                             if (std::abs(environmentProbeHalf(half) - expected) > 0.001f + 0.02f * expected)
                             {
-                                throw std::runtime_error("SDR environment channel/linearization/energy regression");
+                                throw std::runtime_error("SDR environment channel/linearization/energy regression: mip " +
+                                    std::to_string(mip) + ", face " + std::to_string(face) + ", channel " +
+                                    std::to_string(channel) + ", expected " + std::to_string(expected) +
+                                    ", received " + std::to_string(environmentProbeHalf(half)));
                             }
                         }
                     }

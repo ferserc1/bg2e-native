@@ -95,16 +95,15 @@ inline void checkDeferredReceiverDepth(const CountingGBuffer& pass)
     {
         throw std::runtime_error("Deferred receiver probe requires captured D32 scratch depth");
     }
-    std::vector<uint8_t> bytes;
-    pass.receiverDepth->readPixels(bytes,{},gpu::ImageLayout::ShaderReadOnly);
+    std::vector<float> depths;
+    pass.receiverDepth->readPixelsDepth32(depths, gpu::ImageLayout::ShaderReadOnly);
     const auto extent = pass.receiverDepth->size();
-    const size_t center = (size_t(extent.height/2)*extent.width + extent.width/2)*sizeof(float);
-    if (bytes.size() != size_t(extent.width)*extent.height*sizeof(float))
+    const size_t center = size_t(extent.height/2)*extent.width + extent.width/2;
+    if (depths.size() != size_t(extent.width)*extent.height)
     {
         throw std::runtime_error("Deferred receiver depth readback extent differs");
     }
-    float depth = 0;
-    std::memcpy(&depth,bytes.data()+center,sizeof(depth));
+    const float depth = depths[center];
     if (!std::isfinite(depth) || std::abs(depth-0.2f) > 1e-5f)
     {
         throw std::runtime_error("Transparent lighting depth describes the opaque background instead of the receiver");

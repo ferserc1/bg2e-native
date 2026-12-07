@@ -29,6 +29,7 @@
 #include <array>
 #include <fstream>
 #include <iterator>
+#include <source_location>
 #include <stdexcept>
 
 namespace bg2e::draw::tests {
@@ -36,11 +37,11 @@ namespace bg2e::draw::tests {
 // submissions, using an existing disposable directory. Nothing is auto-run.
 inline void runCompleteResourceIoProbe(Engine& engine, const std::filesystem::path& directory)
 {
-    auto require = [](bool value)
+    auto require = [](bool value, std::source_location where = std::source_location::current())
     {
         if (!value)
         {
-            throw std::runtime_error("Complete resource IO probe failed");
+            throw std::runtime_error("Complete resource IO probe failed at line " + std::to_string(where.line()));
         }
     };
     const std::string name = "Model \"quoted\" \\ path\n";
@@ -84,7 +85,7 @@ inline void runCompleteResourceIoProbe(Engine& engine, const std::filesystem::pa
     require(live->materialAttributes().isUpdated());
     const auto path = directory / "resource-round-trip.json";
     require(db::saveScene(node.get(), engine, path));
-    require(node->getComponent<scene::DrawableComponent>()->resourcePath().empty());
+    require(std::filesystem::is_regular_file(node->getComponent<scene::DrawableComponent>()->resourcePath()));
     auto loaded = db::loadScene(path, engine);
     auto output = loaded->rootNode()->children().at(0)->getComponent<scene::DrawableComponent>()->drawable();
     const auto& material = output->material(0);
@@ -141,7 +142,7 @@ inline void runCompleteResourceIoProbe(Engine& engine, const std::filesystem::pa
     db::SceneSaveReport report;
     require(db::saveScene(node.get(), engine, path, nullptr, report));
     require(!report.warnings.empty() && report.error.empty());
-    require(node->getComponent<scene::DrawableComponent>()->resourcePath().empty());
+    require(std::filesystem::is_regular_file(node->getComponent<scene::DrawableComponent>()->resourcePath()));
     auto recovered = db::loadScene(path, engine);
     require(recovered->rootNode()->children().size() == 1);
 

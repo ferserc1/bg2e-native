@@ -119,6 +119,7 @@ std::shared_ptr<const EnvironmentResources> EnvironmentGenerator::build(const st
         {
             throw std::runtime_error("Device cannot upload the linear environment format");
         }
+        _configuration.sphere->cleanup();
         _configuration.sphere->setSourceSrgb(srgbSource);
         source = device->createImage({.size = {pixels->width(), pixels->height()}, .format = format, .usage = usage,
             .minMipSize = 0u,
@@ -144,6 +145,10 @@ std::shared_ptr<const EnvironmentResources> EnvironmentGenerator::build(std::sha
     if (!linearEquirectangular)
     {
         throw std::invalid_argument("Explicit environment image cannot be null; use an empty path for default sky");
+    }
+    if (_configuration.sphere)
+    {
+        _configuration.sphere->cleanup();
     }
     auto result = generate(std::move(linearEquirectangular));
     _rebuildRequested = false;

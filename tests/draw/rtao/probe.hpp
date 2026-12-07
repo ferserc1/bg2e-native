@@ -72,6 +72,7 @@ inline bool runRTAOProbe(Engine& engine, const std::filesystem::path& shaderRoot
         auto drawable = std::make_shared<Drawable>();
         drawable->setMesh(mesh);
         drawable->material().setIsTransparent(transparent);
+        drawable->material().setDoubleSided(true);
         drawable->setRayTracingEnabled(!transparent);
         drawable->load(&engine);
         auto node = std::make_shared<scene::Node>("AO plane");

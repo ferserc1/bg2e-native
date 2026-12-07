@@ -85,17 +85,21 @@ int main(int argc, char** argv)
                 loop.setDelegate(delegate);
                 loop.init(&engine);
                 loop.initScene();
+                loop.frame(1.0f / 60.0f);
                 model_edit::tests::runEditorToolsProbe(delegate, engine);
                 loop.cleanup();
             }
             else if (probe == "draw_update_synchronization")
             {
+                draw::RendererConfiguration configuration;
+                configuration.upscaler = std::make_shared<draw::ResamplingUpscaler>();
                 auto delegate = std::make_shared<draw::DefaultRenderLoopDelegate>(
-                    std::make_unique<draw::RendererDeferred>(std::filesystem::path(argv[3])));
+                    std::make_unique<draw::RendererDeferred>(std::filesystem::path(argv[3])), configuration);
                 draw::RenderLoop loop;
                 loop.setDelegate(delegate);
                 loop.init(&engine);
                 loop.initScene();
+                loop.frame(1.0f / 60.0f);
                 const bool passed = draw::tests::runUpdateSynchronizationProbe(*delegate);
                 loop.cleanup();
                 if (!passed)

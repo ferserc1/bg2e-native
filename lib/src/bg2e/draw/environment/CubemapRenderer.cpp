@@ -122,8 +122,10 @@ void CubemapRenderer::setSourceSrgb(bool value)
 
 std::shared_ptr<gpu::Image> CubemapRenderer::generate(Engine& engine, std::shared_ptr<gpu::Image> source)
 {
+    const bool sourceSrgb = _sourceSrgb;
     cleanup();
     setSource(std::move(source));
+    _sourceSrgb = sourceSrgb;
     initialize(engine, {});
     engine.device()->immediateSubmit([this](gpu::CommandBuffer* command)
     {
@@ -138,8 +140,10 @@ void CubemapRenderer::initialize(Engine& engine, const pipeline::LayerConfigurat
         throw std::logic_error("Clean up environment pass before changing engines");
     }
     auto source = _source;
+    const bool sourceSrgb = _sourceSrgb;
     cleanup();
     _source = std::move(source);
+    _sourceSrgb = sourceSrgb;
     _realized = _settings;
     if (_kind == GenerationKind::ProceduralSky && _realized.solar.enabled)
     {

@@ -179,14 +179,12 @@ inline bool runTemporalFootprintProbe(Engine& engine, const std::filesystem::pat
         auto previousTokens = currentTokens;
         const std::array<size_t,4> centers{0,2,6,8};
         uint32_t count = 0;
-        float sum = 0;
         for (uint32_t tap = 0; tap < 4; ++tap)
         {
             previousTokens[centers[tap]] = (mask & (1u << tap)) ? 7u : 8u;
             if (mask & (1u << tap))
             {
                 ++count;
-                sum += oldFloats[tap];
             }
         }
         const auto first = render(oldValues,previousTokens);
@@ -201,35 +199,50 @@ inline bool runTemporalFootprintProbe(Engine& engine, const std::filesystem::pat
         const auto second = render({0x3a00,0x3a00,0x3a00,0x3a00},currentTokens);
         const auto pixels = read(*second.signal.image);
         require(pixels.size() == 4,"Footprint signal must remain at reduced resolution");
-        // V4 sees four matching constant-current neighbors: clipping resolves .75.
-        const float reference = adaptive || !count ? 0.75f : (0.75f+sum/float(count))*0.5f;
-        for (auto value : pixels)
-        {
-            require(std::abs(half(value)-reference) < 0.001f,"Validated scalar taps must renormalize without invalid colors");
-        }
+        std::vector<uint16_t> momentPixels;
         if (moments)
         {
             require(bool(second.moments),"Selected v5 must retain a per-key moment image");
-            const auto values = read(*second.moments);
-            require(values.size() == 8,"Moments must be RG16F at reduced signal extent");
+            momentPixels = read(*second.moments);
+            require(momentPixels.size() == 8,"Moments must be RG16F at reduced signal extent");
+        }
+        for (size_t pixel = 0; pixel < pixels.size(); ++pixel)
+        {
+            // The motion offset starts at the snapped 3x3 receiver pixel,
+            // while bilinear reconstruction starts at the 2x2 signal center.
+            const float x = pixel % 2 == 0 ? 2.0f / 3.0f : 1.0f / 3.0f;
+            const float y = pixel / 2 == 0 ? 2.0f / 3.0f : 1.0f / 3.0f;
+            const std::array weights{(1-x)*(1-y), x*(1-y), (1-x)*y, x*y};
+            float support = 0;
+            float sum = 0;
             float secondSum = 0;
-            for (uint32_t tap = 0; tap < 4; ++tap)
+            for (size_t tap = 0; tap < weights.size(); ++tap)
             {
                 if (mask & (1u << tap))
                 {
-                    secondSum += oldFloats[tap]*oldFloats[tap];
+                    support += weights[tap];
+                    sum += weights[tap] * oldFloats[tap];
+                    secondSum += weights[tap] * oldFloats[tap] * oldFloats[tap];
                 }
             }
-            const float oldMean = count ? sum/float(count) : 0.75f;
-            const float delta = std::abs(oldMean-0.75f);
-            const float reaction = std::clamp((delta-0.003f)/(delta+0.003f+1e-6f),0.0f,1.0f);
-            const float alpha = count ? std::max({0.5f,1.0f-float(count)/4,reaction}) : 1.0f;
-            const float mean = alpha*0.75f+(1-alpha)*oldMean;
-            const float secondMoment = alpha*0.5625f+(1-alpha)*(count ? secondSum/float(count) : 0.5625f);
-            for (size_t pixel = 0; pixel < 4; ++pixel)
+            const float oldMean = support > 0 ? sum / support : 0.75f;
+            const float reference = adaptive ? 0.75f : (0.75f + oldMean) * 0.5f;
+            if (std::abs(half(pixels[pixel]) - reference) >= 0.001f)
             {
-                require(std::abs(half(values[pixel*2])-mean) < 0.002f &&
-                    std::abs(half(values[pixel*2+1])-secondMoment) < 0.002f,
+                throw std::runtime_error("Incorrect temporal footprint for mask " + std::to_string(mask) +
+                    ", pixel " + std::to_string(pixel) + ": expected " + std::to_string(reference) +
+                    ", received " + std::to_string(half(pixels[pixel])));
+            }
+            if (moments)
+            {
+                const float delta = std::abs(oldMean - 0.75f);
+                const float reaction = std::clamp((delta - 0.003f) / (delta + 0.003f + 1e-6f), 0.0f, 1.0f);
+                const float alpha = support > 0 ? std::max({0.5f, 1.0f - support, reaction}) : 1.0f;
+                const float mean = alpha * 0.75f + (1 - alpha) * oldMean;
+                const float oldSecondMoment = support > 0 ? secondSum / support : 0.5625f;
+                const float secondMoment = alpha * 0.5625f + (1 - alpha) * oldSecondMoment;
+                require(std::abs(half(momentPixels[pixel * 2]) - mean) < 0.002f &&
+                    std::abs(half(momentPixels[pixel * 2 + 1]) - secondMoment) < 0.002f,
                     "Moments must use exactly the valid color taps, normalized weights and effective alpha");
             }
         }

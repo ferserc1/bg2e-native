@@ -128,9 +128,9 @@ inline bool runTracingTableProbe(Engine& engine)
     movedQueue.enqueue(*second, a, 0, glm::mat4(1));
     movedQueue.enqueue(*third, a, 0, glm::mat4(1));
     const auto transformed = resources.prepare(movedQueue, 2);
-    require(transformed->materialBuffer == snapshot->materialBuffer && transformed->shadowInstances == snapshot->shadowInstances &&
+    require(transformed->materialBuffer == snapshot->materialBuffer && transformed->shadowInstances != snapshot->shadowInstances &&
         transformed->instances.front().model[3].x == 4 && snapshot->instances.front().model[3].x == 0,
-        "Transform edits must preserve material and alpha generations without mutating previous instances");
+        "Transform edits must preserve materials and update shadow transforms without mutating previous instances");
 
     RenderQueue revisionsQueue;
     revisionsQueue.beginFrame(engine);
@@ -145,6 +145,8 @@ inline bool runTracingTableProbe(Engine& engine)
         "Different captured effective revisions of one entity must retain distinct derived entries");
     a->material().setRoughness(originalRoughness);
 
+    extract();
+    const auto restoredTransforms = resources.prepare(queue, 2);
     b->material().setRoughness(0.123f);
     extract();
     const auto edited = resources.prepare(queue, 2);
@@ -152,7 +154,7 @@ inline bool runTracingTableProbe(Engine& engine)
         edited->materials[1].values.factors.y == snapshot->materials[1].values.factors.y &&
         snapshot->materials[0].values.factors.y != 0.123f,
         "Independent material edits must not change A or retained snapshots");
-    require(edited->materialBuffer != snapshot->materialBuffer && edited->shadowInstances == snapshot->shadowInstances &&
+    require(edited->materialBuffer != snapshot->materialBuffer && edited->shadowInstances == restoredTransforms->shadowInstances &&
         edited->images.data() == snapshot->images.data(),
         "Scalar edits must create immutable material buffers while retaining native resource tables and alpha metadata");
     const auto layout = device.createPipelineLayout(tracingBindingLayout(6));

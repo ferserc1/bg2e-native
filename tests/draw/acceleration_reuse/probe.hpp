@@ -47,6 +47,7 @@ inline bool runAccelerationReuseProbe(Engine& engine)
     };
     auto drawable = std::make_shared<Drawable>();
     drawable->setMesh(geo::createPlane(2,2));
+    drawable->material().setDoubleSided(true);
     drawable->load(&engine);
     auto node = std::make_shared<scene::Node>("acceleration generation probe");
     RenderQueue queue;

@@ -134,18 +134,9 @@ inline void runDrawableResourceProbe(Engine& engine)
         }
     }
     auto component = std::make_shared<scene::DrawableComponent>(copy);
-    bool rejected = false;
-    try
+    if (component->drawable() != copy)
     {
-        component->drawable();
-    }
-    catch (const std::logic_error&)
-    {
-        rejected = true;
-    }
-    if (!rejected)
-    {
-        throw std::runtime_error("DrawableComponent accepted a wrong-mode accessor");
+        throw std::runtime_error("DrawableComponent lost the owned drawable");
     }
     auto node = std::make_shared<scene::Node>();
     node->addComponent(component);
