@@ -150,7 +150,8 @@ void Instance::create(SDL_Window* sdlWindow)
 #endif
 
     auto debugCreateInfo = Info::debugMessengerCreateInfo(bg2e_mainDebugCallback);
-    if (base::Log::isDebug() && Instance::s_debugLayerAvailable)
+    if (base::Log::isDebug() && Instance::s_debugLayerAvailable &&
+        std::find(_availableExtensions.begin(), _availableExtensions.end(), VK_EXT_DEBUG_UTILS_EXTENSION_NAME) != _availableExtensions.end())
     {
         createInfo.pNext = reinterpret_cast<VkDebugUtilsMessengerCreateInfoEXT*>(&debugCreateInfo);
     }
@@ -165,7 +166,7 @@ void Instance::create(SDL_Window* sdlWindow)
     VK_ASSERT(detail::diagnosticResult("vk", "vkCreateInstance", vkCreateInstance(&createInfo, nullptr, &_instance)));
     bg2e_deep_trace("vk", "instance.create.return", "instance=" << _diagnosticIdentity.value);
 
-    if (base::Log::isDebug() && Instance::s_debugLayerAvailable)
+    if (createInfo.pNext != nullptr)
     {
         VK_ASSERT(detail::diagnosticResult("vk", "createDebugMessenger", createDebugMessenger()));
     }
@@ -210,7 +211,8 @@ void Instance::create()
 #endif
 
     auto debugCreateInfo = Info::debugMessengerCreateInfo(bg2e_mainDebugCallback);
-    if (base::Log::isDebug() && Instance::s_debugLayerAvailable)
+    if (base::Log::isDebug() && Instance::s_debugLayerAvailable &&
+        std::find(_availableExtensions.begin(), _availableExtensions.end(), VK_EXT_DEBUG_UTILS_EXTENSION_NAME) != _availableExtensions.end())
     {
         createInfo.pNext = reinterpret_cast<VkDebugUtilsMessengerCreateInfoEXT*>(&debugCreateInfo);
     }
@@ -225,7 +227,7 @@ void Instance::create()
     VK_ASSERT(detail::diagnosticResult("vk", "vkCreateInstance", vkCreateInstance(&createInfo, nullptr, &_instance)));
     bg2e_deep_trace("vk", "instance.create.return", "instance=" << _diagnosticIdentity.value);
 
-    if (base::Log::isDebug() && Instance::s_debugLayerAvailable)
+    if (createInfo.pNext != nullptr)
     {
         VK_ASSERT(detail::diagnosticResult("vk", "createDebugMessenger", createDebugMessenger()));
     }
@@ -282,13 +284,13 @@ bool Instance::getRequiredLayers(std::vector<const char*>& requiredLayers) const
         }
     }
 
-    if (base::Log::isDebug() && !Instance::s_debugLayerAvailable)
-    {
-        bg2e_log_warning << "Warning: VK_LAYER_KHRONOS_validation layer not present" << bg2e_log_end;
-    }
-    else
+    if (Instance::s_debugLayerAvailable)
     {
         requiredLayers.push_back("VK_LAYER_KHRONOS_validation");
+    }
+    else if (base::Log::isDebug())
+    {
+        bg2e_log_warning << "Warning: VK_LAYER_KHRONOS_validation layer not present" << bg2e_log_end;
     }
     return true;
 }
