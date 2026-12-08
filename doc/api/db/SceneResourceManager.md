@@ -105,3 +105,6 @@ separate operations. See [ownership architecture](../../architecture/drawable_ca
 
 For the file references emitted by drawable components and BG2 materials, see the
 [drawable scene format](DrawableSceneFormat.md).
+
+For a catalog and its sibling resource directory, see
+[LibraryResourceManager](Library.md#resource-analysis-and-cleanup).

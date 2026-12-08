@@ -313,9 +313,11 @@ void AppDelegate::processImports()
                 }
                 record = slot;
             }
+            const auto label = job->request.fromLibrary ? "Insert Library Model" :
+                std::string(previous ? "Reimport " : "Import ") + candidate->name();
             auto placement = std::make_unique<command::scene::EditNodes>(_stage, _selection,
                 previous ? command::scene::NodeEdit::Replace : command::scene::NodeEdit::Insert,
-                std::vector{candidate}, parent, std::string(previous ? "Reimport " : "Import ") + candidate->name(), previous);
+                std::vector{candidate}, parent, label, previous);
             const auto expected = job->sourceState;
             const auto generation = job->documentGeneration;
             const auto key = job->key;

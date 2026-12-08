@@ -20,6 +20,7 @@
 #include "actions/ActionRegistry.hpp"
 #include "workspaces/common/SettingsWindows.hpp"
 #include "workspaces/common/WorkspaceSlots.hpp"
+#include "workspaces/library/LibraryWorkspace.hpp"
 #include "workspaces/scene/SceneWorkspace.hpp"
 
 #include <bg2e/app/MainLoop.hpp>
@@ -34,10 +35,12 @@ namespace bg2e_composer {
 EditorUi::EditorUi(const std::shared_ptr<AppDelegate>& delegate)
     : _delegate(delegate),
       _settings(std::make_shared<workspaces::common::SettingsWindows>(delegate)),
-      _scene(std::make_shared<workspaces::scene::SceneWorkspace>(delegate, _settings))
+      _scene(std::make_shared<workspaces::scene::SceneWorkspace>(delegate, _settings)),
+      _library(std::make_shared<workspaces::library::LibraryWorkspace>(delegate, _scene->libraryState()))
 {
     _workspaces.registerWorkspace(workspaces::SceneSlot, _scene->layout());
     _workspaces.registerWorkspace(workspaces::GeometryBuilderSlot, _volume);
+    _workspaces.registerWorkspace(workspaces::LibrarySlot, _library->layout());
 }
 
 void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session)
@@ -47,6 +50,7 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
 
     _settings->init(*session);
     _scene->init(engine, session, uiWidth(), uiHeight());
+    _library->init(*session, uiWidth(), uiHeight());
     _volumeToolbar.setTitle("Volume tools");
     _volumeToolbar.options.noClose = true;
     _volumeTools.setTitle("Volume");
@@ -117,6 +121,7 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
 
     actions::ActionRegistry(_workspaces, *this).registerActions();
     _scene->configureToolbar(_workspaces);
+    _library->configureToolbar(_workspaces);
     _workspaces.configureToolbar(workspaces::GeometryBuilderSlot, _volumeToolbar,
         {.left = {}, .right = {"volume.cancel", "volume.apply"}},
         bg2e::base::PlatformTools::settingsPath() / workspaces::GeometryBuilderToolbarPreferences);
@@ -154,7 +159,8 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
     {
         return true;
     }
-    if (destination != workspaces::SceneSlot || !_scene->layout().isValid())
+    if ((destination != workspaces::SceneSlot && destination != workspaces::LibrarySlot) ||
+        uiWidth() == 0 || uiHeight() == 0 || !_library->available())
     {
         return false;
     }
@@ -162,6 +168,10 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
     const auto delegate = _delegate.lock();
     if (delegate && delegate->volumeSessionActive())
     {
+        if (destination != workspaces::SceneSlot)
+        {
+            return false;
+        }
         delegate->cancelVolume();
         return true;
     }
@@ -169,16 +179,18 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
         [weak = weak_from_this(), destination]() -> std::function<void()>
         {
             auto ui = weak.lock();
-            if (!ui || !ui->_scene->layout().isValid() || ui->_workspaces.activeSlot() == destination)
+            const auto delegate = ui ? ui->_delegate.lock() : nullptr;
+            if (!ui || !delegate || !ui->_library->available() || ui->_workspaces.activeSlot() == destination)
             {
                 return {};
             }
-            // SceneSlot was registered at construction and cannot be removed.
-            return [ui = std::move(ui), destination]
+            return [ui = std::move(ui), delegate, destination]
             {
                 ui->_workspaces.activate(destination);
+                delegate->setLibraryWorkspaceActive(destination == workspaces::LibrarySlot);
+                ui->_releaseWorkspaceFocus = true;
             };
-        });
+        }, command::WorkspaceHistory::Preserve);
 }
 
 void EditorUi::drawUI()
@@ -219,6 +231,10 @@ void EditorUi::drawUI()
     else if (_workspaces.activeWorkspace() == &_scene->layout())
     {
         _scene->draw(uiWidth(), uiHeight());
+    }
+    else if (_workspaces.activeWorkspace() == &_library->layout())
+    {
+        _library->draw(uiWidth(), uiHeight());
     }
     _settings->drawInterface();
     _about.draw();

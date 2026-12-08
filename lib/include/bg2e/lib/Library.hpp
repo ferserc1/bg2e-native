@@ -28,6 +28,10 @@
 #include <string_view>
 #include <vector>
 
+namespace bg2e::db {
+class LibraryEditSession;
+}
+
 namespace bg2e::lib {
 
 namespace detail {
@@ -71,6 +75,24 @@ class BG2E_API ResourceReference {
     std::filesystem::path _libraryDirectory;
 };
 
+class Node;
+
+// Non-owning edit target for use on the catalog's owning thread.
+class BG2E_API NodeHandle {
+  public:
+    NodeHandle() = default;
+
+    // Returns nullptr after removal, including removal of an ancestor or catalog.
+    // Re-inserting a removed node does not revive its previous handles.
+    Node* get() const;
+
+  private:
+    friend class Node;
+    explicit NodeHandle(const std::shared_ptr<Node*>& target);
+
+    std::weak_ptr<Node*> _target;
+};
+
 class BG2E_API Node {
   public:
     virtual ~Node() = default;
@@ -85,16 +107,21 @@ class BG2E_API Node {
     const ResourceReference& icon() const { return _icon; }
     const std::shared_ptr<json::JsonNode>& metadata() const { return _metadata; }
 
+    // An empty UUID requests a fresh generated UUID.
+    void setUuid(std::string uuid);
     void setId(std::string id);
     void setName(std::string name);
     void setHidden(bool hidden);
     void setIcon(ResourceReference icon);
     void setMetadata(std::shared_ptr<json::JsonNode> metadata);
 
+    NodeHandle handle();
+
   private:
     friend class GroupNode;
     friend class ModelNode;
     friend class MaterialNode;
+    friend class NodeList;
     friend struct detail::LibraryCodec;
     explicit Node(NodeType type);
 
@@ -105,6 +132,7 @@ class BG2E_API Node {
     bool _hidden = false;
     ResourceReference _icon;
     std::shared_ptr<json::JsonNode> _metadata;
+    std::shared_ptr<Node*> _handleTarget;
 };
 
 // Owns ordered nodes. References remain stable when their owning pointers move.
@@ -125,6 +153,9 @@ class BG2E_API NodeList {
 
     friend class Library;
     friend class GroupNode;
+    friend class bg2e::db::LibraryEditSession;
+
+    static void invalidateHandles(Node& node);
 
     const Node* _owner;
     std::vector<std::unique_ptr<Node>> _nodes;
@@ -149,6 +180,8 @@ class BG2E_API ModelNode final : public Node {
     void setFile(ResourceReference file);
 
   private:
+    friend struct detail::LibraryCodec;
+
     ResourceReference _file;
 };
 

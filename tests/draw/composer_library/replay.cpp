@@ -1,0 +1,244 @@
+/*
+ *    business grade graphic engine (bg2 engine)
+ *    Copyright (C) 2026  Fernando Serrano Carpena
+ *
+ *    This program is free software: you can redistribute it and/or modify
+ *    it under the terms of the GNU General Public License as published by
+ *    the Free Software Foundation, either version 3 of the License, or
+ *    (at your option) any later version.
+ *
+ *    This program is distributed in the hope that it will be useful,
+ *    but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *    GNU General Public License for more details.
+ *
+ *    You should have received a copy of the GNU General Public License
+ *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <StageScene.hpp>
+#include <command/material/MaterialCommands.hpp>
+#include <command/scene/ImportCommand.hpp>
+
+#include <bg2e/app/OffscreenApplication.hpp>
+#include <bg2e/db/LibraryEditSession.hpp>
+#include <bg2e/db/library.hpp>
+#include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/scene/DrawableInstanceComponent.hpp>
+
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <utility>
+
+namespace {
+namespace fs = std::filesystem;
+using namespace bg2e;
+using namespace bg2e_composer;
+
+void require(bool condition, const char* message)
+{
+    if (!condition)
+    {
+        throw std::runtime_error(message);
+    }
+}
+
+void applied(app::CommandResult result)
+{
+    if (result.status != app::CommandStatus::Applied)
+    {
+        throw std::runtime_error("Expected a published history command: " + std::string(result.message));
+    }
+}
+
+void replay(draw::Engine& engine, const fs::path& fixture, const fs::path& scratch)
+{
+    auto dispatcher = std::make_shared<command::Dispatcher>(1, true,
+        [](auto, auto*, auto run, auto) { run(); }, [](const auto&) {}, [](auto) {});
+    auto stage = std::make_shared<StageScene>(&engine);
+    stage->create(dispatcher);
+    auto root = stage->document().root;
+    auto selection = std::make_shared<manipulation::SelectionManager>(&engine);
+    auto& history = dispatcher->history();
+
+    const auto catalogPath = scratch / "replay.json";
+    const auto resources = scratch / "replay";
+    fs::create_directories(resources);
+    const auto modelFile = resources / "Plane.bg2";
+    const auto textureFile = resources / "white_texture.png";
+    const auto modelTextureFile = resources / "model-texture.png";
+    fs::copy_file(fixture / "white_texture.png", modelTextureFile);
+    fs::copy_file(fixture / "white_texture.png", textureFile);
+    auto mesh = std::unique_ptr<db::Bg2Mesh>(db::loadMeshBg2(fixture / "Plane.bg2"));
+    mesh->materials.at(0).setAlbedoTexture(std::make_shared<base::Texture>(modelTextureFile));
+    db::storeMeshBg2(modelFile, mesh.get());
+
+    lib::Library catalog;
+    auto model = std::make_unique<lib::ModelNode>();
+    model->setId("plane");
+    model->setFile(lib::ResourceReference(modelFile));
+    catalog.root().append(std::move(model));
+    auto material = std::make_unique<lib::MaterialNode>();
+    material->setId("white");
+    material->setMaterialModifier(utils::MaterialModifier(
+        R"({"roughness":0.2,"albedoTexture":"white_texture.png"})", resources));
+    catalog.root().append(std::move(material));
+    db::saveLibrary(catalog, catalogPath);
+
+    auto loaded = db::loadLibrary(catalogPath);
+    const auto& modelNode = static_cast<const lib::ModelNode&>(loaded.library.root().at(0));
+    auto candidate = stage->prepareImport(modelNode.file().resolvedPath());
+    stage->placeNewNode(*candidate, *root);
+    auto drawableNode = candidate->children().front();
+    auto* drawable = drawableNode->drawable();
+    require(drawable && drawable->resourcesLoaded(), "Library model was not realized");
+    const auto geometry = drawable->geometry();
+    const auto modelImage = drawable->drawMaterial(0)->texture(draw::TextureSlot::Albedo)->imageResource();
+    auto placement = std::make_unique<command::scene::EditNodes>(stage, selection,
+        command::scene::NodeEdit::Insert, std::vector{candidate}, root, "Insert Library Model");
+    auto validate = [modelFile] { return fs::is_regular_file(modelFile); };
+    applied(history.execute(std::make_unique<command::scene::ApplyImport>(
+        std::move(placement), nullptr, candidate, validate)));
+
+    const auto exportDirectory = scratch / "staged-export";
+    fs::create_directory(exportDirectory);
+    const auto exported = exportDirectory / "model.bg2";
+    require(stage->exportModels({drawableNode}, exported, false), "Scene drawable could not be staged for the catalog");
+    const auto exportedCatalog = scratch / "exported.json";
+    db::saveLibrary(lib::Library{}, exportedCatalog);
+    db::LibraryEditSession edit(exportedCatalog);
+    const auto plan = edit.planImport({{exported, "Exported plane"}});
+    const auto imported = edit.importModels(std::nullopt, plan);
+    const auto* entry = dynamic_cast<const lib::ModelNode*>(imported.added.at(0).get());
+    require(entry && entry->name() == "Exported plane" && entry->id() == "EXPORTED_PLANE" &&
+        entry->file().path() == fs::path("Exported plane") / "model.bg2" && history.undoCount() == 1,
+        "Scene export did not create an independent, named catalog entry");
+    const auto dependencies = db::meshTexturePaths(entry->file().resolvedPath());
+    require(dependencies.size() == 1 && fs::is_regular_file(dependencies.front()) &&
+        dependencies.front().parent_path() == entry->file().resolvedPath().parent_path(),
+        "The exported model's texture was not copied into its library directory");
+
+    applied(history.undo());
+    require(!candidate->parent(), "Undo did not detach the imported branch");
+    fs::remove(modelFile);
+    fs::remove(modelTextureFile);
+    applied(history.redo());
+    require(candidate->parent() == root.get() && drawable->geometry() == geometry && drawable->resourcesLoaded() &&
+        drawable->drawMaterial(0)->texture(draw::TextureSlot::Albedo)->imageResource() == modelImage,
+        "Redo did not reuse the original realized model");
+
+    // A new instance independently initializes its own authored materials.
+    fs::copy_file(fixture / "white_texture.png", modelTextureFile);
+    auto instanceNode = std::make_shared<scene::Node>("Instance");
+    root->addChild(instanceNode);
+    auto instance = std::make_shared<scene::DrawableInstanceComponent>();
+    instanceNode->addComponent(instance);
+    const auto handle = drawable->resourceHandle();
+    require(handle.valid() && instance->setResource(*handle.context(), handle).ok(),
+        "Could not create an instance of the imported geometry");
+    auto initialInstance = instance->effectiveMaterial(0);
+    initialInstance.setRoughness(0.65f);
+    instance->setMaterial(initialInstance);
+    instance->loadResources(engine);
+    stage->prepareTools(instanceNode);
+    auto ownerLive = drawable->drawMaterial(0);
+    auto instanceLive = instance->drawMaterial(0);
+    const auto ownerBefore = ownerLive->materialAttributes().roughness();
+    const auto instanceBefore = instanceLive->materialAttributes().roughness();
+    require(ownerBefore != instanceBefore, "Fixture must have separate authored material values");
+    require(ownerLive != instanceLive, "Instance must have independent live material ownership");
+
+    ui::MaterialEditTargets targets;
+    targets.selection = {manipulation::SelectionItem::forRenderable(*drawableNode, *drawable, 0),
+        manipulation::SelectionItem::forRenderable(*instanceNode, *instance, 0)};
+    require(targets.selection[0].lockRenderable() && targets.selection[1].lockRenderable(),
+        "Replay fixture did not create selectable owner and instance submeshes");
+    ui::MaterialEditIntent intent;
+    const auto& materialNode = static_cast<const lib::MaterialNode&>(loaded.library.root().at(1));
+    intent.patch = materialNode.materialModifier();
+    applied(history.execute(std::make_unique<command::material::EditMaterials>(stage, targets, intent,
+        nullptr, "Apply Library Material")));
+    const auto ownerImage = ownerLive->texture(draw::TextureSlot::Albedo)->imageResource();
+    const auto instanceImage = instanceLive->texture(draw::TextureSlot::Albedo)->imageResource();
+    const auto checkForward = [&]
+    {
+        require(ownerLive->materialAttributes().roughness() == 0.2f &&
+            instanceLive->materialAttributes().roughness() == 0.2f &&
+            drawable->drawable()->materialDefinition(0).roughness() == 0.2f &&
+            instance->effectiveMaterial(0).roughness() == 0.2f &&
+            ownerLive->texture(draw::TextureSlot::Albedo)->imageResource() == ownerImage &&
+            instanceLive->texture(draw::TextureSlot::Albedo)->imageResource() == instanceImage,
+            "Mixed material command did not restore the exact forward state");
+    };
+    checkForward();
+    applied(history.undo());
+    require(ownerLive->materialAttributes().roughness() == ownerBefore &&
+        instanceLive->materialAttributes().roughness() == instanceBefore,
+        "Undo did not restore independent owner and instance materials");
+    loaded = {};
+    intent.patch.reset();
+    fs::remove(catalogPath);
+    fs::remove(textureFile);
+    fs::remove(modelTextureFile);
+    applied(history.redo());
+    checkForward();
+
+    require(dispatcher->shutdown().accepted(), "Could not retire replay history");
+    dispatcher->releaseRetired();
+    stage->cleanup();
+}
+
+class Probe final : public app::DrawOffscreenApplicationDelegate {
+  public:
+    Probe(fs::path fixture, fs::path scratch) : _fixture(std::move(fixture)), _scratch(std::move(scratch))
+    {
+    }
+
+    void initConfig(int, char**, app::DrawOffscreenApplicationConfig& config) override
+    {
+#ifdef __APPLE__
+        config.engine.backend = gpu::BackendType::Metal;
+#else
+        config.engine.backend = gpu::BackendType::Vulkan;
+#endif
+        config.extent = {8, 8};
+        config.createDepthImage = false;
+    }
+
+    void init(draw::Engine* engine, gpu::OffscreenSurface*) override
+    {
+        replay(*engine, _fixture, _scratch);
+    }
+
+    void render(const draw::FrameContext&) override
+    {
+    }
+
+    bool continueRendering() const override
+    {
+        return false;
+    }
+
+  private:
+    fs::path _fixture;
+    fs::path _scratch;
+};
+
+}
+
+int main(int argc, char** argv)
+{
+    try
+    {
+        require(argc == 3, "Expected fixture and scratch paths");
+        bg2e::app::OffscreenApplication application;
+        application.init(0, nullptr, "bg2e.composer.library-replay", std::make_shared<Probe>(argv[1], argv[2]));
+        return application.run();
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

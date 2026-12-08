@@ -135,6 +135,14 @@ single-workspace implementation.
 
 ---
 
+## Compact viewports
+
+Panel sizes are requested sizes. The layout clamps the toolbar and status
+bar to the available height. On compact viewports, the bottom panel and
+side panels shrink to preserve room for the center of the layout. Side
+panels shrink proportionally when their total request exceeds the available
+width for panels.
+
 ## Multiple workspaces
 
 Register separate layouts with [WorkspaceCollection](WorkspaceCollection.md)

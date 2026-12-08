@@ -23,6 +23,7 @@
 #include <bg2e/gpu/Backend.hpp>
 #include <bg2e/plugin/PluginManager.hpp>
 #include <bg2e/base/Log.hpp>
+#include <bg2e/ui/ModalDialog.hpp>
 
 #include "detail/GraphicsExecution.hpp"
 
@@ -40,6 +41,7 @@
 #include <iostream>
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <deque>
 #include <iomanip>
@@ -348,10 +350,28 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
     const auto windowId = SDL_GetWindowID(window);
     int storeWidth = _windowConfig.width;
     int storeHeight = _windowConfig.height;
+    bool modalWasBlocking = false;
+    std::bitset<SDL_NUM_SCANCODES> modalKeys;
 
     while (!quit)
     {
         {
+            const bool modalBlocking = ui::ModalDialog::blocksInput();
+            if (modalBlocking && !modalWasBlocking)
+            {
+                _shortcuts.resetModifiers();
+                _inputManager.focusLost();
+                int keyCount = 0;
+                const auto* heldKeys = SDL_GetKeyboardState(&keyCount);
+                for (std::size_t index = 0; index < std::min(modalKeys.size(), std::size_t(keyCount)); ++index)
+                {
+                    if (heldKeys[index])
+                    {
+                        modalKeys.set(index);
+                    }
+                }
+            }
+            modalWasBlocking = modalBlocking;
             const bool previousForeground = isForeground;
             base::CpuProfileScope profile("app.events");
             while (SDL_PollEvent(&event) != 0)
@@ -381,7 +401,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                     std::string pathStr(event.drop.file);
                     SDL_free(event.drop.file);
 
-                    if (!_operationStep)
+                    if (!_operationStep && !modalBlocking)
                     {
                         application->inputDelegate()->fileDropped(std::filesystem::path(pathStr));
                     }
@@ -437,19 +457,33 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                 }
                 else if (!_operationStep && (event.type == SDL_KEYUP || event.type == SDL_KEYDOWN))
                 {
-                    const auto bg2eEvent = KeyEvent::fromSDLEvent(event);
-                    if (event.key.state == SDL_PRESSED)
+                    const auto scancode = static_cast<std::size_t>(event.key.keysym.scancode);
+                    const bool tracked = scancode < modalKeys.size();
+                    // Shortcut dispatch happens on release. Suppress the
+                    // release even when that press was used to dismiss a modal.
+                    const bool suppress = modalBlocking || (tracked && modalKeys[scancode] &&
+                        (event.type == SDL_KEYUP || event.key.repeat != 0));
+                    if (tracked && (modalBlocking || event.type == SDL_KEYUP || event.key.repeat == 0))
                     {
-                        _inputManager.keyDown(bg2eEvent);
-                        _shortcuts.keyDown(bg2eEvent);
+                        modalKeys.set(scancode, modalBlocking && event.type == SDL_KEYDOWN);
                     }
-                    else if (event.key.state == SDL_RELEASED)
+                    if (!suppress)
                     {
-                        _inputManager.keyUp(bg2eEvent);
-                        _shortcuts.keyUp(bg2eEvent);
+                        const auto bg2eEvent = KeyEvent::fromSDLEvent(event);
+                        if (event.key.state == SDL_PRESSED)
+                        {
+                            _inputManager.keyDown(bg2eEvent);
+                            _shortcuts.keyDown(bg2eEvent);
+                        }
+                        else if (event.key.state == SDL_RELEASED)
+                        {
+                            _inputManager.keyUp(bg2eEvent);
+                            _shortcuts.keyUp(bg2eEvent);
+                        }
                     }
                 }
-                else if (!_operationStep && (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
+                else if (!_operationStep && !modalBlocking &&
+                    (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
                 {
                     int x, y;
                     SDL_GetMouseState(&x, &y);
@@ -472,7 +506,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                         _inputManager.mouseMove(x, y);
                     }
                 }
-                else if (!_operationStep && event.type == SDL_MOUSEWHEEL)
+                else if (!_operationStep && !modalBlocking && event.type == SDL_MOUSEWHEEL)
                 {
                     _inputManager.mouseWheel(event.wheel.x, event.wheel.y);
                 }

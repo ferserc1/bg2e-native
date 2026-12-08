@@ -47,6 +47,8 @@ Readers silently ignore unrecognized node fields, including `folderName`, `selec
 ## Identity and lookup
 
 - A node is independently addressable in memory through its object identity, even when it has no ID or display name.
+- New nodes receive a generated UUID. `Node::setUuid` stores a nonempty UUID as supplied. Passing an empty string generates a fresh UUID.
+- `Node::handle()` provides a non-owning edit target that survives changes to the node's ID and UUID. `NodeHandle::get()` returns null after the node, an ancestor, or the catalog is removed. Reinserting a removed node requires a new handle.
 - UUID lookup is scoped to the library. Repeated UUIDs produce a warning and do not prevent loading. A lookup returns only one of the matching nodes. Which node it returns is unspecified.
 - ID lookup uses the full path of IDs from the root, with `/` as the separator. For example, `SOFAS/ARI/3DARIPU00DSB` identifies a model under two groups. A lookup path requires an ID for the node and every ancestor in the path. Such paths are unavailable for nodes with missing or empty IDs and for descendants of groups with missing or empty IDs. These nodes can still be found by UUID.
 - Sibling IDs are expected to be unique. Ambiguous sibling IDs or repeated full ID paths produce a warning and do not prevent loading. The SDK provides no guarantee about which matching node a lookup returns. Multiple nodes in a sibling scope without identifying information also produce a warning and retain separate in-memory identities.
@@ -68,6 +70,35 @@ Place all referenced resources in the directory associated with the destination 
 
 For each broken reference, emit a warning and write the associated field as an empty string. This applies to model files, icons, and modifier texture paths. On the next load, the empty field is treated as unset. Metadata is written as JSON data without resource relocation.
 
+### Persistent editing and resource review
+
+`bg2e::db::LibraryEditSession` opens an existing catalog. Its confirmed edits
+publish immediately. A failed operation leaves the last persisted catalog in
+memory and discards copies created for that operation. Node handles remain
+valid across confirmed edits and are invalidated when their nodes are removed.
+Review a sibling selection with `reviewRemoval()` and submit only the
+confirmed removable entries to `removeNodes()`. Removing entries leaves
+their files in the resource directory.
+
+`planImport()` reviews named model folders against the destination filesystem.
+If several batch items would use the same folder, the review reports all of
+them as collisions. Submit the plan to import its eligible subset. A file import
+uses the filename stem. The host can supply a drawable name or its node name
+when importing a staged scene export through the same flow. IDs capitalize
+ASCII letters and replace ASCII whitespace with underscores. Recovery uses the
+existing relative BG2 path and its dependencies in place.
+
+`LibraryResourceManager::analyze()` reports resource-relative paths for used,
+missing, and unused files. Supported model formats contribute their
+dependencies. Inspection warnings remain visible during cleanup review.
+`createCleanupPlan()` accepts the user-confirmed subset of unused files.
+`executeCleanup()` rechecks that subset and reports deletions and individual
+failures.
+
+The host must keep exclusive write access to an open library and its resource
+directory, block catalog edits during resource review, and refresh the review
+after recovery or cleanup. External writers are outside this contract.
+
 ## Material modifiers
 
 A material modifier is a patch applied to a PBR material. An absent, null, incorrectly typed, or otherwise unsupported property leaves the corresponding target setting unchanged. A valid value such as `false` or `0` is an explicit setting. An empty string is unset for a texture property.
@@ -84,6 +115,11 @@ The current [C++ interface](../../lib/include/bg2e/utils/MaterialModifier.hpp) a
 | RGB or RGBA color array | `albedo`, `fresnelTint`, `sheenColor` |
 | Texture path string | `albedoTexture`, `normalTexture`, `metalnessTexture`, `roughnessTexture`, `ambientOcclussion`, `lightEmissionTexture` |
 
+The file format accepts the AO texture and its sampling properties listed
+above. The [Library material editor](../api/ui/Library_Widgets.md#librarymaterialeditor)
+keeps these mesh-specific settings out of the patches it creates or saves.
+Opening a catalog leaves its stored properties intact.
+
 The library reader loads the compatible subset of a version 1.1 modifier. Legacy properties and values unsupported by the current C++ modifier, such as `diffuse`, `metallic`, a vector in `normal`, or a numeric `ambientOcclussion`, are ignored. A future explicit import action will handle migration of legacy fields.
 
 ## C++ UI behavior
@@ -91,7 +127,7 @@ The library reader loads the compatible subset of a version 1.1 modifier. Legacy
 - The library widget supports an option to show or suppress hidden nodes in the tree. Composer shows hidden nodes. Search results display matching nodes even when they are hidden in the tree.
 - The widget displays a default icon for each node type when the node has no icon. Broken model, icon, and texture references are indicated in the UI.
 - Node editors keep the node type fixed.
-- `bg2e::ui` provides a reusable JSON value editor, used by the library UI for `metadata`. It can edit any JSON root value and add, edit, or remove members of objects and elements of arrays at any nesting level. It supports strings, numbers, booleans, null, arrays, and objects.
+- `bg2e::ui` provides a reusable JSON value editor, used by the library UI for `metadata`. It can edit any JSON root value and add, edit, or remove members of objects and elements of arrays at any nesting level. It supports strings, numbers, booleans, null, arrays, and objects. Users enter object keys and string values as literal text. String values support multiple lines, and the serializer escapes the text when writing JSON.
 - The material modifier editor reuses the existing material editor controls where possible. Each modifier property has an independent way to indicate whether the patch defines it, such as a checkbox beside the existing property control. Disabling a property leaves that setting unchanged when the modifier is applied.
 
 ## Example

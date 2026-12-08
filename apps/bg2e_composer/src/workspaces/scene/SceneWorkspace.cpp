@@ -17,6 +17,7 @@
  */
 
 #include "SceneWorkspace.hpp"
+#include "../../command/library/OpenLibrary.hpp"
 
 #include "../common/SettingsWindows.hpp"
 #include "../common/WorkspaceSlots.hpp"
@@ -32,11 +33,40 @@ namespace bg2e_composer::workspaces::scene {
 
 SceneWorkspace::SceneWorkspace(const std::shared_ptr<AppDelegate>& delegate,
     const std::shared_ptr<common::SettingsWindows>& settings)
-    : _delegate(delegate), _settings(settings)
+    : _library(std::make_shared<command::library::LibraryBrowserState>()), _delegate(delegate), _settings(settings)
 {
     _properties.setTitle("Model Properties");
     _sceneProperties.setTitle("Scene");
+    _libraryPanel.setTitle("Library");
     _workspace.leftPanelSize().min = 300;
+    auto& browser = libraryBrowser();
+    browser.setShowHidden(true);
+    browser.onOpenLibrary([owner = _delegate, state = std::weak_ptr(_library)](const auto& file)
+    {
+        if (auto active = owner.lock())
+        {
+            active->openLibrary(state.lock(), file);
+        }
+    });
+    browser.onInsertModel([owner = _delegate](const auto& node)
+    {
+        if (auto active = owner.lock())
+        {
+            active->insertLibraryModel(node);
+        }
+    });
+    browser.onApplyMaterial([owner = _delegate](const auto& node)
+    {
+        if (auto active = owner.lock())
+        {
+            active->applyLibraryMaterial(node);
+        }
+    });
+}
+
+bg2e::ui::LibraryBrowser& SceneWorkspace::libraryBrowser()
+{
+    return _library->browser();
 }
 
 void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session,
@@ -219,7 +249,7 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
     _statusBar.addItem(_fileStatus, bg2e::ui::StatusBar::AlignLeft);
     _statusBar.addItem(_saveStatus, bg2e::ui::StatusBar::AlignRight);
     _workspace.setToolBarHeight(68);
-    _workspace.setup(width, height, &_toolbar, &_properties, &_sceneProperties, nullptr, &_statusBar);
+    _workspace.setup(width, height, &_toolbar, &_properties, &_sceneProperties, &_libraryPanel, &_statusBar);
     _workspaceWidth = width;
     _workspaceHeight = height;
     _properties.setDrawFunction([weakUi]
@@ -242,6 +272,13 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
             }
         }
     });
+    _libraryPanel.setDrawFunction([weakUi]
+    {
+        if (auto owner = weakUi.lock(); owner && owner->_ui)
+        {
+            owner->libraryBrowser().draw(*owner->_ui);
+        }
+    });
 }
 
 void SceneWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
@@ -250,7 +287,7 @@ void SceneWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
     workspaces.configureToolbar(SceneSlot, _toolbar, {
         .left = {"create.cube", "create.plane", "create.sphere", "create.volume",
             ToolbarLayout::Separator, "create.instance-from-owner"},
-        .right = {"panel.model-properties", "panel.scene", ToolbarLayout::Separator, "window.lightmap-baker"}
+        .right = {"panel.model-properties", "panel.scene", "panel.library", ToolbarLayout::Separator, "window.lightmap-baker"}
     }, bg2e::base::PlatformTools::settingsPath() / SceneToolbarPreferences);
 }
 
@@ -262,6 +299,12 @@ void SceneWorkspace::cycleSelectionHighlight()
     {
         delegate->setHighlight(levels[_highlight]);
     }
+}
+
+void SceneWorkspace::toggleLibraryPanel()
+{
+    _workspace.toggleBottomPanel();
+    _workspace.resize(_workspaceWidth, _workspaceHeight);
 }
 
 void SceneWorkspace::draw(uint32_t width, uint32_t height)

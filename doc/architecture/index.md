@@ -5,7 +5,7 @@ For JSON fields and the BG2 dependency chain, see the
 
 - [Exclusive operations with progress in Composer](composer_blocking_operations.md) covers scene opening, environment export and GPU polling between presentations.
 
-- [Workspaces in Composer](workspaces.md) and [geometry builder architecture](geometry_builder.md).
+- [Workspaces in Composer](workspaces.md), [shared catalog session](workspaces.md#shared-catalog-session), and [geometry builder architecture](geometry_builder.md).
 
 - [Command/memento editing](command-memento/index.md): reusable app history API,
   optional SDK sessions, and Composer's retained scene/resource integration.

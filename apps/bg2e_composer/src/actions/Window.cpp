@@ -22,6 +22,7 @@
 #include "../workspaces/scene/SceneWorkspace.hpp"
 #include "../workspaces/common/SettingsWindows.hpp"
 #include "../workspaces/common/WorkspaceSlots.hpp"
+#include "../workspaces/library/LibraryWorkspace.hpp"
 
 #include <bg2e/base/PlatformTools.hpp>
 
@@ -32,24 +33,35 @@ void ActionRegistry::registerWindow()
     const auto weakScene = _editor._scene->weak_from_this();
     const std::weak_ptr<workspaces::common::SettingsWindows> weakSettings = _editor._settings;
     const auto weakEditor = _editor.weak_from_this();
+    const auto weakLibrary = _editor._library->weak_from_this();
     using MenuSeparator = bg2e::ui::Toolbar::MenuSeparator;
     const auto assets = bg2e::base::PlatformTools::assetPath();
 
-    _workspaces.registerActions({
-        {
-            .id = "window.about",
-            .label = "About",
-            .execute = [weakEditor]
+    const auto workspaceAction = [weakEditor](const char* id, const char* label, bg2e::ui::WorkspaceMask slot)
+    {
+        return bg2e::ui::ActionDefinition{
+            .id = id,
+            .label = label,
+            .execute = [weakEditor, slot]
             {
                 if (const auto ui = weakEditor.lock())
                 {
-                    ui->_about.open();
+                    ui->requestWorkspace(slot);
                 }
             },
-            .path = "Window",
-            .workspaceMask = bg2e::ui::WorkspaceAll
-        }
-    }, MenuSeparator::AfterAction);
+            .checked = [weakEditor, slot]
+            {
+                const auto ui = weakEditor.lock();
+                return ui && ui->_workspaces.activeSlot() == slot;
+            },
+            .path = "Window|Workspace",
+            .workspaceMask = workspaces::CatalogSlots
+        };
+    };
+    _workspaces.registerActions({
+        workspaceAction("workspace.scene", "Scene", workspaces::SceneSlot),
+        workspaceAction("workspace.library", "Library", workspaces::LibrarySlot)
+    }, MenuSeparator::AfterSubmenu);
 
     _workspaces.registerActions({
         {
@@ -89,6 +101,24 @@ void ActionRegistry::registerWindow()
             },
             .path = "Window",
             .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "panel.library",
+            .label = "Library Panel",
+            .execute = [weakScene]
+            {
+                if (const auto scene = weakScene.lock())
+                {
+                    scene->toggleLibraryPanel();
+                }
+            },
+            .checked = [weakScene]
+            {
+                const auto scene = weakScene.lock();
+                return scene && scene->_workspace.bottomPanelVisible();
+            },
+            .path = "Window",
+            .workspaceMask = workspaces::SceneSlot
         }
     }, MenuSeparator::AfterAction);
 
@@ -104,7 +134,7 @@ void ActionRegistry::registerWindow()
                 }
             },
             .path = "Window|Settings",
-            .workspaceMask = workspaces::SharedSlots
+            .workspaceMask = workspaces::AllSlots
         },
         {
             .id = "window.graphics-settings",
@@ -217,6 +247,40 @@ void ActionRegistry::registerWindow()
             },
             .path = "Window",
             .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "library.resources",
+            .label = "Library Resources Manager",
+            .execute = [weakLibrary]
+            {
+                if (const auto library = weakLibrary.lock())
+                {
+                    library->openResources();
+                }
+            },
+            .enabled = [weakLibrary]
+            {
+                const auto library = weakLibrary.lock();
+                return library && library->libraryOpen() && library->available();
+            },
+            .path = "Window",
+            .workspaceMask = workspaces::LibrarySlot
+        }
+    }, MenuSeparator::AfterAction);
+
+    _workspaces.registerActions({
+        {
+            .id = "window.about",
+            .label = "About",
+            .execute = [weakEditor]
+            {
+                if (const auto ui = weakEditor.lock())
+                {
+                    ui->_about.open();
+                }
+            },
+            .path = "Window",
+            .workspaceMask = bg2e::ui::WorkspaceAll
         }
     });
 }

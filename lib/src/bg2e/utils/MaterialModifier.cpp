@@ -16,27 +16,92 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <bg2e/utils/MaterialModifier.hpp>
+#include <bg2e/utils/MaterialModifierDraft.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include "../json/StrictJsonParser.hpp"
 #include "../base/TextDiagnostics.hpp"
 
 #include <cmath>
 #include <array>
-#include <limits>
 #include <optional>
 #include <utility>
 
 namespace bg2e::utils {
 namespace {
 
+using FieldType = MaterialModifierDraft::FieldType;
+
+// Patch names, types and MaterialAttributes accessors. Indirect fields are
+// captured only when the AO slot carries ordinary ambient occlusion.
+#define BG2E_MATERIAL_PATCH_FIELDS(X) \
+    X(alphaCutoff, Number, float, alphaCutoff, setAlphaCutoff, Ordinary) \
+    X(refractionFactor, Number, float, refractionFactor, setRefractionFactor, Ordinary) \
+    X(metalness, Number, float, metalness, setMetalness, Ordinary) \
+    X(roughness, Number, float, roughness, setRoughness, Ordinary) \
+    X(sheenIntensity, Number, float, sheenIntensity, setSheenIntensity, Ordinary) \
+    X(lightEmission, Number, float, lightEmission, setLightEmission, Ordinary) \
+    X(isTransparent, Boolean, bool, isTransparent, setIsTransparent, Ordinary) \
+    X(isSolid, Boolean, bool, isSolid, setIsSolid, Ordinary) \
+    X(doubleSided, Boolean, bool, doubleSided, setDoubleSided, Ordinary) \
+    X(unlit, Boolean, bool, isUnlit, setIsUnlit, Ordinary) \
+    X(metalnessInvert, Boolean, bool, metalnessInvert, setMetalnessInvert, Ordinary) \
+    X(roughnessInvert, Boolean, bool, roughnessInvert, setRoughnessInvert, Ordinary) \
+    X(lightEmissionInvert, Boolean, bool, lightEmissionInvert, setLightEmissionInvert, Ordinary) \
+    X(albedoUV, UVSet, uint32_t, albedoUVSet, setAlbedoUVSet, Ordinary) \
+    X(metalnessChannel, Channel, uint32_t, metalnessChannel, setMetalnessChannel, Ordinary) \
+    X(metalnessUV, UVSet, uint32_t, metalnessUVSet, setMetalnessUVSet, Ordinary) \
+    X(roughnessChannel, Channel, uint32_t, roughnessChannel, setRoughnessChannel, Ordinary) \
+    X(roughnessUV, UVSet, uint32_t, roughnessUVSet, setRoughnessUVSet, Ordinary) \
+    X(normalUV, UVSet, uint32_t, normalUVSet, setNormalUVSet, Ordinary) \
+    X(ambientOcclussionChannel, Channel, uint32_t, aoChannel, setAoChannel, Indirect) \
+    X(ambientOcclussionUV, UVSet, uint32_t, aoUVSet, setAoUVSet, Indirect) \
+    X(lightEmissionChannel, Channel, uint32_t, lightEmissionChannel, setLightEmissionChannel, Ordinary) \
+    X(lightEmissionUV, UVSet, uint32_t, lightEmissionUVSet, setLightEmissionUVSet, Ordinary) \
+    X(albedoScale, Scale, glm::vec2, albedoScale, setAlbedoScale, Ordinary) \
+    X(normalScale, Scale, glm::vec2, normalScale, setNormalScale, Ordinary) \
+    X(metalnessScale, Scale, glm::vec2, metalnessScale, setMetalnessScale, Ordinary) \
+    X(roughnessScale, Scale, glm::vec2, roughnessScale, setRoughnessScale, Ordinary) \
+    X(ambientOcclussionScale, Scale, glm::vec2, aoScale, setAoScale, Indirect) \
+    X(lightEmissionScale, Scale, glm::vec2, lightEmissionScale, setLightEmissionScale, Ordinary) \
+    X(albedo, Color, base::Color, albedo, setAlbedo, Ordinary) \
+    X(fresnelTint, Color, base::Color, fresnelTint, setFresnelTint, Ordinary) \
+    X(sheenColor, Color, base::Color, sheenColor, setSheenColor, Ordinary) \
+    X(albedoTexture, Texture, std::string, albedoTexture, setAlbedoTexture, Ordinary) \
+    X(normalTexture, Texture, std::string, normalTexture, setNormalTexture, Ordinary) \
+    X(metalnessTexture, Texture, std::string, metalnessTexture, setMetalnessTexture, Ordinary) \
+    X(roughnessTexture, Texture, std::string, roughnessTexture, setRoughnessTexture, Ordinary) \
+    X(ambientOcclussion, Texture, std::string, aoTexture, setAoTexture, Indirect) \
+    X(lightEmissionTexture, Texture, std::string, lightEmissionTexture, setLightEmissionTexture, Ordinary)
+
+
 template <typename T>
-std::optional<T> field(const json::ObjectReader& reader, const char* key)
+bool validValue(const T& value, FieldType type)
+{
+    if constexpr (std::is_same_v<T, float>)
+    {
+        return std::isfinite(value);
+    }
+    else if constexpr (std::is_same_v<T, uint32_t>)
+    {
+        return value <= (type == FieldType::UVSet ? 1u : 3u);
+    }
+    else if constexpr (std::is_same_v<T, glm::vec2>)
+    {
+        return std::isfinite(value.x) && std::isfinite(value.y);
+    }
+    else
+    {
+        return true;
+    }
+}
+
+template <typename T>
+std::optional<T> readField(const json::ObjectReader& reader, const char* key, FieldType type)
 {
     if constexpr (std::is_same_v<T, float>)
     {
         auto value = reader.getNumber(key);
-        return value && std::isfinite(*value) ? value : std::nullopt;
+        return value && validValue(*value, type) ? value : std::nullopt;
     }
     else if constexpr (std::is_same_v<T, bool>)
     {
@@ -44,12 +109,13 @@ std::optional<T> field(const json::ObjectReader& reader, const char* key)
     }
     else if constexpr (std::is_same_v<T, uint32_t>)
     {
-        return reader.getInteger<uint32_t>(key);
+        auto value = reader.getInteger<uint32_t>(key);
+        return value && validValue(*value, type) ? value : std::nullopt;
     }
     else if constexpr (std::is_same_v<T, glm::vec2>)
     {
         auto value = reader.getGlmVec2(key);
-        return value && std::isfinite(value->x) && std::isfinite(value->y) ? value : std::nullopt;
+        return value && validValue(*value, type) ? value : std::nullopt;
     }
     else if constexpr (std::is_same_v<T, base::Color>)
     {
@@ -81,48 +147,40 @@ std::shared_ptr<base::Texture> texture(const std::filesystem::path& basePath,
     return result;
 }
 
+template <typename T, typename Setter>
+void applyField(const std::optional<T>& value, const std::filesystem::path& basePath, Setter setter)
+{
+    if (value)
+    {
+        if constexpr (std::is_same_v<T, std::string>)
+        {
+            setter(texture(basePath, *value));
+        }
+        else
+        {
+            setter(*value);
+        }
+    }
+}
+
+template <typename T>
+T captureValue(const T& value)
+{
+    return value;
+}
+
+std::string captureValue(const std::shared_ptr<base::Texture>& value)
+{
+    return value && value->type() == base::Texture::TypeFilesystem ? value->imageFilePath() : std::string{};
+}
+
 } // namespace
 
 struct MaterialModifier::Data {
     std::filesystem::path basePath;
-    std::optional<float> alphaCutoff;
-    std::optional<float> refractionFactor;
-    std::optional<float> metalness;
-    std::optional<float> roughness;
-    std::optional<float> sheenIntensity;
-    std::optional<float> lightEmission;
-    std::optional<bool> isTransparent;
-    std::optional<bool> isSolid;
-    std::optional<bool> unlit;
-    std::optional<bool> doubleSided;
-    std::optional<bool> metalnessInvert;
-    std::optional<bool> roughnessInvert;
-    std::optional<bool> lightEmissionInvert;
-    std::optional<uint32_t> albedoUV;
-    std::optional<uint32_t> metalnessChannel;
-    std::optional<uint32_t> metalnessUV;
-    std::optional<uint32_t> roughnessChannel;
-    std::optional<uint32_t> roughnessUV;
-    std::optional<uint32_t> normalUV;
-    std::optional<uint32_t> ambientOcclussionChannel;
-    std::optional<uint32_t> ambientOcclussionUV;
-    std::optional<uint32_t> lightEmissionChannel;
-    std::optional<uint32_t> lightEmissionUV;
-    std::optional<glm::vec2> albedoScale;
-    std::optional<glm::vec2> normalScale;
-    std::optional<glm::vec2> metalnessScale;
-    std::optional<glm::vec2> roughnessScale;
-    std::optional<glm::vec2> ambientOcclussionScale;
-    std::optional<glm::vec2> lightEmissionScale;
-    std::optional<base::Color> albedo;
-    std::optional<base::Color> fresnelTint;
-    std::optional<base::Color> sheenColor;
-    std::optional<std::string> albedoTexture;
-    std::optional<std::string> normalTexture;
-    std::optional<std::string> metalnessTexture;
-    std::optional<std::string> roughnessTexture;
-    std::optional<std::string> ambientOcclussion;
-    std::optional<std::string> lightEmissionTexture;
+#define BG2E_DECLARE_FIELD(name, kind, type, getter, setter, mode) std::optional<type> name;
+    BG2E_MATERIAL_PATCH_FIELDS(BG2E_DECLARE_FIELD)
+#undef BG2E_DECLARE_FIELD
 };
 
 MaterialModifier::MaterialModifier(const std::string& text, const std::filesystem::path& path)
@@ -152,85 +210,10 @@ MaterialModifier::MaterialModifier(const std::shared_ptr<json::JsonNode>& node,
 
     auto data = std::make_shared<Data>();
     data->basePath = path;
-    data->alphaCutoff = field<float>(reader, "alphaCutoff");
-    data->refractionFactor = field<float>(reader, "refractionFactor");
-    data->metalness = field<float>(reader, "metalness");
-    data->roughness = field<float>(reader, "roughness");
-    data->sheenIntensity = field<float>(reader, "sheenIntensity");
-    data->lightEmission = field<float>(reader, "lightEmission");
-    data->isTransparent = field<bool>(reader, "isTransparent");
-    data->isSolid = field<bool>(reader, "isSolid");
-    data->unlit = field<bool>(reader, "unlit");
-    data->doubleSided = field<bool>(reader, "doubleSided");
-    data->metalnessInvert = field<bool>(reader, "metalnessInvert");
-    data->roughnessInvert = field<bool>(reader, "roughnessInvert");
-    data->lightEmissionInvert = field<bool>(reader, "lightEmissionInvert");
-    data->albedoUV = field<uint32_t>(reader, "albedoUV");
-    data->metalnessChannel = field<uint32_t>(reader, "metalnessChannel");
-    data->metalnessUV = field<uint32_t>(reader, "metalnessUV");
-    data->roughnessChannel = field<uint32_t>(reader, "roughnessChannel");
-    data->roughnessUV = field<uint32_t>(reader, "roughnessUV");
-    data->normalUV = field<uint32_t>(reader, "normalUV");
-    data->ambientOcclussionChannel = field<uint32_t>(reader, "ambientOcclussionChannel");
-    data->ambientOcclussionUV = field<uint32_t>(reader, "ambientOcclussionUV");
-    data->lightEmissionChannel = field<uint32_t>(reader, "lightEmissionChannel");
-    data->lightEmissionUV = field<uint32_t>(reader, "lightEmissionUV");
-    data->albedoScale = field<glm::vec2>(reader, "albedoScale");
-    data->normalScale = field<glm::vec2>(reader, "normalScale");
-    data->metalnessScale = field<glm::vec2>(reader, "metalnessScale");
-    data->roughnessScale = field<glm::vec2>(reader, "roughnessScale");
-    data->ambientOcclussionScale = field<glm::vec2>(reader, "ambientOcclussionScale");
-    data->lightEmissionScale = field<glm::vec2>(reader, "lightEmissionScale");
-    data->albedo = field<base::Color>(reader, "albedo");
-    data->fresnelTint = field<base::Color>(reader, "fresnelTint");
-    data->sheenColor = field<base::Color>(reader, "sheenColor");
-    data->albedoTexture = field<std::string>(reader, "albedoTexture");
-    data->normalTexture = field<std::string>(reader, "normalTexture");
-    data->metalnessTexture = field<std::string>(reader, "metalnessTexture");
-    data->roughnessTexture = field<std::string>(reader, "roughnessTexture");
-    data->ambientOcclussion = field<std::string>(reader, "ambientOcclussion");
-    data->lightEmissionTexture = field<std::string>(reader, "lightEmissionTexture");
-    // Shader channel indices and UV sets must remain in their supported range.
-    if (data->albedoUV && *data->albedoUV > 1)
-    {
-        data->albedoUV.reset();
-    }
-    if (data->metalnessChannel && *data->metalnessChannel > 3)
-    {
-        data->metalnessChannel.reset();
-    }
-    if (data->metalnessUV && *data->metalnessUV > 1)
-    {
-        data->metalnessUV.reset();
-    }
-    if (data->roughnessChannel && *data->roughnessChannel > 3)
-    {
-        data->roughnessChannel.reset();
-    }
-    if (data->roughnessUV && *data->roughnessUV > 1)
-    {
-        data->roughnessUV.reset();
-    }
-    if (data->normalUV && *data->normalUV > 1)
-    {
-        data->normalUV.reset();
-    }
-    if (data->ambientOcclussionChannel && *data->ambientOcclussionChannel > 3)
-    {
-        data->ambientOcclussionChannel.reset();
-    }
-    if (data->ambientOcclussionUV && *data->ambientOcclussionUV > 1)
-    {
-        data->ambientOcclussionUV.reset();
-    }
-    if (data->lightEmissionChannel && *data->lightEmissionChannel > 3)
-    {
-        data->lightEmissionChannel.reset();
-    }
-    if (data->lightEmissionUV && *data->lightEmissionUV > 1)
-    {
-        data->lightEmissionUV.reset();
-    }
+#define BG2E_READ_FIELD(name, kind, type, getter, setter, mode) \
+    data->name = readField<type>(reader, #name, FieldType::kind);
+    BG2E_MATERIAL_PATCH_FIELDS(BG2E_READ_FIELD)
+#undef BG2E_READ_FIELD
     _data = std::move(data);
 }
 
@@ -241,56 +224,132 @@ std::shared_ptr<json::JsonNode> MaterialModifier::libraryProperties() const
         return nullptr;
     }
     json::JsonObject properties;
-    const auto write = [&properties](const char* key, const auto& value) {
+    const auto write = [&properties](const char* key, const auto& value)
+    {
         if (value)
         {
             properties.emplace(key, json::JSON(*value));
         }
     };
-    write("alphaCutoff", _data->alphaCutoff);
-    write("refractionFactor", _data->refractionFactor);
-    write("metalness", _data->metalness);
-    write("roughness", _data->roughness);
-    write("sheenIntensity", _data->sheenIntensity);
-    write("lightEmission", _data->lightEmission);
-    write("isTransparent", _data->isTransparent);
-    write("isSolid", _data->isSolid);
-    write("unlit", _data->unlit);
-    write("doubleSided", _data->doubleSided);
-    write("metalnessInvert", _data->metalnessInvert);
-    write("roughnessInvert", _data->roughnessInvert);
-    write("lightEmissionInvert", _data->lightEmissionInvert);
-    write("albedoUV", _data->albedoUV);
-    write("metalnessChannel", _data->metalnessChannel);
-    write("metalnessUV", _data->metalnessUV);
-    write("roughnessChannel", _data->roughnessChannel);
-    write("roughnessUV", _data->roughnessUV);
-    write("normalUV", _data->normalUV);
-    write("ambientOcclussionChannel", _data->ambientOcclussionChannel);
-    write("ambientOcclussionUV", _data->ambientOcclussionUV);
-    write("lightEmissionChannel", _data->lightEmissionChannel);
-    write("lightEmissionUV", _data->lightEmissionUV);
-    write("albedoScale", _data->albedoScale);
-    write("normalScale", _data->normalScale);
-    write("metalnessScale", _data->metalnessScale);
-    write("roughnessScale", _data->roughnessScale);
-    write("ambientOcclussionScale", _data->ambientOcclussionScale);
-    write("lightEmissionScale", _data->lightEmissionScale);
-    write("albedo", _data->albedo);
-    write("fresnelTint", _data->fresnelTint);
-    write("sheenColor", _data->sheenColor);
-    write("albedoTexture", _data->albedoTexture);
-    write("normalTexture", _data->normalTexture);
-    write("metalnessTexture", _data->metalnessTexture);
-    write("roughnessTexture", _data->roughnessTexture);
-    write("ambientOcclussion", _data->ambientOcclussion);
-    write("lightEmissionTexture", _data->lightEmissionTexture);
+#define BG2E_WRITE_FIELD(name, kind, type, getter, setter, mode) write(#name, _data->name);
+    BG2E_MATERIAL_PATCH_FIELDS(BG2E_WRITE_FIELD)
+#undef BG2E_WRITE_FIELD
     return json::JSON(std::move(properties));
 }
 
 const std::filesystem::path& MaterialModifier::libraryBasePath() const
 {
     return _data->basePath;
+}
+
+MaterialModifierDraft::MaterialModifierDraft() : MaterialModifierDraft(base::MaterialAttributes{})
+{
+}
+
+MaterialModifierDraft::MaterialModifierDraft(const base::MaterialAttributes& material)
+{
+    const base::MaterialAttributes defaults;
+    constexpr bool Ordinary = true;
+    const bool Indirect =
+        material.indirectTextureMode() == base::MaterialAttributes::IndirectTextureMode::AmbientOcclusion;
+    const auto capture = [this](std::string_view name, FieldType type, bool included, auto current, auto fallback)
+    {
+        const bool valid = validValue(current, type);
+        _entries.emplace(name, Entry{included && valid ? std::move(current) : std::move(fallback),
+            type, included && valid});
+    };
+#define BG2E_CAPTURE_FIELD(name, kind, type, getter, setter, mode) \
+    capture(#name, FieldType::kind, mode, captureValue(material.getter()), captureValue(defaults.getter()));
+    BG2E_MATERIAL_PATCH_FIELDS(BG2E_CAPTURE_FIELD)
+#undef BG2E_CAPTURE_FIELD
+}
+
+MaterialModifierDraft::MaterialModifierDraft(const MaterialModifier& modifier) : MaterialModifierDraft()
+{
+    for (auto& field : _entries)
+    {
+        field.second.included = false;
+    }
+    if (modifier._data)
+    {
+        _basePath = modifier._data->basePath;
+#define BG2E_LOAD_FIELD(name, kind, type, getter, setter, mode) \
+        if (const auto& value = modifier._data->name) \
+        { \
+            _entries.at(#name) = Entry{*value, FieldType::kind, true}; \
+        }
+        BG2E_MATERIAL_PATCH_FIELDS(BG2E_LOAD_FIELD)
+#undef BG2E_LOAD_FIELD
+    }
+}
+
+std::span<const MaterialModifierDraft::Field> MaterialModifierDraft::fields()
+{
+    static constexpr Field descriptors[] = {
+#define BG2E_DESCRIBE_FIELD(name, kind, type, getter, setter, mode) {#name, FieldType::kind},
+        BG2E_MATERIAL_PATCH_FIELDS(BG2E_DESCRIBE_FIELD)
+#undef BG2E_DESCRIBE_FIELD
+    };
+    return descriptors;
+}
+
+const MaterialModifierDraft::Value* MaterialModifierDraft::value(std::string_view name) const
+{
+    const auto entry = _entries.find(name);
+    return entry == _entries.end() ? nullptr : &entry->second.value;
+}
+
+bool MaterialModifierDraft::includes(std::string_view name) const
+{
+    const auto entry = _entries.find(name);
+    return entry != _entries.end() && entry->second.included;
+}
+
+bool MaterialModifierDraft::setValue(std::string_view name, Value value)
+{
+    const auto entry = _entries.find(name);
+    if (entry == _entries.end() || entry->second.value.index() != value.index())
+    {
+        return false;
+    }
+    const auto validate = [type = entry->second.type](const auto& candidate)
+    {
+        return validValue(candidate, type);
+    };
+    if (!std::visit(validate, value))
+    {
+        return false;
+    }
+    entry->second.value = std::move(value);
+    return true;
+}
+
+bool MaterialModifierDraft::setIncluded(std::string_view name, bool included)
+{
+    const auto entry = _entries.find(name);
+    if (entry == _entries.end())
+    {
+        return false;
+    }
+    entry->second.included = included;
+    return true;
+}
+
+MaterialModifier MaterialModifierDraft::modifier() const
+{
+    const auto writeValue = [](const auto& value)
+    {
+        return json::JSON(value);
+    };
+    json::JsonObject patch;
+    for (const auto& [name, entry] : _entries)
+    {
+        if (entry.included)
+        {
+            patch.emplace(name, std::visit(writeValue, entry.value));
+        }
+    }
+    return MaterialModifier(json::JSON(std::move(patch)), _basePath);
 }
 
 bool MaterialModifier::isValid() const
@@ -305,158 +364,14 @@ bool MaterialModifier::apply(base::MaterialAttributes& material) const
         return false;
     }
     const auto& data = *_data;
-    if (data.alphaCutoff)
-    {
-        material.setAlphaCutoff(*data.alphaCutoff);
-    }
-    if (data.refractionFactor)
-    {
-        material.setRefractionFactor(*data.refractionFactor);
-    }
-    if (data.metalness)
-    {
-        material.setMetalness(*data.metalness);
-    }
-    if (data.roughness)
-    {
-        material.setRoughness(*data.roughness);
-    }
-    if (data.sheenIntensity)
-    {
-        material.setSheenIntensity(*data.sheenIntensity);
-    }
-    if (data.lightEmission)
-    {
-        material.setLightEmission(*data.lightEmission);
-    }
-    if (data.isTransparent)
-    {
-        material.setIsTransparent(*data.isTransparent);
-    }
-    if (data.isSolid)
-    {
-        material.setIsSolid(*data.isSolid);
-    }
-    if (data.doubleSided)
-    {
-        material.setDoubleSided(*data.doubleSided);
-    }
-    if (data.unlit)
-    {
-        material.setIsUnlit(*data.unlit);
-    }
-    if (data.metalnessInvert)
-    {
-        material.setMetalnessInvert(*data.metalnessInvert);
-    }
-    if (data.roughnessInvert)
-    {
-        material.setRoughnessInvert(*data.roughnessInvert);
-    }
-    if (data.lightEmissionInvert)
-    {
-        material.setLightEmissionInvert(*data.lightEmissionInvert);
-    }
-    if (data.albedoUV)
-    {
-        material.setAlbedoUVSet(*data.albedoUV);
-    }
-    if (data.metalnessChannel)
-    {
-        material.setMetalnessChannel(*data.metalnessChannel);
-    }
-    if (data.metalnessUV)
-    {
-        material.setMetalnessUVSet(*data.metalnessUV);
-    }
-    if (data.roughnessChannel)
-    {
-        material.setRoughnessChannel(*data.roughnessChannel);
-    }
-    if (data.roughnessUV)
-    {
-        material.setRoughnessUVSet(*data.roughnessUV);
-    }
-    if (data.normalUV)
-    {
-        material.setNormalUVSet(*data.normalUV);
-    }
-    if (data.ambientOcclussionChannel)
-    {
-        material.setAoChannel(*data.ambientOcclussionChannel);
-    }
-    if (data.ambientOcclussionUV)
-    {
-        material.setAoUVSet(*data.ambientOcclussionUV);
-    }
-    if (data.lightEmissionChannel)
-    {
-        material.setLightEmissionChannel(*data.lightEmissionChannel);
-    }
-    if (data.lightEmissionUV)
-    {
-        material.setLightEmissionUVSet(*data.lightEmissionUV);
-    }
-    if (data.albedoScale)
-    {
-        material.setAlbedoScale(*data.albedoScale);
-    }
-    if (data.normalScale)
-    {
-        material.setNormalScale(*data.normalScale);
-    }
-    if (data.metalnessScale)
-    {
-        material.setMetalnessScale(*data.metalnessScale);
-    }
-    if (data.roughnessScale)
-    {
-        material.setRoughnessScale(*data.roughnessScale);
-    }
-    if (data.ambientOcclussionScale)
-    {
-        material.setAoScale(*data.ambientOcclussionScale);
-    }
-    if (data.lightEmissionScale)
-    {
-        material.setLightEmissionScale(*data.lightEmissionScale);
-    }
-    if (data.albedo)
-    {
-        material.setAlbedo(*data.albedo);
-    }
-    if (data.fresnelTint)
-    {
-        material.setFresnelTint(*data.fresnelTint);
-    }
-    if (data.sheenColor)
-    {
-        material.setSheenColor(*data.sheenColor);
-    }
-    if (data.albedoTexture)
-    {
-        material.setAlbedoTexture(texture(data.basePath, *data.albedoTexture));
-    }
-    if (data.normalTexture)
-    {
-        material.setNormalTexture(texture(data.basePath, *data.normalTexture));
-    }
-    if (data.metalnessTexture)
-    {
-        material.setMetalnessTexture(texture(data.basePath, *data.metalnessTexture));
-    }
-    if (data.roughnessTexture)
-    {
-        material.setRoughnessTexture(texture(data.basePath, *data.roughnessTexture));
-    }
-    if (data.ambientOcclussion)
-    {
-        material.setAoTexture(texture(data.basePath, *data.ambientOcclussion));
-    }
-    if (data.lightEmissionTexture)
-    {
-        material.setLightEmissionTexture(texture(data.basePath, *data.lightEmissionTexture));
-    }
+#define BG2E_APPLY_FIELD(name, kind, type, getter, setter, mode) \
+    applyField(data.name, data.basePath, [&material](auto&& value) \
+    { \
+        material.setter(std::forward<decltype(value)>(value)); \
+    });
+    BG2E_MATERIAL_PATCH_FIELDS(BG2E_APPLY_FIELD)
+#undef BG2E_APPLY_FIELD
+#undef BG2E_MATERIAL_PATCH_FIELDS
     return true;
 }
 

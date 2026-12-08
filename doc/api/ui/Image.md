@@ -3,7 +3,7 @@
 **Headers:** `<bg2e/ui/Image.hpp>`, `<bg2e/ui/IconDrawOptions.hpp>`  
 **Namespace:** `bg2e::ui`
 
-Draw a noninteractive PNG icon directly from a path:
+Draw a noninteractive icon directly from a path:
 
 ```cpp
 const std::filesystem::path infoPng = "assets/icons/info.png";
@@ -16,7 +16,7 @@ bg2e::ui::Image::icon(infoPng, 24.0f, {
 ```
 
 Call during UI drawing inside a window. The path resolves through the current
-session cache; no explicit resource setup is needed. See [PNG icons](Icons.md)
+session cache; no explicit resource setup is needed. See [UI icons](Icons.md)
 for loading, failure, source normalization and lifetime contracts.
 
 ## Signatures
@@ -44,7 +44,7 @@ with no button background or click result. It is also the tooltip hover target.
 
 | Option | Behavior |
 | --- | --- |
-| `tint` | Multiplies image channels, including alpha; default white preserves PNG colors. |
+| `tint` | Multiplies image channels, including alpha; default white preserves source colors. |
 | `tooltip` | Optional hover text, also available for a disabled item. |
 | `sameLine` | Places the item after the preceding item using normal UI spacing. |
 | `disabled` | Applies normal disabled/style alpha; the item remains noninteractive. |

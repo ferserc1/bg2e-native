@@ -78,6 +78,7 @@ class BG2E_API MaterialModifier {
 
   private:
     friend class bg2e::lib::MaterialNode;
+    friend class MaterialModifierDraft;
     std::shared_ptr<json::JsonNode> libraryProperties() const;
     const std::filesystem::path& libraryBasePath() const;
 

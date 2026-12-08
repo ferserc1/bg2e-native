@@ -129,3 +129,6 @@ user-suppliable — exactly what `Toolbar` and `StatusBar` do. The virtual
 - [quick_start — Recipe 2](quick_start.md#recipe-2-a-simple-window-with-a-draw-lambda)
 - [Workspace](Workspace.md) — layout built on top of `Window`.
 - [reference.md — Window](reference.md#window)
+
+Use [ModalDialog](Modal_and_JSON_Editor.md#modaldialog) for a window that owns
+interaction until the operation is confirmed or dismissed.

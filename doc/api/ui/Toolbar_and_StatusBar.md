@@ -13,7 +13,7 @@ through dedicated item APIs instead.
 
 ## Toolbar icons and configuration
 
-Add PNG paths directly during toolbar setup. Application handlers are assumed
+Add PNG or JPEG icon paths directly during toolbar setup. Application handlers are assumed
 below; the toolbar performs demand loading only when an icon mode uses a path.
 
 ```cpp
@@ -62,7 +62,7 @@ and ToolbarPresentation are declared in `<bg2e/ui/ToolbarConfiguration.hpp>`.
 | IconsWithTooltips | Icon; tooltip defaults to visible label | Label |
 | IconsAndText | Icon and label in one button | Label |
 
-An explicit tooltip takes priority in every mode. Nonempty missing/corrupt PNG
+An explicit tooltip takes priority in every mode. Nonempty missing/corrupt icon
 paths display the shared [icon substitute](Icons.md) and retain their layout box.
 An entry with no action remains noninteractive content in all three modes, with
 icon/text presentation and disabled/tooltip styling. Text buttons preserve the

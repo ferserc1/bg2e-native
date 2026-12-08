@@ -127,6 +127,7 @@ void Workspace::draw()
 
 void Workspace::updateWindows()
 {
+    const auto scale = UserInterface::getScale();
     uint32_t topPadding = 0;
     uint32_t bottomPadding = 0;
     uint32_t statusPadding = 0;
@@ -136,10 +137,10 @@ void Workspace::updateWindows()
     //
     if (_toolBar && _drawToolBar)
     {
-        topPadding = _toolBarHeight * UserInterface::getScale();
+        topPadding = std::min(_viewportHeight, uint32_t(_toolBarHeight * scale));
 
         _toolBar->setPosition(0, 0);
-        _toolBar->setSize(_viewportWidth, _toolBarHeight * UserInterface::getScale());
+        _toolBar->setSize(_viewportWidth, topPadding);
         _toolBar->options = Window::Options{
             .noTitleBar = true,
             .noScrollbar = true,
@@ -157,10 +158,10 @@ void Workspace::updateWindows()
     //
     if (_statusBar && _drawStatusBar)
     {
-        statusPadding = _statusBarHeight * UserInterface::getScale();
+        statusPadding = std::min(_viewportHeight - topPadding, uint32_t(_statusBarHeight * scale));
 
         _statusBar->setPosition(0, _viewportHeight - statusPadding);
-        _statusBar->setSize(_viewportWidth, _statusBarHeight * UserInterface::getScale());
+        _statusBar->setSize(_viewportWidth, statusPadding);
 
         _statusBar->options = Window::Options{
             .noTitleBar = true,
@@ -179,7 +180,9 @@ void Workspace::updateWindows()
     //
     if (_bottomPanel && _drawBottomPanel)
     {
-        bottomPadding = getPanelSize(_bottomPanelSize, _viewportHeight) * UserInterface::getScale();
+        const auto availableHeight = _viewportHeight - topPadding - statusPadding;
+        const auto requestedHeight = uint32_t(getPanelSize(_bottomPanelSize, _viewportHeight) * scale);
+        bottomPadding = std::min(requestedHeight, availableHeight - availableHeight / 3);
 
         _bottomPanel->setPosition(
             0,
@@ -197,16 +200,28 @@ void Workspace::updateWindows()
             .noClose = true};
     }
 
+    const auto availableHeight = _viewportHeight - topPadding - bottomPadding - statusPadding;
+    const auto panelWidth = [&](bool visible, PanelSize& size)
+    {
+        return visible ? uint32_t(getPanelSize(size, _viewportWidth) * scale) : 0u;
+    };
+    auto leftWidth = panelWidth(_leftPanel && _drawLeftPanel, _leftPanelSize);
+    auto rightWidth = panelWidth(_rightPanel && _drawRightPanel, _rightPanelSize);
+    const auto requestedWidth = uint64_t(leftWidth) + rightWidth;
+    const auto availableWidth = _viewportWidth - _viewportWidth / 5;
+    if (requestedWidth > availableWidth)
+    {
+        leftWidth = uint32_t(uint64_t(leftWidth) * availableWidth / requestedWidth);
+        rightWidth = availableWidth - leftWidth;
+    }
+
     //
     // LEFT PANEL
     //
     if (_leftPanel && _drawLeftPanel)
     {
-        uint32_t panelWidth = getPanelSize(_leftPanelSize, _viewportWidth) * UserInterface::getScale();
-        uint32_t availableHeight = _viewportHeight - topPadding - bottomPadding - statusPadding;
-
         _leftPanel->setPosition(0, topPadding);
-        _leftPanel->setSize(panelWidth, availableHeight);
+        _leftPanel->setSize(leftWidth, availableHeight);
         _leftPanel->options = Window::Options{
             .noTitleBar = false,
             .noScrollbar = false,
@@ -224,11 +239,8 @@ void Workspace::updateWindows()
     //
     if (_rightPanel && _drawRightPanel)
     {
-        uint32_t panelWidth = getPanelSize(_rightPanelSize, _viewportWidth) * UserInterface::getScale();
-        uint32_t availableHeight = _viewportHeight - topPadding - bottomPadding - statusPadding;
-
-        _rightPanel->setPosition(_viewportWidth - panelWidth, topPadding);
-        _rightPanel->setSize(panelWidth, availableHeight);
+        _rightPanel->setPosition(_viewportWidth - rightWidth, topPadding);
+        _rightPanel->setSize(rightWidth, availableHeight);
         _rightPanel->options = Window::Options{
             .noTitleBar = false,
             .noScrollbar = false,

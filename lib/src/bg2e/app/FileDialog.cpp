@@ -186,6 +186,50 @@ std::filesystem::path FileDialog::getOpenFilePath(const FileFilters& filters)
     return fd.openFile();
 }
 
+std::vector<std::filesystem::path> FileDialog::getOpenFilePaths(const FileFilters& filters)
+{
+    if (filters.empty())
+    {
+        throw std::invalid_argument("No file dialog filters specified");
+    }
+    Preferences prefs;
+    const auto lastPath = prefs.get<std::string>("fileDialog.lastOpenPath", "");
+    NFD::Guard guard;
+    NFD::UniquePathSet paths;
+    std::vector<nfdfilteritem_t> native;
+    for (const auto& [name, spec] : filters)
+    {
+        native.push_back({name.c_str(), spec.c_str()});
+    }
+    const auto result = NFD::OpenDialogMultiple(paths, native.data(), static_cast<nfdfiltersize_t>(native.size()),
+        lastPath.empty() ? nullptr : lastPath.c_str());
+    if (result == NFD_CANCEL)
+    {
+        return {};
+    }
+    nfdpathsetsize_t count = 0;
+    if (result != NFD_OKAY || NFD::PathSet::Count(paths, count) != NFD_OKAY)
+    {
+        throw std::runtime_error(std::string("Error opening file dialog: ") + NFD::GetError());
+    }
+    std::vector<std::filesystem::path> files;
+    files.reserve(count);
+    for (nfdpathsetsize_t index = 0; index < count; ++index)
+    {
+        NFD::UniquePathSetPath path;
+        if (NFD::PathSet::GetPath(paths, index, path) != NFD_OKAY)
+        {
+            throw std::runtime_error(std::string("Error reading file selection: ") + NFD::GetError());
+        }
+        files.emplace_back(path.get());
+    }
+    if (!files.empty())
+    {
+        prefs.set("fileDialog.lastOpenPath", files.front().parent_path().string());
+    }
+    return files;
+}
+
 std::filesystem::path FileDialog::getSaveFilePath(const FileFilters& filters)
 {
     FileDialog fd;

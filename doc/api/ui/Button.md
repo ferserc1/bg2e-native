@@ -40,7 +40,7 @@ if (Button::button("Export"))                     { exportScene(); }
 
 ## Icon buttons
 
-Pass a PNG path and a stable control ID independently:
+Pass an icon path and a stable control ID independently:
 
 ```cpp
 const std::filesystem::path savePng = "assets/icons/save.png";
@@ -55,7 +55,7 @@ if (bg2e::ui::Button::iconTextButton("save-copy", "Save copy", savePng, 20.0f))
 }
 ```
 
-The same PNG shares one resource while the two IDs identify different actions.
+The same icon path shares one resource while the two IDs identify different actions.
 The additive static members are:
 
 ```cpp
@@ -73,7 +73,7 @@ static bool iconTextButton(const std::string& id, const std::string& label,
 Both render one native interactive button: one hit rectangle, focus target,
 keyboard/gamepad activation and return value. `id` must be nonempty and unique
 in the current UI ID scope. Labels are literal visible text, including `##`;
-changes to visible text, PNG path or display size do not change identity.
+changes to visible text, icon path or display size do not change identity.
 
 `size` is the logical icon square, not total button size. The shared measurement
 adds text, inner spacing and normal frame padding. The source fits proportionally
@@ -89,7 +89,7 @@ or with a stale/cross-session resource, return false without drawing. Empty IDs
 or nonpositive/nonfinite icon sizes raise invalid_argument when used in a live
 session. Original text-button/check/radio APIs are unchanged.
 
-See [PNG icons](Icons.md) for explicit resource loading, cache behavior and
+See [UI icons](Icons.md) for explicit resource loading, cache behavior and
 recoverable asset errors.
 
 ---

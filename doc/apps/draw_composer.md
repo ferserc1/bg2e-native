@@ -9,17 +9,57 @@ Run `bg2e_composer [--backend vulkan|metal]`; `--help` lists accepted arguments.
 Graphics preferences use `draw.bg2e_composer.graphics`, separately from document lighting and former application preference scopes. **Window > Settings > Graphics** exposes active renderer settings; changes persist automatically. JSON import/export is optional. **Window > Settings > User Interface** controls foreground/background scene FPS independently of UI presentation; a zero cap is unlimited.
 
 Use **Window > Settings > User Interface > Skin** to switch between **Dark**
-and **Light** in either workspace. The change appears on the next frame and
+and **Light** in any workspace. The change appears on the next frame and
 is saved for the next launch. Composer starts with Dark if the preference is
 missing or invalid. **Load defaults** restores Dark.
 
-## Scene and Volume workspaces
+## Scene, Volume, and Library workspaces
 
 **Scene** edits the published document and its materials. **Volume** edits
 a private builder draft through the same viewport. Start with
 **Create Node > Create Volume** or open **Geometry Builder > Edit Volume** on a
 published owner. See the [Volume workflow](composer/volume.md) and
 [workspace architecture](../architecture/workspaces.md).
+
+Composer opens `bg2e::base::PlatformTools::applicationPath() / "library.json"`
+at startup. When the file is missing, Composer creates an empty catalog and
+its sibling `library` resource directory. Scene and Library share the active catalog, including edits made in
+Library. In the Library workspace, **File > Close Library** returns to the
+default catalog.
+
+In **Scene**, use **Window > Library Panel** to show the catalog below the
+viewport. Open catalogs, insert models, and apply material modifiers to selected
+submeshes from this panel. These actions appear in the scene's undo and redo
+history. The browser keeps its controls in a single fixed row and scrolls the
+catalog beneath them. Materials appear in a grid that adapts to the panel width,
+with square icon boxes of at least 64 pixels. Catalog icons support PNG and JPEG.
+Volume keeps its own tools in the viewport.
+
+Use **Window > Workspace > Library** to edit a catalog while keeping the current
+scene. Open the catalog from **File > Open Library…**. The catalog is below the
+viewport, common properties are on the left, and the modifier editor appears on
+the right when a material is selected. Its properties follow the same order and
+grouping as the Scene material editor. Check a property to include it in the
+modifier applied to a scene material. Confirm changes with the corresponding
+**Apply** button or with **Save** inside the metadata dialog. Enter metadata
+keys and string values as literal text. String values can span multiple lines,
+and Composer adds JSON escapes when saving.
+
+**Get Material** uses the first selected scene submesh, including the effective
+material of an instance. The Library material editor omits the AO texture and
+its UV, scale, and channel settings, which belong to the mesh. This also applies
+when capturing a material from Scene. In the catalog's **Edit** menu,
+**Add From Scene** exports the selected
+drawable owner as a BG2 model. For an instance, select its source drawable.
+**Import BG2** accepts multiple files.
+
+Use **Window > Library Resources Manager** to review missing and unused files,
+recover BG2 entries, or confirm deletion of selected files. Catalog edits take
+effect immediately after confirmation. The Library workspace has no undo or
+redo actions. **Window > Workspace > Scene** returns to the preserved scene
+history. Keep the catalog JSON and its matching resource directory together
+when moving or sharing a library. See the [catalog format](../libraries/specification.md)
+and [library API](../api/db/Library.md).
 
 ## Toolbar and Window menu
 
@@ -36,7 +76,7 @@ empty sides and separator positions. **Restore Defaults** restores the active
 workspace's default appearance and buttons. Scene starts with **Create Cube**,
 **Create Plane**, **Create Sphere**, and **Create Volume** on the left, followed
 by a separator and **Instance from selected owner**. The right side starts
-with **Model Properties** and **Scene**, followed by a separator and
+with **Model Properties**, **Scene**, and **Library Panel**, followed by a separator and
 **UV and Lightmap Baker...**. Volume defaults to **Cancel** and **Apply**.
 When the window is too narrow to fit the active layout, **More Tools** exposes
 the remaining actions. See [toolbar customization](../api/ui/Toolbar_and_StatusBar.md#toolbar-customization).
@@ -45,7 +85,7 @@ Under **Window**, **Settings** contains **User Interface** and **Graphics**.
 **Developer** contains **Debug**, **Performance**, and **Import Settings**.
 **UV and Lightmap Baker…**, **Scene Resources Manager**, and **Drawable
 Instances** remain directly under **Window** after the separator.
-**Window** is the last menu in both workspaces. Its final entry, **About**,
+**Window** is the last menu in every workspace. Its final entry, **About**,
 shows the project logo, engine version, build type, Git commit, and license
 information. **Read the license** opens the official GPLv3 text.
 
@@ -166,7 +206,7 @@ Tracing tables use exact device budgets up to 16384, including sampler limits. E
 
 ## Implementation and validation
 
-[DocumentIo.cpp](../../apps/bg2e_composer/src/DocumentIo.cpp), [SceneEditor.cpp](../../apps/bg2e_composer/src/SceneEditor.cpp), [ImportActions.cpp](../../apps/bg2e_composer/src/ImportActions.cpp) and [EditorBaking.cpp](../../apps/bg2e_composer/src/EditorBaking.cpp) own application policy. Shared graph/root/clone hooks are described in [scene API](../api/scene/index.md). No engine API depends on Composer's import queues.
+[DocumentIo.cpp](../../apps/bg2e_composer/src/DocumentIo.cpp), [SceneEditor.cpp](../../apps/bg2e_composer/src/workspaces/scene/SceneEditor.cpp), [ImportActions.cpp](../../apps/bg2e_composer/src/ImportActions.cpp) and [EditorBaking.cpp](../../apps/bg2e_composer/src/EditorBaking.cpp) own application policy. Shared graph/root/clone hooks are described in [scene API](../api/scene/index.md). No engine API depends on Composer's import queues.
 
 The [guided workflow](../tutorials/draw/composer.md) and manual [IO](../../tests/draw/composer_io/README.md), [import](../../tests/draw/composer_import/README.md) and [baking](../../tests/draw/composer_baking/README.md) matrices guide lead validation. M07 implementation/corrections are accepted by continuation; exact backend, HTTP and package coverage is unspecified. Documentation checks are static, with no new runtime run implied.
 

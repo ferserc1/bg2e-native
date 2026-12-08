@@ -3,6 +3,7 @@
 The application target is `bg2e_composer`, implemented on `bg2e::draw`.
 
 - [Application, deployment and lifecycle guide](../../doc/apps/draw_composer.md)
+- [Scene, Volume, and Library workspaces](../../doc/apps/draw_composer.md#scene-volume-and-library-workspaces)
 - [Toolbar customization and Window menu](../../doc/apps/draw_composer.md#toolbar-and-window-menu)
 - [Workspace and action registration architecture](../../doc/architecture/workspaces.md#register-and-project-actions)
 - [Guided scene workflow](../../doc/tutorials/draw/composer.md)

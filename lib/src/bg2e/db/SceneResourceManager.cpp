@@ -19,10 +19,7 @@
 #include <bg2e/db/SceneResourceManager.hpp>
 #include <bg2e/db/scene.hpp>
 #include <bg2e/db/scene_path.hpp>
-#include <bg2e/db/mesh_bg2.hpp>
-#include <bg2e/db/mesh_obj.hpp>
-#include <cgltf.h>
-#include <cctype>
+#include "ModelDependencies.hpp"
 #include <bg2e/json/NodeReader.hpp>
 #include <algorithm>
 #include <array>
@@ -337,75 +334,18 @@ SceneResourceAnalysis SceneResourceManager::analyze(const fs::path& selectedPath
         {
             continue;
         }
-        auto extension = model.extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
+        const auto extension = detail::lowercaseExtension(model);
         try
         {
             const auto add = [&](const fs::path& path)
             {
                 resources.insert(resolved(model.parent_path(), path));
             };
-            if (extension == ".bg2" || extension == ".vwglb")
+            if (detail::hasModelDependencyReader(extension))
             {
-                for (const auto& texture : meshTexturePaths(model))
+                for (const auto& file : detail::readModelFiles(model, &result.warnings))
                 {
-                    add(texture);
-                }
-            }
-            else if (extension == ".obj")
-            {
-                const auto parsed = readObj(model);
-                for (const auto& source : parsed->sourcePaths)
-                {
-                    add(source);
-                }
-                for (const auto& material : parsed->materials)
-                {
-                    for (const auto& texture : {material.albedoTexture(), material.metalnessTexture(), material.roughnessTexture(),
-                        material.normalTexture(), material.aoTexture(), material.lightEmissionTexture()})
-                    {
-                        if (texture && texture->type() == base::Texture::TypeFilesystem && !texture->imageFilePath().empty())
-                        {
-                            add(texture->imageFilePath());
-                        }
-                    }
-                }
-            }
-            else if (extension == ".gltf" || extension == ".glb")
-            {
-                cgltf_options options{};
-                cgltf_data* raw = nullptr;
-                const auto status = cgltf_parse_file(&options, model.string().c_str(), &raw);
-                const std::unique_ptr<cgltf_data, decltype(&cgltf_free)> parsed(raw, &cgltf_free);
-                if (status != cgltf_result_success)
-                {
-                    throw std::runtime_error("Cannot inspect glTF dependencies: " + model.string());
-                }
-                const auto uri = [&](const char* source)
-                {
-                    if (!source || std::string(source).starts_with("data:"))
-                    {
-                        return;
-                    }
-                    std::string path(source);
-                    if (path.find(':') != std::string::npos)
-                    {
-                        result.warnings.push_back("Unsupported glTF dependency URI: " + path);
-                        return;
-                    }
-                    path.resize(cgltf_decode_uri(path.data()));
-                    add(path);
-                };
-                for (cgltf_size i = 0; i < parsed->buffers_count; ++i)
-                {
-                    uri(parsed->buffers[i].uri);
-                }
-                for (cgltf_size i = 0; i < parsed->images_count; ++i)
-                {
-                    uri(parsed->images[i].uri);
+                    add(file);
                 }
             }
             else if (extension == ".json")

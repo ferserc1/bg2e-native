@@ -329,6 +329,10 @@ void AppDelegate::editSceneSettings(std::shared_ptr<bg2e::draw::RenderSettingsPr
 
 bool AppDelegate::historyActionAvailable(bool redo) const
 {
+    if (_libraryWorkspaceActive)
+    {
+        return false;
+    }
     if (_volume)
     {
         return volumeSessionActive() && _volume->history.available(redo);
@@ -627,6 +631,10 @@ bool AppDelegate::settleEditDrafts()
 
 void AppDelegate::undoEdit()
 {
+    if (_libraryWorkspaceActive)
+    {
+        return;
+    }
     if (_volume)
     {
         stepVolumeHistory(false);
@@ -655,6 +663,10 @@ void AppDelegate::undoEdit()
 
 void AppDelegate::redoEdit()
 {
+    if (_libraryWorkspaceActive)
+    {
+        return;
+    }
     if (_volume)
     {
         stepVolumeHistory(true);

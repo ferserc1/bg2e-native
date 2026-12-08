@@ -23,6 +23,8 @@
 #include <bg2e/draw/RendererDeferred.hpp>
 #include <bg2e/scene/Node.hpp>
 #include "../base/TextDiagnostics.hpp"
+#include "MaterialControls.hpp"
+
 #include <imgui.h>
 #include <array>
 #include <optional>
@@ -68,13 +70,8 @@ void drawTextureEditor(UserInterface& ui, DrawTextureWidgets& widget, draw::Mate
     bool& textureChanged, int& samplingSlot, TextureSamplingEdit& samplingEdit)
 {
     ImGui::PushID(int(options.slot));
-    if (ImGui::CollapsingHeader(options.label))
+    detail::drawMaterialTextureGroup(options.label, [&]
     {
-        const auto& style = ImGui::GetStyle();
-        const float padding = style.FramePadding.x * 2.0f;
-        ImGui::BeginGroup();
-        ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, style.FramePadding.y));
-        ImGui::Indent(padding);
         const auto choice = widget.draw(ui, options.label, material.texture(options.slot), options.sourceEditable);
         if (choice.selected)
         {
@@ -160,7 +157,7 @@ void drawTextureEditor(UserInterface& ui, DrawTextureWidgets& widget, draw::Mate
             }
         }
         int selectedUV = int(options.uv);
-        if (ImGui::Combo("UV", &selectedUV, "Set 0\0Set 1\0"))
+        if (detail::materialUV("UV", selectedUV))
         {
             if (options.forceUV1)
             {
@@ -168,14 +165,14 @@ void drawTextureEditor(UserInterface& ui, DrawTextureWidgets& widget, draw::Mate
             }
             patch[std::string(options.prefix) + "UV"] = std::make_shared<json::JsonNode>(uint32_t(selectedUV));
         }
-        if (ImGui::DragFloat2("Scale", &options.scale.x, 0.01f))
+        if (detail::materialScale("Scale", options.scale))
         {
             patch[std::string(options.prefix) + "Scale"] = std::make_shared<json::JsonNode>(options.scale);
         }
         if (options.channel.has_value())
         {
             int selectedChannel = int(*options.channel);
-            if (ImGui::Combo("Channel", &selectedChannel, "Red\0Green\0Blue\0Alpha\0"))
+            if (detail::materialChannel("Channel", selectedChannel))
             {
                 patch[std::string(options.prefix) + "Channel"] = std::make_shared<json::JsonNode>(uint32_t(selectedChannel));
             }
@@ -187,13 +184,7 @@ void drawTextureEditor(UserInterface& ui, DrawTextureWidgets& widget, draw::Mate
                 patch[std::string(options.prefix) + "Invert"] = std::make_shared<json::JsonNode>(*options.inverted);
             }
         }
-        ImGui::Unindent(padding);
-        ImGui::Dummy(ImVec2(0.0f, style.FramePadding.y));
-        ImGui::EndGroup();
-        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-            ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding);
-        ImGui::Spacing();
-    }
+    });
     ImGui::PopID();
 }
 
@@ -1044,80 +1035,43 @@ bool DrawMaterialEditor::draw(UserInterface& ui)
         {
             _impl->lastIntent.patch->apply(attributes);
         }
-        const auto scalar = [&](const char* label, const char* key, float value)
-        {
-            if (ImGui::SliderFloat(label, &value, 0.0f, 1.0f))
+        detail::drawMaterialControls(
+            [&](const char* label, const char* key, auto getter, auto control)
             {
-                patch[key] = std::make_shared<json::JsonNode>(value);
-            }
-        };
-        const auto boolean = [&](const char* label, const char* key, bool value)
-        {
-            if (ImGui::Checkbox(label, &value))
+                auto value = (attributes.*getter)();
+                if (control(label, value))
+                {
+                    patch[key] = std::make_shared<json::JsonNode>(value);
+                }
+            },
+            [&](const detail::MaterialTextureControls& group)
             {
-                patch[key] = std::make_shared<json::JsonNode>(value);
-            }
-        };
-        const auto textureEditor = [&](TextureEditorOptions options)
-        {
-            options.sourceEditable = sourceEditable.at(size_t(options.slot));
-            drawTextureEditor(ui, _impl->textures.at(size_t(options.slot)), *material, options,
-                patch, textureIntent, textureChanged, samplingSlot, samplingEdit);
-        };
-        auto color = attributes.albedo();
-        if (Value::colorPicker("Albedo", color))
-        {
-            patch["albedo"] = std::make_shared<json::JsonNode>(color);
-        }
-        textureEditor({draw::TextureSlot::Albedo, "Albedo texture", "albedoTexture", "albedo",
-            attributes.albedoUVSet(), attributes.albedoScale()});
-        scalar("Metalness", "metalness", attributes.metalness());
-        textureEditor({draw::TextureSlot::Metalness, "Metalness texture", "metalnessTexture", "metalness",
-            attributes.metalnessUVSet(), attributes.metalnessScale(), attributes.metalnessChannel(),
-            attributes.metalnessInvert(), true});
-        scalar("Roughness", "roughness", attributes.roughness());
-        textureEditor({draw::TextureSlot::Roughness, "Roughness texture", "roughnessTexture", "roughness",
-            attributes.roughnessUVSet(), attributes.roughnessScale(), attributes.roughnessChannel(),
-            attributes.roughnessInvert(), true});
-        scalar("Alpha cutoff", "alphaCutoff", attributes.alphaCutoff());
-        scalar("Sheen intensity", "sheenIntensity", attributes.sheenIntensity());
-        float emission = attributes.lightEmission();
-        if (ImGui::DragFloat("Emission", &emission, 0.05f, 0, 10000))
-        {
-            patch["lightEmission"] = std::make_shared<json::JsonNode>(emission);
-        }
-        textureEditor({draw::TextureSlot::LightEmission, "Emission texture", "lightEmissionTexture", "lightEmission",
-            attributes.lightEmissionUVSet(), attributes.lightEmissionScale(), attributes.lightEmissionChannel(),
-            attributes.lightEmissionInvert()});
-        textureEditor({draw::TextureSlot::Normal, "Normal texture", "normalTexture", "normal",
-            attributes.normalUVSet(), attributes.normalScale(), std::nullopt, std::nullopt, true});
-        indirect = static_cast<uint32_t>(attributes.indirectTextureMode());
-        if (Value::comboBox("Indirect map interpretation", {"Ambient occlusion", "Baked AO (RGB UV2)", "Baked GI (RGB UV2)"}, indirect))
-        {
-            modeChanged = true;
-        }
-        textureEditor({draw::TextureSlot::AmbientOcclusion, "AO texture", "ambientOcclussion", "ambientOcclussion",
-            attributes.aoUVSet(), attributes.aoScale(), attributes.aoChannel(), std::nullopt, false,
-            attributes.indirectTextureMode() != base::MaterialAttributes::IndirectTextureMode::AmbientOcclusion});
-        float refraction = attributes.refractionFactor();
-        if (ImGui::DragFloat("Refraction", &refraction, 0.01f, 0, 4))
-        {
-            patch["refractionFactor"] = std::make_shared<json::JsonNode>(refraction);
-        }
-        boolean("Transparent", "isTransparent", attributes.isTransparent());
-        boolean("Solid", "isSolid", attributes.isSolid());
-        boolean("Unlit", "unlit", attributes.isUnlit());
-        boolean("Double sided", "doubleSided", attributes.doubleSided());
-        auto fresnel = attributes.fresnelTint();
-        auto sheen = attributes.sheenColor();
-        if (Value::colorPicker("Fresnel", fresnel))
-        {
-            patch["fresnelTint"] = std::make_shared<json::JsonNode>(fresnel);
-        }
-        if (Value::colorPicker("Sheen", sheen))
-        {
-            patch["sheenColor"] = std::make_shared<json::JsonNode>(sheen);
-        }
+                TextureEditorOptions options{group.slot, group.label, group.sourceKey, group.prefix,
+                    (attributes.*group.uv)(), (attributes.*group.scale)()};
+                if (group.channel)
+                {
+                    options.channel = (attributes.*group.channel)();
+                }
+                if (group.invert)
+                {
+                    options.inverted = (attributes.*group.invert)();
+                }
+                options.defaultLinear = group.defaultLinear;
+                options.forceUV1 = group.slot == draw::TextureSlot::AmbientOcclusion &&
+                    attributes.indirectTextureMode() != base::MaterialAttributes::IndirectTextureMode::AmbientOcclusion;
+                options.sourceEditable = sourceEditable.at(size_t(group.slot));
+                drawTextureEditor(ui, _impl->textures.at(size_t(group.slot)), *material, options,
+                    patch, textureIntent, textureChanged, samplingSlot, samplingEdit);
+            },
+            [&]
+            {
+                indirect = static_cast<uint32_t>(attributes.indirectTextureMode());
+                if (Value::comboBox("Indirect map interpretation",
+                        {"Ambient occlusion", "Baked AO (RGB UV2)", "Baked GI (RGB UV2)"}, indirect))
+                {
+                    modeChanged = true;
+                }
+            });
     });
     _impl->interactionState = interactionState;
     ImGui::EndDisabled();

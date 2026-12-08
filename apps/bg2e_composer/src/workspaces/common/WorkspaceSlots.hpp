@@ -24,9 +24,13 @@ namespace bg2e_composer::workspaces {
 
 inline constexpr auto SceneSlot = bg2e::ui::Workspace0;
 inline constexpr auto GeometryBuilderSlot = bg2e::ui::Workspace1;
+inline constexpr auto LibrarySlot = bg2e::ui::Workspace2;
 inline constexpr auto SharedSlots = SceneSlot | GeometryBuilderSlot;
+inline constexpr auto CatalogSlots = SceneSlot | LibrarySlot;
+inline constexpr auto AllSlots = SharedSlots | LibrarySlot;
 
 inline constexpr char SceneToolbarPreferences[] = "composer-scene-tools.toolbar";
 inline constexpr char GeometryBuilderToolbarPreferences[] = "composer-volume-tools.toolbar";
+inline constexpr char LibraryToolbarPreferences[] = "composer-library-tools.toolbar";
 
 }

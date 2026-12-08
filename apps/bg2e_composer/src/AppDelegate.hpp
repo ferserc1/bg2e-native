@@ -60,7 +60,14 @@
 #include <bg2e/manipulation/SelectionManager.hpp>
 #include <bg2e/manipulation/GizmoAndSelectionRenderer.hpp>
 
+namespace bg2e::lib {
+class MaterialNode;
+class ModelNode;
+}
+
 namespace bg2e_composer {
+
+namespace command::library { class LibraryBrowserState; }
 
 class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     public bg2e::app::InputDelegate, public std::enable_shared_from_this<AppDelegate> {
@@ -222,13 +229,17 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     bool materialEditIntent(bg2e::ui::EditPhase phase, uint64_t interaction,
         const bg2e::ui::MaterialEditTargets& targets, const bg2e::ui::MaterialEditIntent& intent);
     void queueMaterialEdit(bg2e::ui::MaterialEditTargets targets, bg2e::ui::MaterialEditIntent intent,
-        std::shared_ptr<bg2e::draw::MaterialBase> paste = {});
+        std::shared_ptr<bg2e::draw::MaterialBase> paste = {}, std::string label = {});
     bool valueEditAvailable() const;
 
     void copyMaterial();
     void pasteMaterial();
     void removeSelection();
     void applyMaterialPatch(const std::filesystem::path& path);
+    void openLibrary(const std::shared_ptr<command::library::LibraryBrowserState>& browser,
+        const std::filesystem::path& path);
+    void insertLibraryModel(const bg2e::lib::ModelNode& node);
+    void applyLibraryMaterial(const bg2e::lib::MaterialNode& node);
     void queueEnvironmentEdit(std::weak_ptr<bg2e::scene::EnvironmentComponent> target,
         bg2e::ui::ReflectionEditIntent intent);
     void environmentPreset(const std::filesystem::path& path, bool save);
@@ -249,7 +260,8 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     bool lightmapBakeActive() const;
     // Preparation returns an infallible activation for a ready destination.
     using PrepareWorkspace = std::function<std::function<void()>()>;
-    bool queueWorkspaceTransition(PrepareWorkspace prepare);
+    bool queueWorkspaceTransition(PrepareWorkspace prepare,
+        command::WorkspaceHistory history = command::WorkspaceHistory::Discard);
     bool volumeSessionActive() const;
     bool volumeEntryAvailable() const;
     const workspaces::volume::Draft* volumeDraft() const;
@@ -427,6 +439,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         std::function<std::unique_ptr<bg2e::app::CommandTransaction>()> prepare, std::any value);
     std::function<void()> valueEditEffects();
     bool settleEditDrafts();
+    bool sceneLibraryCommandsAvailable(bool includeLibraryWorkspace = false) const;
     bool flushDocumentCommands(bool commit, bool allowFault = false);
     void sampleNavigation(bool trackChanges);
     std::weak_ptr<bg2e::scene::OrbitCameraComponent> _observedOrbit;
@@ -539,12 +552,16 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::shared_ptr<workspaces::volume::PreviewOverlay> _volumeOverlay;
 
     bool workspaceTransitionIdle() const;
+    void setLibraryWorkspaceActive(bool active);
     void processWorkspaceTransition();
     struct WorkspaceTransition {
         uint64_t generation;
         PrepareWorkspace prepare;
+        command::WorkspaceHistory history;
     };
     std::optional<WorkspaceTransition> _workspaceTransition;
+    bool _libraryWorkspaceActive = false;
+    bool _sceneTransformManipulation = true;
 
     void processDocumentIo();
     void refreshDrawableBrowser() noexcept;

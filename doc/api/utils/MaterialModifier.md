@@ -49,3 +49,25 @@ patches may have applied. The caller should request redraw and reset relevant
 render histories after edits, including partial failure. The utility does not
 own application invalidation policy. See the
 [draw material editor](../ui/Material_Editors.md#drawmaterialeditor).
+
+## Editable material patches
+
+Include `<bg2e/utils/MaterialModifierDraft.hpp>` to edit a patch. Construct a
+`MaterialModifierDraft` from default material values, a
+`base::MaterialAttributes` snapshot, or an existing `MaterialModifier`.
+`fields()` exposes serialized property names and their `FieldType`. `Value`
+holds a `float`, `bool`, `uint32_t` (UV set or channel), `glm::vec2`,
+`base::Color`, or a texture path as `std::string`. Use `value(name)` and
+`includes(name)` to read the editable value and its inclusion state.
+`value(name)` is null for an unknown field. `setValue()` edits a value
+independently of `setIncluded()`. Unknown fields and invalid values are
+rejected with `false`. Toggling inclusion preserves the stored value,
+including zero and false.
+
+`modifier()` creates a patch that can be applied or passed to
+`lib::MaterialNode::setMaterialModifier()`. Relative texture paths from an
+existing modifier keep its base path, available through `basePath()`. An empty texture path leaves the target
+texture unchanged. Capturing material attributes includes file-backed texture
+paths and ordinary AO. For baked AO or GI, capture excludes the indirect
+texture, channel, UV set, and scale. The [Library material editor](../ui/Library_Widgets.md#librarymaterialeditor)
+also excludes ordinary AO from the patches it creates or saves.

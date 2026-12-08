@@ -1,9 +1,9 @@
-# PNG icons, Icon and IconManager
+# UI icons, Icon and IconManager
 
 **Headers:** `<bg2e/ui/Icon.hpp>`, `<bg2e/ui/IconManager.hpp>`, `<bg2e/ui/IconDrawOptions.hpp>`  
 **Namespace:** `bg2e::ui` · also included by `<bg2e/ui/all.hpp>`
 
-Pass a `std::filesystem::path` to UI widgets. They load a PNG on first use and
+Pass a `std::filesystem::path` to UI widgets. They load PNG and JPEG icons on first use and
 share its cached resource automatically. Draw inside a normal UI window/frame
 on the owning UI thread. These fragments assume application handlers such as
 `saveDocument()` are defined by the host.
@@ -28,8 +28,8 @@ if (bg2e::ui::Button::iconTextButton("save-copy", "Save copy", savePng, 20.0f))
 
 All three controls share one icon resource in this session despite their
 different IDs and sizes. The path identifies the image; an explicit button ID
-identifies the control. Never derive button identity solely from a PNG path.
-See [Image](Image.md), [Button](Button.md), [Menu](Menu.md#png-icons) and
+identifies the control. Never derive button identity solely from an image path.
+See [Image](Image.md), [Button](Button.md), [Menu](Menu.md#menu-icons) and
 [Toolbar](Toolbar_and_StatusBar.md#toolbar-icons-and-configuration) for widget APIs.
 
 Toolbars default to IconsAndText, so supplying iconPath displays the image beside
@@ -103,12 +103,12 @@ icon whose `valid()` query is false if you want that substitute to remain visibl
 - One strong cache retains successful icons and failed-source records until UI
   cleanup, normally the application lifetime. Releasing application handles or
   changing a widget path does not evict earlier resources.
-- Cache hits perform no PNG read/decoding or GPU upload. Relative-key resolution
+- Cache hits perform no image read/decoding or GPU upload. Relative-key resolution
   still queries the working directory. GPU registration is lazy on first drawing
   and reused while the backend generation remains unchanged.
 - Empty paths return a null handle and mean no icon. A nonempty missing, corrupt
   or unsupported source yields a cached failure and logs once per key. The loader
-  accepts PNG extensions through the existing case-insensitive format helper.
+  accepts `.png`, `.jpg`, and `.jpeg` extensions case-insensitively.
 - A corrected file at the same key is not automatically retried. There is no
   cache-clear/eviction, reload or file-watching API; a new UI session reads it anew.
 
@@ -139,15 +139,15 @@ handles when no longer needed and clean up UI before engine/device destruction.
 
 ## Size, transparency and color
 
-PNG source dimensions are independent of display size. Image/button `size` is
+Source dimensions are independent of display size. Image/button `size` is
 a positive finite logical square, default 20; it is multiplied by
 `UserInterface::getScale()` once. The source is centered and fitted proportionally
 inside it. A 48×24 PNG drawn with size 24 occupies 24×12 logical units in a 24×24
 box. Fonts and style padding are already scaled. Toolbar defaults use size 16;
 menus use the already-scaled current text-line height.
 
-Use straight-alpha RGBA PNGs, including transparent backgrounds. The upload
-preserves authored RGBA bytes in RGBA8_UNORM and uses the current ImGui numeric
+PNG icons can use straight-alpha transparency. JPEG icons decode with opaque alpha. The upload
+preserves decoded RGBA bytes in RGBA8_UNORM and uses the current ImGui numeric
 color treatment: no additional sRGB decoding, material gamma transform, PNG
 color-profile processing or premultiplication is introduced. Sampling is linear,
 with clamp-to-edge and no mipmaps. Supply enough source pixels for the largest

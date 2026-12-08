@@ -24,6 +24,7 @@
 namespace bg2e_composer::command {
 
 enum class Boundary { CpuValue, RetainedResource, Conservative };
+enum class WorkspaceHistory { Preserve, Discard };
 
 struct Effects {
     bool lightmapSources = false;
@@ -72,6 +73,7 @@ class Dispatcher {
     size_t pending() const;
     bg2e::app::CommandResult settle(bool commit);
     bg2e::app::CommandResult discardWorkspaceHistory();
+    bg2e::app::CommandResult settleWorkspaceHistory(WorkspaceHistory policy);
     bg2e::app::CommandResult shutdown();
     // Call only after render extraction/submissions no longer use retired data.
     bool retiredResourcesPending() const;

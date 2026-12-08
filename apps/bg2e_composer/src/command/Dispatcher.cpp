@@ -357,10 +357,23 @@ bg2e::app::CommandResult Dispatcher::settle(bool commit)
 
 bg2e::app::CommandResult Dispatcher::discardWorkspaceHistory()
 {
+    return settleWorkspaceHistory(WorkspaceHistory::Discard);
+}
+
+bg2e::app::CommandResult Dispatcher::settleWorkspaceHistory(WorkspaceHistory policy)
+{
     using namespace bg2e::app;
     if (pending() || _cpuInteractionReserved || _history->transactionActive())
     {
         return {CommandStatus::Rejected, "Document commands are not idle"};
+    }
+    if (_history->faulted())
+    {
+        return {CommandStatus::Faulted, "Document history requires repair or replacement"};
+    }
+    if (policy == WorkspaceHistory::Preserve)
+    {
+        return {};
     }
 
     // Both calls use the same history availability check. Eviction only

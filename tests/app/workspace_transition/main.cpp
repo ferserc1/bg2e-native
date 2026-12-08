@@ -17,6 +17,12 @@
  */
 
 #include "../../../apps/bg2e_composer/src/Document.hpp"
+#include <AppDelegate.hpp>
+#include <EditorUi.hpp>
+#include <actions/ActionRegistry.hpp>
+#include <bg2e/app/MainLoop.hpp>
+#include <bg2e/app/PreferencesStore.hpp>
+#include <workspaces/common/WorkspaceSlots.hpp>
 
 #include <stdexcept>
 
@@ -96,11 +102,16 @@ void exerciseEviction(bool dirty)
 
     require(commands.reserveCpuInteraction());
     require(!commands.discardWorkspaceHistory().accepted());
+    require(!commands.settleWorkspaceHistory(bg2e_composer::command::WorkspaceHistory::Preserve).accepted());
     require(history.undoCount() == 1 && history.redoCount() == 1);
     commands.releaseCpuInteraction();
 
     const auto state = history.documentState();
     const auto saved = history.savedState();
+    require(commands.settleWorkspaceHistory(bg2e_composer::command::WorkspaceHistory::Preserve).accepted());
+    doc.synchronizeDirty();
+    require(history.undoCount() == 1 && history.redoCount() == 1 && value == 1);
+    require(history.documentState() == state && history.savedState() == saved && doc.dirty == dirty);
     require(commands.discardWorkspaceHistory().accepted());
     doc.synchronizeDirty();
     require(history.undoCount() == 0 && history.redoCount() == 0 && value == 1);
@@ -111,10 +122,90 @@ void exerciseEviction(bool dirty)
     require(history.undoCount() == 0 && history.redoCount() == 0 && value == 3);
 }
 
+void exerciseLibraryBindings()
+{
+    using namespace bg2e_composer;
+    using namespace bg2e::ui;
+    bg2e::app::MainLoop preferencesContext("org.bg2e.tests.composer-workspaces");
+    // MainLoop's UI member reads this scope again during destruction.
+    bg2e::app::PreferencesStore::instance().preferences("ui");
+    const auto composer = std::make_shared<AppDelegate>();
+    auto editor = std::make_shared<EditorUi>(composer);
+    Workspace scene, volume, library;
+    WorkspaceCollection collection;
+    require(collection.registerWorkspace(workspaces::SceneSlot, scene));
+    require(collection.registerWorkspace(workspaces::GeometryBuilderSlot, volume));
+    require(collection.registerWorkspace(workspaces::LibrarySlot, library));
+    actions::ActionRegistry(collection, *editor).registerActions();
+
+    int probes = 0;
+    // Registration would reject these aliases if Composer projected its
+    // undo or redo shortcuts into the Library slot.
+    collection.registerActions({
+        {.id = "test.library.undo", .execute = [&] { ++probes; },
+            .shortcut = {.key = KeyEvent::KeyZ, .cmdOrCtrlModifier = true},
+            .workspaceMask = workspaces::LibrarySlot},
+        {.id = "test.library.redo", .execute = [&] { ++probes; },
+            .shortcut = {.shiftModifier = true, .key = KeyEvent::KeyZ, .cmdOrCtrlModifier = true},
+            .workspaceMask = workspaces::LibrarySlot}
+    });
+    bool openRegistered = false;
+    try
+    {
+        collection.registerActions({
+            {.id = "test.library.open", .execute = [] {},
+                .shortcut = {.ctrlModifier = true, .key = KeyEvent::KeyO},
+                .workspaceMask = workspaces::LibrarySlot}
+        });
+    }
+    catch (const std::invalid_argument&)
+    {
+        openRegistered = true;
+    }
+    require(openRegistered);
+
+    Shortcuts shortcuts;
+    collection.bindShortcuts(shortcuts);
+#if defined(__APPLE__)
+    const auto modifier = KeyEvent::KeyLeftSuper;
+#else
+    const auto modifier = KeyEvent::KeyLeftControl;
+#endif
+    require(collection.activate(workspaces::LibrarySlot));
+    shortcuts.keyDown(modifier);
+    shortcuts.keyUp(KeyEvent::KeyZ);
+    shortcuts.keyDown(KeyEvent::KeyLeftShift);
+    shortcuts.keyUp(KeyEvent::KeyZ);
+    require(probes == 2);
+    require(collection.activate(workspaces::SceneSlot));
+    shortcuts.keyUp(KeyEvent::KeyZ);
+    require(collection.activate(workspaces::GeometryBuilderSlot));
+    shortcuts.keyUp(KeyEvent::KeyZ);
+    require(probes == 2);
+}
+
+void exerciseCompactLayout()
+{
+    using namespace bg2e::ui;
+    Workspace workspace;
+    Toolbar toolbar;
+    Window left, right, bottom, status;
+    workspace.leftPanelSize().min = 300;
+    workspace.rightPanelSize().min = 330;
+    workspace.bottomPanelSize().min = 150;
+    workspace.setup(320, 220, &toolbar, &left, &right, &bottom, &status);
+    require(left.width() < right.positionX());
+    require(left.height() >= 0 && right.height() >= 0);
+    require(left.positionY() + left.height() == bottom.positionY());
+    require(bottom.positionY() + bottom.height() == status.positionY());
+}
+
 }
 
 int main()
 {
     exerciseEviction(false);
     exerciseEviction(true);
+    exerciseLibraryBindings();
+    exerciseCompactLayout();
 }

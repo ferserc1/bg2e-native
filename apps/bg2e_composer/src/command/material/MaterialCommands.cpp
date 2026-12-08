@@ -318,9 +318,14 @@ bool apply(draw::MaterialBase& material, Attributes& definition, const ui::Mater
 }
 
 EditMaterials::EditMaterials(std::weak_ptr<StageScene> stage, const bg2e::ui::MaterialEditTargets& targets,
-    const bg2e::ui::MaterialEditIntent& intent, const std::shared_ptr<bg2e::draw::MaterialBase>& paste)
+    const bg2e::ui::MaterialEditIntent& intent, const std::shared_ptr<bg2e::draw::MaterialBase>& paste,
+    std::string label)
     : _stage(std::move(stage))
 {
+    if (!label.empty())
+    {
+        _info.name = std::move(label);
+    }
     auto owner = _stage.lock();
     if (!owner || targets.selection.empty() || !targets.direct.expired())
     {

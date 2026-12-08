@@ -634,6 +634,10 @@ void AppDelegate::openDocument(const std::filesystem::path& path)
 
 void AppDelegate::fileDropped(const std::filesystem::path& path)
 {
+    if (_libraryWorkspaceActive)
+    {
+        return;
+    }
     const auto extension = path.extension().string();
     if (extension == ".json" || extension == ".bg2scene" || extension == ".bg2e" || extension == ".vitscnj" ||
         std::filesystem::is_directory(path))

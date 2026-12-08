@@ -203,8 +203,19 @@ void AppDelegate::selectPickedItem(bg2e::manipulation::SelectionItem item, bool 
     {
         submesh = item;
     }
-    submitSceneCommand(std::make_unique<command::scene::SetSelection>(_stage, _selection,
-        item.node, additive, std::move(submesh), item.node.expired()));
+    auto action = std::make_unique<command::scene::SetSelection>(_stage, _selection,
+        item.node, additive, std::move(submesh), item.node.expired());
+    if (_libraryWorkspaceActive)
+    {
+        const auto result = action->execute(); // The pick already runs at the input boundary.
+        if (!result.accepted())
+        {
+            _status = result.message;
+        }
+        requestSceneFrame();
+        return;
+    }
+    submitSceneCommand(std::move(action));
 }
 
 

@@ -40,6 +40,7 @@ struct ImportRequest {
     std::filesystem::path filePath; // absolute local path (validated)
     float unitsScale = 1.0f;        // meters per source unit
     ImportCoordinateSystem coordinateSystem = ImportCoordinateSystem::YUp;
+    bool fromLibrary = false;
 };
 
 }

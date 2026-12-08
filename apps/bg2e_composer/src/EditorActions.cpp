@@ -253,7 +253,7 @@ bool AppDelegate::materialEditIntent(bg2e::ui::EditPhase phase, uint64_t interac
 }
 
 void AppDelegate::queueMaterialEdit(bg2e::ui::MaterialEditTargets targets, bg2e::ui::MaterialEditIntent intent,
-    std::shared_ptr<bg2e::draw::MaterialBase> paste)
+    std::shared_ptr<bg2e::draw::MaterialBase> paste, std::string label)
 {
     if (!document() || !document()->root || targets.selection.empty() || commandFaulted())
     {
@@ -261,7 +261,8 @@ void AppDelegate::queueMaterialEdit(bg2e::ui::MaterialEditTargets targets, bg2e:
     }
     const auto generation = document()->generation;
     enqueueRendererUpdate(rendererGeneration(),
-        [weak = weak_from_this(), generation, targets = std::move(targets), intent = std::move(intent), paste = std::move(paste)](auto&)
+        [weak = weak_from_this(), generation, targets = std::move(targets), intent = std::move(intent),
+            paste = std::move(paste), label = std::move(label)](auto&)
         {
             auto owner = weak.lock();
             if (!owner || !owner->document() || owner->document()->generation != generation || owner->commandFaulted())
@@ -270,7 +271,7 @@ void AppDelegate::queueMaterialEdit(bg2e::ui::MaterialEditTargets targets, bg2e:
             }
             try
             {
-                auto action = std::make_unique<command::material::EditMaterials>(owner->_stage, targets, intent, paste);
+                auto action = std::make_unique<command::material::EditMaterials>(owner->_stage, targets, intent, paste, label);
                 command::Effects effects;
                 effects.lightmapSources = true;
                 effects.renderHistories = true;

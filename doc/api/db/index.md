@@ -3,6 +3,11 @@
 The `bg2e::db` namespace loads and saves engine resources through the
 production database formats. Its umbrella header is `<bg2e/db/all.hpp>`.
 
+## Library catalogs
+
+[Library catalogs](Library.md) covers the `bg2e::lib` model, catalog file I/O,
+editing sessions, and resource inventory and cleanup.
+
 ## Image formats and lightmap output
 
 - [`ImageFormat`](ImageFormat.md) discovers PNG, JPEG, BMP, and TGA formats

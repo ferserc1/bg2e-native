@@ -18,18 +18,14 @@
 
 #include <bg2e/db/library.hpp>
 #include <bg2e/db/file.hpp>
-#include <bg2e/db/mesh_bg2.hpp>
-#include <bg2e/db/mesh_obj.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/utils/utils.hpp>
 
+#include "LibraryStorage.hpp"
+#include "ModelDependencies.hpp"
 #include "../json/StrictJsonParser.hpp"
 #include "../lib/LibraryPaths.hpp"
 
-#include <cgltf.h>
-
-#include <algorithm>
-#include <cctype>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -42,11 +38,7 @@ namespace {
 
 namespace fs = std::filesystem;
 using namespace bg2e::lib;
-
-fs::path resourceDirectory(const fs::path& file)
-{
-    return file.parent_path() / file.stem();
-}
+using db::detail::resourceDirectory;
 
 void warn(std::vector<LibraryWarning>& warnings, std::string uuid,
     std::string property, std::string message)
@@ -96,89 +88,63 @@ struct UnavailableModelDependency : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
-std::set<fs::path> readModelFiles(const fs::path& model)
-{
-    std::set<fs::path> files{model};
-    auto extension = model.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    const auto add = [&](const fs::path& path) {
-        files.insert((model.parent_path() / path).lexically_normal());
-    };
-    if (extension == ".bg2" || extension == ".vwglb")
-    {
-        for (const auto& texture : meshTexturePaths(model))
-        {
-            add(texture);
-        }
-    }
-    else if (extension == ".obj")
-    {
-        const auto parsed = readObj(model);
-        for (const auto& source : parsed->sourcePaths)
-        {
-            add(source);
-        }
-        for (const auto& material : parsed->materials)
-        {
-            for (const auto& texture : {material.albedoTexture(), material.metalnessTexture(),
-                material.roughnessTexture(), material.normalTexture(), material.aoTexture(),
-                material.lightEmissionTexture()})
-            {
-                if (texture && texture->type() == base::Texture::TypeFilesystem &&
-                    !texture->imageFilePath().empty())
-                {
-                    add(texture->imageFilePath());
-                }
-            }
-        }
-    }
-    else if (extension == ".gltf" || extension == ".glb")
-    {
-        cgltf_options options{};
-        cgltf_data* raw = nullptr;
-        const auto status = cgltf_parse_file(&options, model.string().c_str(), &raw);
-        const std::unique_ptr<cgltf_data, decltype(&cgltf_free)> parsed(raw, &cgltf_free);
-        if (status != cgltf_result_success)
-        {
-            throw UnavailableModelDependency("Cannot inspect model dependencies: " + model.string());
-        }
-        const auto addUri = [&](const char* uri) {
-            if (!uri || std::string_view(uri).starts_with("data:"))
-            {
-                return;
-            }
-            std::string path(uri);
-            path.resize(cgltf_decode_uri(path.data()));
-            if (fs::path(path).has_root_path() || path.find(':') != std::string::npos)
-            {
-                throw UnavailableModelDependency("Cannot relocate glTF dependency URI: " + path);
-            }
-            add(path);
-        };
-        for (cgltf_size i = 0; i < parsed->buffers_count; ++i)
-        {
-            addUri(parsed->buffers[i].uri);
-        }
-        for (cgltf_size i = 0; i < parsed->images_count; ++i)
-        {
-            addUri(parsed->images[i].uri);
-        }
-    }
-    return files;
-}
+} // namespace
+
+namespace detail {
 
 std::set<fs::path> modelFiles(const fs::path& model)
 {
     try
     {
-        return readModelFiles(model);
+        auto files = detail::readModelFiles(model);
+        files.insert(model);
+        return files;
     }
     catch (const std::runtime_error& error)
     {
         throw UnavailableModelDependency(error.what());
     }
 }
+
+std::filesystem::path copyModelPackage(const fs::path& source, const std::set<fs::path>& files,
+    const fs::path& target)
+{
+    auto common = source.parent_path();
+    for (const auto& file : files)
+    {
+        if (!fs::is_regular_file(file))
+        {
+            throw UnavailableModelDependency("Missing model dependency: " + file.string());
+        }
+        while (!lib::detail::insideDirectory(common, file))
+        {
+            if (common == common.root_path())
+            {
+                throw UnavailableModelDependency("Model dependencies use different filesystem roots");
+            }
+            common = common.parent_path();
+        }
+    }
+    for (const auto& file : files)
+    {
+        const auto copy = target / file.lexically_relative(common);
+        fs::create_directories(copy.parent_path());
+        fs::copy_file(file, copy);
+    }
+    const auto output = target / source.lexically_relative(common);
+    for (const auto& dependency : modelFiles(output))
+    {
+        if (!lib::detail::insideDirectory(target, dependency) || !fs::is_regular_file(dependency))
+        {
+            throw UnavailableModelDependency("Model dependency could not be relocated: " + dependency.string());
+        }
+    }
+    return output;
+}
+
+}
+
+namespace {
 
 class Package {
   public:
@@ -213,9 +179,8 @@ class Package {
         {
             return found->second;
         }
-        const auto files = model ? modelFiles(source) : std::set<fs::path>{source};
+        const auto files = model ? db::detail::modelFiles(source) : std::set<fs::path>{source};
         bool local = true;
-        auto common = source.parent_path();
         const auto canonicalDirectory = fs::canonical(_directory);
         for (const auto& file : files)
         {
@@ -225,45 +190,28 @@ class Package {
             }
             local = local && lib::detail::insideDirectory(_directory, file) &&
                 lib::detail::insideDirectory(canonicalDirectory, fs::canonical(file));
-            while (!lib::detail::insideDirectory(common, file))
-            {
-                if (common == common.root_path())
-                {
-                    throw UnavailableModelDependency("Model dependencies use different filesystem roots");
-                }
-                common = common.parent_path();
-            }
         }
         auto output = source;
         if (!local)
         {
             const auto target = _stage / std::to_string(_files.size() + _models.size());
-            for (const auto& file : files)
-            {
-                const auto copy = target / file.lexically_relative(common);
-                fs::create_directories(copy.parent_path());
-                fs::copy_file(file, copy);
-            }
-            output = target / source.lexically_relative(common);
             if (model)
             {
                 try
                 {
-                    for (const auto& dependency : modelFiles(output))
-                    {
-                        if (!lib::detail::insideDirectory(target, dependency) ||
-                            !fs::is_regular_file(dependency))
-                        {
-                            throw UnavailableModelDependency(
-                                "Model dependency could not be relocated: " + dependency.string());
-                        }
-                    }
+                    output = db::detail::copyModelPackage(source, files, target);
                 }
                 catch (const UnavailableModelDependency&)
                 {
                     fs::remove_all(target);
                     throw;
                 }
+            }
+            else
+            {
+                fs::create_directories(target);
+                output = target / source.filename();
+                fs::copy_file(source, output);
             }
             _copied = true;
         }
@@ -321,6 +269,63 @@ void checkMetadata(const std::shared_ptr<json::JsonNode>& node, unsigned depth)
 namespace bg2e::lib::detail {
 
 struct LibraryCodec {
+    static void copyValues(const Node& from, Node& to)
+    {
+        to._uuid = from._uuid;
+        to._id = from._id;
+        to._name = from._name;
+        to._hidden = from._hidden;
+        to._icon = from._icon;
+        to._metadata = from._metadata;
+        if (from.type() == NodeType::Model)
+        {
+            static_cast<ModelNode&>(to)._file = static_cast<const ModelNode&>(from)._file;
+        }
+        else if (from.type() == NodeType::Material)
+        {
+            const auto& original = static_cast<const MaterialNode&>(from);
+            auto& target = static_cast<MaterialNode&>(to);
+            target._properties = original._properties;
+            target._textures = original._textures;
+        }
+    }
+
+    static void swapValues(Node& a, Node& b) noexcept
+    {
+        using std::swap;
+        swap(a._uuid, b._uuid);
+        swap(a._id, b._id);
+        swap(a._name, b._name);
+        swap(a._hidden, b._hidden);
+        swap(a._icon, b._icon);
+        swap(a._metadata, b._metadata);
+        if (a.type() == NodeType::Model)
+        {
+            swap(static_cast<ModelNode&>(a)._file, static_cast<ModelNode&>(b)._file);
+        }
+        else if (a.type() == NodeType::Material)
+        {
+            auto& first = static_cast<MaterialNode&>(a);
+            auto& second = static_cast<MaterialNode&>(b);
+            swap(first._properties, second._properties);
+            swap(first._textures, second._textures);
+        }
+    }
+
+    static void synchronize(NodeList& current, NodeList& persisted) noexcept
+    {
+        for (std::size_t index = 0; index < current.size(); ++index)
+        {
+            auto& node = current.at(index);
+            auto& saved = persisted.at(index);
+            swapValues(node, saved);
+            if (node.type() == NodeType::Group)
+            {
+                synchronize(static_cast<GroupNode&>(node).children(), static_cast<GroupNode&>(saved).children());
+            }
+        }
+    }
+
     static void reportBroken(const ResourceReference& reference, const Node& node,
         const std::string& property, std::vector<db::LibraryWarning>& warnings)
     {
@@ -360,7 +365,7 @@ struct LibraryCodec {
 
             if (!uuid.empty())
             {
-                node->_uuid = uuid;
+                node->setUuid(uuid);
             }
             node->setId(reader.getString("id").value_or(""));
             node->setName(reader.getString("name").value_or(""));
@@ -533,7 +538,10 @@ LibraryLoadResult loadLibrary(const fs::path& filename)
     return result;
 }
 
-LibrarySaveResult saveLibrary(const lib::Library& library, const fs::path& filename)
+namespace {
+
+LibrarySaveResult writeLibrary(const lib::Library& library, const fs::path& filename,
+    lib::Library* persisted = nullptr)
 {
     const auto file = fs::absolute(filename).lexically_normal();
     if (resourceDirectory(file) == file)
@@ -550,9 +558,44 @@ LibrarySaveResult saveLibrary(const lib::Library& library, const fs::path& filen
         {"root", json::JSON(root)}
     })->serialize();
     // Reject invalid JSON (for example non-finite numbers in programmatic metadata).
-    json::detail::StrictJsonParser(document).parse();
+    const auto parsed = json::detail::StrictJsonParser(document).parse();
+    if (persisted)
+    {
+        std::vector<LibraryWarning> warnings;
+        lib::detail::LibraryCodec::readNodes(*json::ObjectReader(parsed).getArray("root"),
+            resourceDirectory(file), persisted->root(), warnings);
+    }
     package.publish(file, document);
     return result;
+}
+
+}
+
+LibrarySaveResult saveLibrary(const lib::Library& library, const fs::path& filename)
+{
+    return writeLibrary(library, filename);
+}
+
+namespace detail {
+
+LibrarySaveResult saveEditedLibrary(lib::Library& library, const fs::path& file)
+{
+    lib::Library persisted;
+    auto result = writeLibrary(library, file, &persisted);
+    lib::detail::LibraryCodec::synchronize(library.root(), persisted.root());
+    return result;
+}
+
+void copyNodeValues(const lib::Node& from, lib::Node& to)
+{
+    lib::detail::LibraryCodec::copyValues(from, to);
+}
+
+void swapNodeValues(lib::Node& a, lib::Node& b) noexcept
+{
+    lib::detail::LibraryCodec::swapValues(a, b);
+}
+
 }
 
 }

@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/lib/Library.hpp>
+#include <bg2e/utils/MaterialModifierDraft.hpp>
 
 #include "LibraryPaths.hpp"
 
@@ -28,11 +29,6 @@
 namespace bg2e::lib {
 namespace {
 namespace fs = std::filesystem;
-
-constexpr const char* textureProperties[] = {
-    "albedoTexture", "metalnessTexture", "roughnessTexture", "normalTexture",
-    "ambientOcclussion", "lightEmissionTexture"
-};
 
 std::string generateUuid()
 {
@@ -188,8 +184,23 @@ fs::path ResourceReference::resolvedPath() const
     return _source;
 }
 
+NodeHandle::NodeHandle(const std::shared_ptr<Node*>& target) : _target(target)
+{
+}
+
+Node* NodeHandle::get() const
+{
+    const auto target = _target.lock();
+    return target ? *target : nullptr;
+}
+
 Node::Node(NodeType type) : _type(type), _uuid(generateUuid())
 {
+}
+
+void Node::setUuid(std::string uuid)
+{
+    _uuid = uuid.empty() ? generateUuid() : std::move(uuid);
 }
 
 void Node::setId(std::string id)
@@ -215,6 +226,15 @@ void Node::setIcon(ResourceReference icon)
 void Node::setMetadata(std::shared_ptr<json::JsonNode> metadata)
 {
     _metadata = std::move(metadata);
+}
+
+NodeHandle Node::handle()
+{
+    if (!_handleTarget)
+    {
+        _handleTarget = std::make_shared<Node*>(this);
+    }
+    return NodeHandle(_handleTarget);
 }
 
 Node& NodeList::at(std::size_t index)
@@ -249,7 +269,21 @@ std::unique_ptr<Node> NodeList::remove(std::size_t index)
 {
     auto node = std::move(_nodes.at(index));
     _nodes.erase(_nodes.begin() + index);
+    invalidateHandles(*node);
     return node;
+}
+
+void NodeList::invalidateHandles(Node& node)
+{
+    node._handleTarget.reset();
+    if (node.type() == NodeType::Group)
+    {
+        auto& children = static_cast<GroupNode&>(node).children();
+        for (auto& child : children._nodes)
+        {
+            invalidateHandles(*child);
+        }
+    }
 }
 
 GroupNode::GroupNode() : Node(NodeType::Group), _children(this)
@@ -299,8 +333,13 @@ void MaterialNode::assign(const utils::MaterialModifier& modifier, const fs::pat
     if (properties)
     {
         auto& object = properties->objectValue();
-        for (const auto* key : textureProperties)
+        for (const auto& property : utils::MaterialModifierDraft::fields())
         {
+            if (property.type != utils::MaterialModifierDraft::FieldType::Texture)
+            {
+                continue;
+            }
+            const std::string key(property.name);
             if (const auto field = object.find(key); field != object.end())
             {
                 const fs::path path = field->second->stringValue();

@@ -32,15 +32,38 @@ bool AppDelegate::workspaceTransitionIdle() const
         doc->pendingCompatibility == bg2e::app::CommandCompatibility::Unspecified;
 }
 
-bool AppDelegate::queueWorkspaceTransition(PrepareWorkspace prepare)
+bool AppDelegate::queueWorkspaceTransition(PrepareWorkspace prepare, command::WorkspaceHistory history)
 {
     if (!prepare || _workspaceTransition || !workspaceTransitionIdle())
     {
         return false;
     }
-    _workspaceTransition = WorkspaceTransition{document()->generation, std::move(prepare)};
+    _workspaceTransition = WorkspaceTransition{document()->generation, std::move(prepare), history};
     requestSceneFrame();
     return true;
+}
+
+void AppDelegate::setLibraryWorkspaceActive(bool active)
+{
+    if (_libraryWorkspaceActive == active)
+    {
+        return;
+    }
+    if (_selection)
+    {
+        if (active)
+        {
+            _sceneTransformManipulation = _selection->transformManipulationEnabled();
+        }
+        _selection->setTransformManipulationEnabled(!active && _sceneTransformManipulation);
+    }
+    if (auto* controller = _stage ? _stage->orbitCamera() : nullptr)
+    {
+        controller->cancelInput();
+    }
+    ++_workspaceInputEpoch;
+    _spaceNavigation = false;
+    _libraryWorkspaceActive = active;
 }
 
 void AppDelegate::processWorkspaceTransition()
@@ -77,7 +100,7 @@ void AppDelegate::processWorkspaceTransition()
         return;
     }
 
-    const auto result = document()->commands->discardWorkspaceHistory();
+    const auto result = document()->commands->settleWorkspaceHistory(transition->history);
     if (!result.accepted())
     {
         _status = std::string(result.message);

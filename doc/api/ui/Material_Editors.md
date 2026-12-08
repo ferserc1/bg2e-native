@@ -211,3 +211,7 @@ geometry/UV2 tools require owner targets. Legacy lockMesh remains unavailable on
 instances. Prepared material history retains before/after texture sources,
 including generated lightmaps, and acknowledges instance revisions after editing
 both CPU and native state. See [instances](../scene/DrawableInstanceComponent.md).
+
+[LibraryMaterialEditor](Library_Widgets.md#librarymaterialeditor) uses the same
+field order and grouping for catalog material patches. Per-property
+checkboxes control which values the patch applies.

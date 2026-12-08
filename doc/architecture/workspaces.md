@@ -1,17 +1,19 @@
 # Workspace architecture in Composer
 
-Composer uses one application, document and viewport across **Scene** and
-**Volume**. Switching workspaces changes the tools, action availability and
-history context. The same engine, renderer and camera serve both.
+Composer uses one application, document, and viewport across **Scene**,
+**Volume**, and **Library**. Scene edits the document, Volume edits a private
+geometry draft, and Library edits the active external catalog. Each workspace
+projects its own tools and actions over the shared engine, renderer, and camera.
 
 | Owner | Responsibility |
 | --- | --- |
 | `bg2e::ui::Workspace` | Calculate panel geometry and draw the windows supplied by an application. |
 | `bg2e::ui::WorkspaceCollection` | Register borrowed layouts and immutable actions, select the active slot and project its toolbar, menus and shortcuts. |
-| `bg2e_composer::EditorUi` | Own the collection and Volume layout. Coordinate focus and draw the active workspace. |
-| `bg2e_composer::actions` | Define Composer actions by menu and register them in display order before either toolbar is configured. |
-| `bg2e_composer::workspaces` | Define Scene at `Workspace0`, Volume at `Workspace1`, their shared mask and distinct toolbar preference filenames. |
+| `bg2e_composer::EditorUi` | Own the collection and workspace layouts. Coordinate focus and draw the active workspace. |
+| `bg2e_composer::actions` | Define Composer actions by menu and register them in display order before configuring the workspace toolbars. |
+| `bg2e_composer::workspaces` | Define Scene at `Workspace0`, Volume at `Workspace1`, and Library at `Workspace2`. Own action masks and per-workspace toolbar preference filenames. |
 | `bg2e_composer::workspaces::scene` | Implement `SceneWorkspace`, inspectors, import UI, material editing and resource tools. |
+| `bg2e_composer::workspaces::library` | Own the Library editor layout and coordinate access to the active catalog session shared with the Scene browser. |
 | `bg2e_composer::workspaces::common` | Implement shared settings windows and the persistent snapping preferences consumed by Scene and Volume. |
 | `bg2e_composer::workspaces::volume` | Implement draft history, operand handles, gesture classification, preview rendering and draft publication helpers. `AppDelegate` owns the session and coordinates document commands. |
 
@@ -20,7 +22,7 @@ applications should use the public [WorkspaceCollection API](../api/ui/Workspace
 
 ## Register and project actions
 
-This example follows Composer's registration order. The application owns
+This example follows Composer's registration order. The example uses Scene and Volume. The application owns
 the workspace and toolbar objects, callbacks, and event router. Call it
 once during initialization with fresh toolbars and stable settings paths.
 
@@ -62,20 +64,34 @@ Composer's [action registry](../../apps/bg2e_composer/src/actions/ActionRegistry
 calls the definitions in `File.cpp`, `Edit.cpp`, `View.cpp`, `CreateNode.cpp`,
 `Volume.cpp`, and `Window.cpp` in menu order. Each file defines menu paths,
 workspace masks and callbacks that delegate to the application or the owner
-of the UI. **Window** is the final menu in both workspaces and **About**
+of the UI. **Window** is the final menu in all three workspaces and **About**
 is its final entry.
 
-Save, Save As, Undo, Redo and shared settings use one definition each across
-both slots. Volume Apply and Cancel are also the default Volume toolbar
-actions. `Shortcuts.cpp` registers **Cancel Current Edit**, the Geometry
-Builder `Esc` action. It is the only action without a menu entry.
-The toolbars persist to
-`composer-scene-tools.toolbar` and `composer-volume-tools.toolbar`. Switching
-slots does not rewrite those layouts.
+Save, Save As, Undo, and Redo share definitions across Scene and Volume.
+The workspace selector is available in Scene and Library. Volume Apply and
+Cancel are also the default Volume toolbar actions. `Shortcuts.cpp` registers
+**Cancel Current Edit**, the Geometry Builder `Esc` action. The toolbars
+persist to `composer-scene-tools.toolbar`, `composer-volume-tools.toolbar`,
+and `composer-library-tools.toolbar`. Switching slots preserves these layouts.
+
+## Shared catalog session
+
+Composer opens `PlatformTools::applicationPath() / "library.json"` at startup,
+creating an empty catalog with a sibling `library` resource directory on first
+use. Scene's browser and the Library editor use the same live catalog. The
+editor persists changes through a single [LibraryEditSession](../api/db/Library.md#edit-session).
+Closing a custom catalog restores the default catalog. Catalog switching and
+scene changes triggered by model insertion or material application use Scene
+history. Confirmed catalog file edits publish independently of Scene history.
+
+Switching between Scene and Library settles active interactions and preserves
+the Scene undo and redo stacks. Library can pick a scene submesh in the shared
+viewport for material capture. Those picks stay outside history and viewport
+transform editing is disabled in Library.
 
 ## Coordinate transitions at the application boundary
 
-1. A Scene create or edit command queues entry against the current document
+1. A Scene create or edit command queues Volume entry against the current document
    generation. The transition checks that document commands and background
    writers are idle, settles active interactions and clears incompatible
    workspace history at the transition boundary.

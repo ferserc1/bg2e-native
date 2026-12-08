@@ -15,12 +15,18 @@ FileDialog::FileFilters filters {
 };
 
 auto input = FileDialog::getOpenFilePath(filters);
+auto inputs = FileDialog::getOpenFilePaths(filters);
 auto output = FileDialog::getSaveFilePath(filters);
 auto folder = FileDialog::getPickFolderPath();
 ```
 
 Empty paths mean that the user cancelled. Instance methods use filters supplied
 through `setFilters()`. `imageFilters` contains the built-in image filter set.
+
+`getOpenFilePaths(filters)` enables multiple selection and returns a vector of
+paths, empty on cancellation. It requires at least one filter and uses the
+same last-open-directory preference as single-file open. Native picker errors
+throw an exception.
 
 `FileDialog::pickFolder(initialDirectory)` opens the picker at the supplied path. An empty initial path uses the last folder stored in preferences.
 

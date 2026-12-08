@@ -25,6 +25,7 @@
 #include <map>
 #include <string>
 #include <cstdint>
+#include <vector>
 
 namespace bg2e {
 namespace app {
@@ -46,6 +47,7 @@ class BG2E_API FileDialog {
     void setFilters(const FileFilters& filters);
 
     static std::filesystem::path getOpenFilePath(const FileFilters& filters);
+    static std::vector<std::filesystem::path> getOpenFilePaths(const FileFilters& filters);
     static std::filesystem::path getSaveFilePath(const FileFilters& filters);
     static std::filesystem::path getPickFolderPath();
 

@@ -38,6 +38,9 @@
 #include <bg2e/ui/Menu.hpp>
 #include <bg2e/ui/ActionDefinition.hpp>
 #include <bg2e/ui/Window.hpp>
+#include <bg2e/ui/ModalDialog.hpp>
+#include <bg2e/ui/JsonValueEditor.hpp>
+#include <bg2e/ui/LibraryWidgets.hpp>
 #include <bg2e/ui/AboutWindow.hpp>
 #include <bg2e/ui/Performance.hpp>
 #include <bg2e/ui/SelectableList.hpp>

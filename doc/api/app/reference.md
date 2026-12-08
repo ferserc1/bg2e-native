@@ -91,7 +91,7 @@ See the [command history API](CommandHistory.md) for ownership and threading.
 |--------|--------|-------------|
 | [`Preferences`](Preferences.md) | `Preferences.hpp` | Typed JSON-backed settings context. |
 | [`PreferencesStore`](Preferences.md) | `PreferencesStore.hpp` | Singleton registry for global and scoped preferences. |
-| [`FileDialog`](Platform_services.md#filedialog) | `FileDialog.hpp` | Native open, save, and folder dialogs. |
+| [`FileDialog`](Platform_services.md#filedialog) | `FileDialog.hpp` | Native single-file and multiple-file open, save, and folder dialogs. |
 | [`FileHistory`](Platform_services.md#filehistory) | `FileHistory.hpp` | Per-type recent-file lists and filters. |
 | [`MessageBox`](Platform_services.md#messagebox) | `MessageBox.hpp` | Native information, warning, error, and custom-button dialogs. |
 | `GPUSelectionDialog` | `GPUSelectionDialog.hpp` | Standalone selection from caller-supplied gpu::PhysicalDeviceProperties. |

@@ -37,7 +37,7 @@ class EditMaterials final : public bg2e::app::Command {
     EditMaterials(std::weak_ptr<StageScene> stage,
         const bg2e::ui::MaterialEditTargets& targets,
         const bg2e::ui::MaterialEditIntent& intent,
-        const std::shared_ptr<bg2e::draw::MaterialBase>& paste = {});
+        const std::shared_ptr<bg2e::draw::MaterialBase>& paste = {}, std::string label = {});
 
     EditMaterials(std::weak_ptr<StageScene> stage, const std::vector<PreparedMaterial>& prepared,
         std::function<bool()> sourceValid);

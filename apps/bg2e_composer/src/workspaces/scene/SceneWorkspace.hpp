@@ -38,6 +38,8 @@
 #include <cstdint>
 #include <memory>
 
+namespace bg2e::ui { class LibraryBrowser; }
+
 namespace bg2e_composer::actions { class ActionRegistry; }
 
 namespace bg2e_composer::workspaces::common { class SettingsWindows; }
@@ -55,6 +57,8 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     void draw(uint32_t width, uint32_t height);
 
     bg2e::ui::Workspace& layout();
+    bg2e::ui::LibraryBrowser& libraryBrowser();
+    const std::shared_ptr<command::library::LibraryBrowserState>& libraryState() const { return _library; }
 
   private:
     friend class actions::ActionRegistry;
@@ -62,6 +66,7 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     void initDrawableBrowser();
     void drawDebug(const std::shared_ptr<AppDelegate>& delegate);
     void cycleSelectionHighlight();
+    void toggleLibraryPanel();
 
     void drawImportSettings(const std::shared_ptr<AppDelegate>& delegate);
     void drawImportProgress(const std::shared_ptr<AppDelegate>& delegate);
@@ -73,6 +78,7 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     void bindDocument(const std::shared_ptr<AppDelegate>& delegate);
 
     bg2e::ui::UserInterface* _ui = nullptr;
+    std::shared_ptr<command::library::LibraryBrowserState> _library;
     bg2e::ui::DrawMaterialEditor _material;
     bg2e::ui::SceneTree _sceneTree;
     bg2e::ui::ComponentInspector _componentInspector;
@@ -89,6 +95,7 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     uint64_t _debugRendererGeneration = UINT64_MAX;
     bg2e::ui::Window _properties;
     bg2e::ui::Window _sceneProperties;
+    bg2e::ui::Window _libraryPanel;
     uint64_t _boundGeneration = UINT64_MAX;
     uint32_t _highlight = 2;
     std::weak_ptr<AppDelegate> _delegate;

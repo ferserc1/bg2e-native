@@ -21,6 +21,7 @@
 #include "../AppDelegate.hpp"
 #include "../workspaces/scene/SceneWorkspace.hpp"
 #include "../workspaces/common/WorkspaceSlots.hpp"
+#include "../workspaces/library/LibraryWorkspace.hpp"
 
 namespace bg2e_composer::actions {
 
@@ -28,6 +29,7 @@ void ActionRegistry::registerFile()
 {
     const auto weakDelegate = _editor._delegate;
     const auto weakScene = _editor._scene->weak_from_this();
+    const auto weakLibrary = _editor._library->weak_from_this();
     using MenuSeparator = bg2e::ui::Toolbar::MenuSeparator;
 
     _workspaces.registerActions({
@@ -159,6 +161,46 @@ void ActionRegistry::registerFile()
 
     _workspaces.registerActions({
         {
+            .id = "library.open",
+            .label = "Open Library...",
+            .execute = [weakLibrary]
+            {
+                if (const auto library = weakLibrary.lock())
+                {
+                    library->chooseLibrary();
+                }
+            },
+            .enabled = [weakLibrary]
+            {
+                const auto library = weakLibrary.lock();
+                return library && library->available();
+            },
+            .shortcut = {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyO},
+            .path = "File",
+            .workspaceMask = workspaces::LibrarySlot
+        },
+        {
+            .id = "library.close",
+            .label = "Close Library",
+            .execute = [weakLibrary]
+            {
+                if (const auto library = weakLibrary.lock())
+                {
+                    library->closeLibrary();
+                }
+            },
+            .enabled = [weakLibrary]
+            {
+                const auto library = weakLibrary.lock();
+                return library && library->canCloseLibrary();
+            },
+            .path = "File",
+            .workspaceMask = workspaces::LibrarySlot
+        }
+    }, MenuSeparator::AfterAction);
+
+    _workspaces.registerActions({
+        {
             .id = "file.quit",
             .label = "Quit",
             .execute = [weakDelegate]
@@ -170,7 +212,7 @@ void ActionRegistry::registerFile()
             },
             .shortcut = {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyQ},
             .path = "File",
-            .workspaceMask = workspaces::SharedSlots
+            .workspaceMask = workspaces::AllSlots
         }
     });
 }

@@ -38,6 +38,8 @@ namespace workspaces::scene {
 class SceneWorkspace;
 }
 
+namespace workspaces::library { class LibraryWorkspace; }
+
 class EditorUi final : public bg2e::ui::UserInterfaceDelegate, public std::enable_shared_from_this<EditorUi> {
   public:
     explicit EditorUi(const std::shared_ptr<AppDelegate>& delegate);
@@ -53,6 +55,7 @@ class EditorUi final : public bg2e::ui::UserInterfaceDelegate, public std::enabl
     std::weak_ptr<AppDelegate> _delegate;
     std::shared_ptr<workspaces::common::SettingsWindows> _settings;
     std::shared_ptr<workspaces::scene::SceneWorkspace> _scene;
+    std::shared_ptr<workspaces::library::LibraryWorkspace> _library;
     bg2e::ui::Workspace _volume;
     bg2e::ui::Toolbar _volumeToolbar;
     bg2e::ui::Window _volumeTools;

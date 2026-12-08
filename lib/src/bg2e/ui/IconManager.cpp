@@ -100,7 +100,7 @@ struct IconManager::Impl {
         settings.setMagFilter(base::Texture::FilterLinear);
         settings.setAddressMode(base::Texture::AddressModeClampToEdge);
         // ImGui multiplies sampled UNORM bytes by UI colors and uses straight
-        // alpha blending. Preserve authored PNG bytes, with no material gamma
+        // alpha blending. Preserve decoded color bytes, with no material gamma
         // conversion or premultiplication. Texture uploads use RGBA8_UNORM.
         settings.setColorType(base::Color::TypeLinear);
         draw::Texture texture(engine);
@@ -193,9 +193,10 @@ std::shared_ptr<Icon> IconManager::load(const std::filesystem::path& path)
         // upload and registration errors must not become cached missing assets.
         try
         {
-            if (db::imageFormatFromPath(source) != db::ImageFormat::PNG)
+            const auto format = db::imageFormatFromPath(source);
+            if (format != db::ImageFormat::PNG && format != db::ImageFormat::JPEG)
             {
-                error = "UI icons require a PNG source";
+                error = "UI icons require a PNG or JPEG source";
             }
             else
             {
@@ -203,7 +204,7 @@ std::shared_ptr<Icon> IconManager::load(const std::filesystem::path& path)
                 if (!pixels || !pixels->data() || pixels->width() == 0 ||
                     pixels->height() == 0 || pixels->channels() != 4)
                 {
-                    error = "PNG decoder did not return RGBA8 pixels";
+                    error = "Icon decoder did not return RGBA8 pixels";
                 }
             }
         }

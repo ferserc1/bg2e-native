@@ -138,7 +138,7 @@ The palettes and styling are based on the updated [dougbinks recipe](https://gis
 `icons()` returns the session-owned [IconManager](Icons.md#explicit-resources).
 It is available during delegate initialization and until cleanup; explicit load
 calls use the owning active context and UI thread. Path-based [Image](Image.md),
-[Button](Button.md#icon-buttons), [Menu](Menu.md#png-icons) and
+[Button](Button.md#icon-buttons), [Menu](Menu.md#menu-icons) and
 [Toolbar](Toolbar_and_StatusBar.md#toolbar-icons-and-configuration) calls resolve
 that manager automatically. Successful and failed-path records stay cached until
 session cleanup. This is separate from transient texture-preview ownership.

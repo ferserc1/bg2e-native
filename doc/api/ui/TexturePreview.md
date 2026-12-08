@@ -37,11 +37,11 @@ icon system's automatic scaling or aspect fitting. Invalid previews draw nothing
 imageButton returns false. A valid preview used with another current UI context
 is rejected. Cleanup invalidates even handles retained by callers.
 
-[PNG icons](Icons.md) reuse the private registration/drawing and GPU-completion
+[UI icons](Icons.md) reuse the private registration/drawing and GPU-completion
 lifetime mechanisms, but add a separate permanent path cache. Previews do not
 become permanent cached icons. Their public signatures remain unchanged and no
 ImGui/native types enter public headers. Use [Image](Image.md) or icon buttons when
-the source is a PNG path rather than a live draw texture.
+the source is an icon path rather than a live draw texture.
 
 ## Draw bake previews
 

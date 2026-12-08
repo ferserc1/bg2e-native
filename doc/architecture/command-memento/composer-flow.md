@@ -54,14 +54,23 @@ an opt-in preference (`draw.bg2e_composer.history`, `recordSelection`), default
 off, saved explicitly. It affects future admissions only and selection entries
 do not dirty the document.
 
-## Scene and Volume history
+## Workspace history
 
 Shared Undo and Redo route to the active draft while Volume is open.
-That draft history remains private to Composer. Entering a workspace
+That draft history remains private to Composer. Entering Volume
 settles existing interactions and discards incompatible Scene history
 at the successful switch. Apply publishes once and returns to Scene.
 A complete Save starts a new draft baseline, and Cancel discards the
-current draft. See [Composer workspace transitions](../workspaces.md#coordinate-transitions-at-the-application-boundary).
+current draft.
+
+Switching between Scene and Library settles active interactions and preserves
+both Scene stacks. Catalog changes saved from Library take effect in the shared
+catalog session immediately. Scene history records catalog switches opened
+through the open command and scene changes triggered by inserting models or
+applying materials. Catalog field edits, imports into the catalog, and resource
+cleanup persist directly to the catalog and its resource directory.
+
+See [Composer workspace transitions](../workspaces.md#coordinate-transitions-at-the-application-boundary).
 
 ## Exact modules
 

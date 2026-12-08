@@ -1,0 +1,120 @@
+/*
+ *    business grade graphic engine (bg2 engine)
+ *    Copyright (C) 2026  Fernando Serrano Carpena
+ *
+ *    This program is free software: you can redistribute it and/or modify
+ *    it under the terms of the GNU General Public License as published by
+ *    the Free Software Foundation, either version 3 of the License, or
+ *    (at your option) any later version.
+ *
+ *    This program is distributed in the hope that it will be useful,
+ *    but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *    GNU General Public License for more details.
+ *
+ *    You should have received a copy of the GNU General Public License
+ *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <bg2e/db/LibraryEditSession.hpp>
+
+#include <functional>
+
+namespace bg2e::ui {
+
+class UserInterface;
+
+class BG2E_API LibraryBrowser {
+  public:
+    LibraryBrowser();
+    ~LibraryBrowser();
+
+    void setLibrary(std::shared_ptr<const lib::Library> library);
+    void setShowHidden(bool show);
+    void setSearch(std::string search);
+    bool setCurrentGroup(const lib::GroupNode* group);
+    const lib::GroupNode* currentGroup() const;
+
+    bool select(const lib::Node& node, bool extend = false);
+    void clearSelection();
+    // Borrowed pointers; keep the bound catalog alive while using them.
+    std::vector<const lib::Node*> selection() const;
+    std::vector<const lib::Node*> visibleNodes() const;
+
+    void onOpenLibrary(std::function<void(const std::filesystem::path&)> callback);
+    void onInsertModel(std::function<void(const lib::ModelNode&)> callback);
+    void onApplyMaterial(std::function<void(const lib::MaterialNode&)> callback);
+    void draw(UserInterface& ui);
+
+  private:
+    friend class LibraryEditor;
+    void draw(UserInterface& ui, const std::function<void()>& editMenu, const std::string& status);
+    struct Impl;
+    std::unique_ptr<Impl> _impl;
+};
+
+class BG2E_API LibraryResourcesDialog {
+  public:
+    LibraryResourcesDialog();
+    ~LibraryResourcesDialog();
+
+    void open(std::shared_ptr<db::LibraryEditSession> session,
+        std::optional<lib::NodeHandle> parent = std::nullopt);
+    void close();
+    bool isOpen() const;
+    void draw();
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> _impl;
+};
+
+class BG2E_API LibraryMaterialEditor {
+  public:
+    using Capture = std::function<std::optional<base::MaterialAttributes>()>;
+
+    LibraryMaterialEditor();
+    ~LibraryMaterialEditor();
+
+    void setTarget(std::shared_ptr<db::LibraryEditSession> session, lib::NodeHandle material);
+    // The host supplies effective drawable or instance submesh attributes.
+    // Return nullopt when there is no submesh available to capture.
+    void onGetMaterial(Capture capture);
+    utils::MaterialModifier newMaterialModifier() const;
+    void draw();
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> _impl;
+};
+
+class BG2E_API LibraryEditor {
+  public:
+    LibraryEditor();
+    ~LibraryEditor();
+
+    void setSession(std::shared_ptr<db::LibraryEditSession> session);
+    LibraryBrowser& browser();
+    LibraryMaterialEditor& materialEditor();
+    void onAddFromScene(std::function<void()> callback);
+    // Retains staged export files through any collision review when an owner is supplied.
+    void importModels(const std::vector<db::LibraryModelImport>& models,
+        std::shared_ptr<void> stagingOwner = {});
+    void openResources();
+    bool hasOpenDialog() const;
+
+    void drawBrowser(UserInterface& ui);
+    // Apply confirms a property or material draft and persists it immediately.
+    void drawProperties();
+    void drawMaterial();
+    // Call once per frame outside the individual editor surfaces.
+    void drawDialogs();
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> _impl;
+};
+
+}

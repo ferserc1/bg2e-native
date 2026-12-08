@@ -34,7 +34,7 @@ public:
     MenuItem(label, ShortcutData, std::function<bool()> isChecked);  // checkable
 
     std::string label;
-    std::filesystem::path iconPath;  // optional PNG
+    std::filesystem::path iconPath;  // optional PNG or JPEG
     void addMenuItem(const MenuItem& item);           // -> Submenu, appends child
     void draw() const;
     void initShortcuts() const;
@@ -166,7 +166,7 @@ cmd-or-ctrl form on Apple platforms.
 
 ---
 
-## PNG icons
+## Menu icons
 
 MenuItem accepts an optional path without changing existing constructors:
 
@@ -237,7 +237,7 @@ Tree items use instance identity, stable across dynamic-label/path changes while
 the tree structure stays stable; moving/rebuilding the tree can change those IDs.
 Use manual explicit IDs when persistence across structural rebuilds is required.
 
-Missing PNGs share [the cached fallback](Icons.md). Without an ImGui context,
+Missing icons share [the cached fallback](Icons.md). Without an ImGui context,
 the new static methods return false. In a bare ImGui context without UserInterface,
 native text/gutters can draw but no icon is resolved; normal use is within the
 owning initialized UI session.

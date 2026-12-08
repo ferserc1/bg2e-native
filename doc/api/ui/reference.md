@@ -19,6 +19,8 @@ exported with `BG2E_API`.
    - [Loader](#loader)
 2. [Windows and layout](#windows-and-layout)
    - [Window](#window)
+   - [Modal dialogs and JSON editing](Modal_and_JSON_Editor.md)
+   - [Library widgets](Library_Widgets.md)
    - [Workspace](#workspace) and [WorkspaceCollection](#workspacecollection)
    - [Menu / MenuItem](#menu--menuitem)
    - [Toolbar / ToolbarButton](#toolbar--toolbarbutton)
@@ -79,7 +81,7 @@ Owns the ImGui context and its SDL2 platform and Vulkan/Metal GPU adapters. One 
 | `static float getScale()` | Current global UI scale factor (default `1.0`). |
 | `static void setScale(float)` | Sets the scale; style + font are rescaled on the next `newFrame()`. |
 | `void setSkin(const skins::Dark&)`, `void setSkin(const skins::Light&)` | Selects a built-in skin for this UI session. Applies on the next frame and can be called before initialization. |
-| `IconManager& icons()` | Session-owned permanent PNG cache, available during delegate initialization. |
+| `IconManager& icons()` | Session-owned permanent icon cache, available during delegate initialization. |
 | `std::shared_ptr<TexturePreview> texturePreview(const std::shared_ptr<draw::Texture>&)` | Retained image/sampler snapshot from this draw UI engine. |
 | `static ToolbarConfiguration getToolbarConfiguration()` | Current session defaults, or IconsAndText/16 without a session. |
 | `static void setToolbarConfiguration(const ToolbarConfiguration&)` | Validates live defaults and persists changes in ui preferences. |
@@ -257,7 +259,7 @@ Data-driven menu entry (action, checkable action, separator or submenu).
 | `MenuItem(label, ShortcutData)` | Action; `ShortcutData` (from `app::Shortcuts`) carries modifiers, key and `handler`. |
 | `MenuItem(label, ShortcutData, std::function<bool()> isChecked)` | Checkable action polled every frame. |
 | `std::string label` | Displayed text. |
-| `std::filesystem::path iconPath` | Optional PNG; tree aligns sibling gutters automatically. |
+| `std::filesystem::path iconPath` | Optional icon; tree aligns sibling gutters automatically. |
 | `void addMenuItem(const MenuItem&)` | Turns the item into a **submenu** and appends the child. |
 | `void draw() const` | Renders the item (recursive for submenus). |
 | `void initShortcuts() const` | Registers keyboard shortcuts with `MainLoop::current()->shortcuts()` (recursive; called once by `Menu::draw`). |
@@ -273,7 +275,7 @@ plain (unscoped) enum; the type is inferred from the used constructor /
 | `bool beginMenuBar()` / `void endMenuBar()` | Window menu-bar scope. |
 | `bool beginMenu(label, enabled = true)` / `void endMenu()` | Submenu scope (true when open). |
 | `bool menuItem(label, shortcut = "", selected = false, enabled = true)` | One item; returns true on activation. `shortcut` is *display-only* text here. |
-| `bool beginIconMenu(id, label, path, enabled = true, reserveIconSpace = true)` | Explicit stable ID plus optional PNG; pair success with endMenu. |
+| `bool beginIconMenu(id, label, path, enabled = true, reserveIconSpace = true)` | Explicit stable ID plus optional icon; pair success with endMenu. |
 | `bool iconMenuItem(id, label, path, shortcut = "", selected = false, enabled = true, reserveIconSpace = true)` | Native menu row with path icon, preserving check/shortcut columns. |
 | `void separator()` | Horizontal separator. |
 
@@ -306,7 +308,7 @@ plain (unscoped) enum; the type is inferred from the used constructor /
 | `std::string label` | Button caption, or plain text when `action == nullptr`. |
 | `std::function<void()> action` | Click handler. |
 | `bool disabled` | Greyed + non-interactive when actionable. |
-| `std::filesystem::path iconPath` | Optional cached PNG, loaded when icon presentation uses it. |
+| `std::filesystem::path iconPath` | Optional cached icon, loaded when icon presentation uses it. |
 | `std::string tooltip` | Explicit hover text; icon-only mode otherwise uses visible label. |
 
 #### `Toolbar : public Window`
@@ -417,12 +419,12 @@ Static-only button family.
 ### `Image`, `Icon` and `IconManager`
 
 **Headers:** `<bg2e/ui/Image.hpp>`, `<bg2e/ui/Icon.hpp>`, `<bg2e/ui/IconManager.hpp>`,
-`<bg2e/ui/IconDrawOptions.hpp>` · **Guides:** [PNG icons](Icons.md), [Image](Image.md)
+`<bg2e/ui/IconDrawOptions.hpp>` · **Guides:** [UI icons](Icons.md), [Image](Image.md)
 
 | Operation | Contract |
 | --- | --- |
 | `Image::icon(pathOrSharedIcon, size = 20.0f, options = {})` | Noninteractive icon fitted to a logical square, interface scale applied once. |
-| `Button::iconButton(id, pathOrSharedIcon, size = 20.0f, options = {})` | One navigable icon button; ID is independent of the PNG. |
+| `Button::iconButton(id, pathOrSharedIcon, size = 20.0f, options = {})` | One navigable icon button; ID is independent of the image path. |
 | `Button::iconTextButton(id, label, pathOrSharedIcon, size = 20.0f, options = {})` | One button with icon plus literal visible label. |
 | `ui.icons().load(const std::filesystem::path&)` | Shared opaque Icon, synchronous loading and strong session cache; empty path returns nullptr. |
 | `Icon::valid()` / `isFallback()` / `source()` | Drawable live resource / failed source / normalized source identity. |
