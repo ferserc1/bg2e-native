@@ -53,7 +53,7 @@ def resolve(current, history, count, maximum, stats, kind='scalar', enabled=True
         confidence = current[3]*alpha + response[3]*(1-alpha)
         rgb = tuple((current[i]*current[3]*alpha + response[i]*response[3]*(1-alpha))/confidence
                     if confidence > 1e-8 else 0 for i in range(3))
-        output = (*rgb, confidence)
+        output = (*rgb, current[3])
     else:
         output = tuple(a*alpha+b*(1-alpha) for a, b in zip(current, response))
     return output, min(n+1, maximum), alpha, reactivity
@@ -113,9 +113,9 @@ def check_math():
     assert bounded[3] == .25 and all(math.isfinite(half(c)) for c in bounded)
     # Reflection misses do not darken retained hit RGB through alpha coupling.
     miss = resolve((999, 999, 999, 0), (8, 4, 2, .5), 3, 32, None, kind='reflection', minimum=0, reactive=0)
-    assert miss[0] == (8, 4, 2, .375)
+    assert miss[0] == (8, 4, 2, 0)
     hit = resolve((2, 4, 6, .5), (0, 0, 0, 0), 3, 32, None, kind='reflection', minimum=0, reactive=0)
-    assert hit[0] == (2, 4, 6, .125)
+    assert hit[0] == (2, 4, 6, .5)
     confidence_stats = constant((2, 4, 6, .5), 'reflection')
     changed, _ = clip((8, 4, 2, .25), confidence_stats, 3, 'reflection')
     assert changed[3] == .25

@@ -67,7 +67,7 @@ fixture acquisition boundaries. No assertion claims the GPU remained incomplete 
 that real overlap was measured. Unsupported v3/display/formats return false.
 
 It checks scalar/GI/reflection transport with simultaneous receiver/camera motion,
-analytic means and separately accumulated reflection confidence, valid-black GI,
+analytic means and current reflection confidence, valid-black GI,
 rolling past maxFrames=4 while freeze remains authored true, retained outputs,
 abandoned command rejection, an update-only gap, new/zero tokens and motion/previous-
 position/normal displays. Missing selected input and wrong format are checked; invalid

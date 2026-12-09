@@ -84,7 +84,7 @@ class Stream:
                 if kind == 'reflection':
                     confidence = current[3]*alpha+old[3]*(1-alpha)
                     rgb = tuple((current[i]*current[3]*alpha+old[i]*old[3]*(1-alpha))/confidence if confidence > 1e-8 else 0 for i in range(3))
-                    output = (*rgb, confidence)
+                    output = (*rgb, current[3])
                 else:
                     output = tuple(a*alpha+b*(1-alpha) for a, b in zip(current, old))
                 if mode == 5:
@@ -153,9 +153,9 @@ def check_math():
         assert all(math.isfinite(v) for v in peak.color)
         stream.step(6, uniform((8, 4, 2, .5)), kind='reflection', mode=mode)
         miss, _, _ = stream.step(7, uniform((65504, 65504, 65504, 0)), kind='reflection', mode=mode)
-        assert miss.color == (8, 4, 2, .25)
+        assert miss.color == (8, 4, 2, 0)
         hit, _, _ = stream.step(8, uniform((2, 4, 6, .5)), kind='reflection', mode=mode)
-        assert abs(hit.color[3]-1/3) < .001
+        assert hit.color[3] == .5
         # Literal freeze skips response; motion renews exactly 3*maxFrames later records.
         stream = Stream()
         stream.step(0, uniform((.25,)), maximum=2, freeze=True, mode=mode)

@@ -549,11 +549,11 @@ void main()
 #else
             if (dataBlock.counts.x == 2u)
             {
-                // Confidence-weighted RGB, with confidence accumulated separately.
+                // Use both confidences for RGB and retain current ray coverage for composition.
                 // A zero-confidence miss is distinct from roughness rejection.
                 float confidence = mix(current.a,previous.a,oldWeight);
                 vec3 weighted = current.rgb*current.a*(1.0-oldWeight)+previous.rgb*previous.a*oldWeight;
-                result = vec4(confidence > 1e-8 ? weighted/confidence : vec3(0),confidence);
+                result = vec4(confidence > 1e-8 ? weighted/confidence : vec3(0),current.a);
             }
             else
             {

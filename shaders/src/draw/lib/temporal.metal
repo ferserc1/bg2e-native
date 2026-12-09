@@ -281,11 +281,11 @@ kernel void compMain(uint2 pixel [[thread_position_in_grid]],
 #else
             if (dataBlock.counts.x == 2u)
             {
-                // Confidence-weighted RGB, with confidence accumulated separately.
+                // Use both confidences for RGB and retain current ray coverage for composition.
                 // A zero-confidence miss is distinct from roughness rejection.
                 float confidence = mix(current.a,previous.a,oldWeight);
                 float3 weighted = current.rgb*current.a*(1.0-oldWeight)+previous.rgb*previous.a*oldWeight;
-                result = float4(confidence > 1e-8 ? weighted/confidence : float3(0),confidence);
+                result = float4(confidence > 1e-8 ? weighted/confidence : float3(0),current.a);
             }
             else
             {

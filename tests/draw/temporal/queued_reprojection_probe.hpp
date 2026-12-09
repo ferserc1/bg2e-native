@@ -316,7 +316,7 @@ inline bool runQueuedTemporalReprojectionProbe(Engine& engine, const std::filesy
                 diffuse = diffuse*weight+0.75f*(1-weight);
                 const float nextConfidence = confidence*weight+0.75f*(1-weight);
                 reflected = (reflected*confidence*weight+0.75f*0.75f*(1-weight))/nextConfidence;
-                confidence = nextConfidence;
+                confidence = 0.75f;
             }
             for (uint32_t signal = 0; signal < 3; ++signal)
             {
@@ -333,7 +333,7 @@ inline bool runQueuedTemporalReprojectionProbe(Engine& engine, const std::filesy
                     if (signal)
                     {
                         require(std::abs(values[pixel*4+3]-(signal == 1 ? 1.0f : confidence)) < 0.003f,
-                            "Temporal kernels must preserve valid-black GI and separately accumulated reflection confidence");
+                            "Temporal kernels must preserve valid-black GI and current reflection confidence");
                     }
                 }
             }

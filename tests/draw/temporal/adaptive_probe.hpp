@@ -402,12 +402,12 @@ inline bool runAdaptiveTemporalProbe(Engine& engine, const std::filesystem::path
     const auto miss = render(TemporalSignal::ReflectedRadiance,uniform({0x7bff,0x7bff,0x7bff,0}));
     const auto missPixels = read(miss[0].signal.owner);
     require(std::abs(missPixels[0]-8) < 0.01f && std::abs(missPixels[1]-4) < 0.01f &&
-        std::abs(missPixels[2]-2) < 0.01f && std::abs(missPixels[3]-0.25f) < 0.002f,
+        std::abs(missPixels[2]-2) < 0.01f && missPixels[3] == 0,
         "Zero-confidence miss RGB must not darken or contaminate retained hit radiance");
     const auto hit = render(TemporalSignal::ReflectedRadiance,uniform({0x4000,0x4400,0x4600,0x3800}));
     finite(hit[0]);
-    require(std::abs(read(hit[0].signal.owner)[3]-1.0f/3) < 0.003f,
-        "Reflection confidence must accumulate separately through miss-to-hit response");
+    require(read(hit[0].signal.owner)[3] == 0.5f,
+        "Reflection confidence must follow the current hit through miss-to-hit response");
     reset();
     for (uint32_t frame = 0; frame < 8; ++frame)
     {

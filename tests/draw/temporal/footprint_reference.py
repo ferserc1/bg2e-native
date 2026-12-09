@@ -126,7 +126,7 @@ def accumulate(current, history, maximum, freeze=False, kind='scalar'):
     if kind == 'reflection':
         confidence = current[3] * (1 - weight) + previous[3] * weight
         signal = tuple((current[c] * current[3] * (1 - weight) + previous[c] * previous[3] * weight)
-                       / confidence if confidence > 1e-8 else 0 for c in range(3)) + (confidence,)
+                       / confidence if confidence > 1e-8 else 0 for c in range(3)) + (current[3],)
     else:
         signal = tuple(a * (1 - weight) + b * weight for a, b in zip(current, previous))
     return signal, min(old_count + 1, maximum)
@@ -160,7 +160,7 @@ def check_reduction(taps):
     h = reduce(reflection, 'reflection')
     assert h == ((2, 3, 0, .25), 4, 1)
     result, count = accumulate((0, 0, 4, .5), h, 32, kind='reflection')
-    assert all(math.isclose(a, b) for a, b in zip(result, (4/3, 2, 4/3, .3))) and count == 5
+    assert all(math.isclose(a, b) for a, b in zip(result, (4/3, 2, 4/3, .5))) and count == 5
     assert reduce([replace(Sample(), signal=(50, 50, 50, 0))] * 4, 'reflection') == ((0, 0, 0, 0), 4, 1)
     # Scalar FP16 readback values remain bounded after normalized valid weighting.
     import struct

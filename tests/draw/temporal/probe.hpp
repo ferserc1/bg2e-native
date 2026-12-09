@@ -146,7 +146,7 @@ inline bool runTemporalProbe(Engine& engine, const std::filesystem::path& shader
     auto second = render(0x3a00,blue,{0,0,0x4000,0x3a00});
     if (std::abs(read(second[0],1).r-0.5f) > 0.001f ||
         glm::length(read(second[1],4)-glm::vec4(1,0,1,1)) > 0.01f ||
-        glm::length(read(second[2],4)-glm::vec4(0.5f,0,1.5f,0.5f)) > 0.01f || second[0].frameCount != 2)
+        glm::length(read(second[2],4)-glm::vec4(0.5f,0,1.5f,0.75f)) > 0.01f || second[0].frameCount != 2)
     {
         throw std::runtime_error("Independent scalar/GI/confidence-weighted reflection accumulation differs");
     }
@@ -397,7 +397,7 @@ inline bool runTemporalProbe(Engine& engine, const std::filesystem::path& shader
     // Stable-grid GI reuses validated history without a new observation.
     // Reflections accumulate a miss as a zero-confidence observation.
     if (read(invalid[1],4) != glm::vec4(2,0,0,1) ||
-        glm::length(read(invalid[2],4)-glm::vec4(2,0,0,0.5f)) > 0.01f)
+        glm::length(read(invalid[2],4)-glm::vec4(2,0,0,0)) > 0.01f)
     {
         const auto gi = read(invalid[1], 4);
         const auto reflection = read(invalid[2], 4);
