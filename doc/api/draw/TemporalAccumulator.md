@@ -255,8 +255,8 @@ zero-confidence misses contribute support/count but no radiance. Valid weights
 are renormalized only when their sum W > 1e-6. Effective previous count is the
 minimum positive-weight valid count, bounded by maxFrames, and the current sample
 increments it once. Internal geometricConfidence=clamp(W,0,1) is footprint support,
-independent of reflection confidence, reserved for future adaptive weighting;
-there is no permanent confidence image or new dispatch/binding/ABI.
+independent of reflection hit coverage. Adaptive weighting uses this footprint
+support when selecting the current sample weight.
 
 Current coverage is
 independent of correspondence validity: rejected correspondence restarts the raw
@@ -498,9 +498,10 @@ clamp((abs(Lh-mean)-sigmaStd)/(abs(Lh-mean)+sigmaStd+1e-6),0,1).
 It feeds the P4.1 maximum-current-weight rule together with baseline alpha0,
 minimum weight and geometric support. Insufficient statistics leaves clipping off
 and reactivity zero, while support/minimum-weight adaptation remains available.
-Temporal reflection mixing remains confidence-premultiplied, with separate
-confidence accumulation and unpremultiplication only above its existing epsilon.
-Zero-confidence reflection misses do not contribute arbitrary RGB through alpha.
+Temporal reflection mixing weights both RGB inputs by their respective hit
+coverage and normalizes by the combined weight above epsilon. The output alpha
+retains the current trace's coverage. A zero-coverage current miss contributes
+zero RGB weight and leaves the compositor with zero traced coverage.
 
 When chosen alpha exceeds alpha0, cap previous effective count to
 min(N,max(1,1/max(alpha,1e-6)-1)) before incrementing once and bounding by maxFrames.

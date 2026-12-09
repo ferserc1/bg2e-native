@@ -135,7 +135,7 @@ The irradiance cubemap has a single mip and is sampled with the linear environme
 
 Each face and mip is rendered separately. The chain has a physical/semantic meaning as a roughness scale and must not be replaced with generic mip generation. In deferred raster shaders, the reflected vector samples `prefilteredSpecular` at LOD `roughness * maxLod`.
 
-The material response combines that sample with the BRDF LUT, typically `prefiltered * (F0 * brdf.x + brdf.y)`. Scene ray-traced reflections are another signal: the shader composites the traced hit with IBL reflection as the base/fallback, based on the traced result's coverage.
+The material response combines that sample with the BRDF LUT, typically `prefiltered * (F0 * brdf.x + brdf.y)`. Scene ray-traced reflections are another signal: the shader composites the traced hit with IBL reflection as the base/fallback, using the reflection coverage delivered after effect processing. Temporal accumulation writes the current trace's coverage, and spatial denoising can smooth it. On glossy surfaces the prefiltered solar disk can still appear in the fallback where the central mirror direction is occluded. See [reflection coverage and temporal history](draw_advanced_lighting.md#reflection-coverage-and-temporal-history).
 
 ## 7. Split-sum BRDF LUT
 

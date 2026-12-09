@@ -74,10 +74,13 @@ frameCount is nominal convergence, not an exact whole-image N-sample result.
 Transform-only object motion preserves global histories and FSR state. It permits
 rolling updates during motion and for exactly 3*maxFrames subsequent consecutive
 scene records per active signal/view/layer, then restores the authored freeze
-preference. There are no previous-object motion vectors. AO/GI/reflection trails,
+preference. Camera-only reprojection is the default. Optional rigid receiver correspondence
+tracks supported moving receivers. It still uses receiver motion for reflections,
+so it cannot independently track moving content in the reflected image.
+AO/GI/reflection trails,
 stale lighting on stationary receivers and FSR trails are accepted Phase 0 limits;
 the finite window does not guarantee exact convergence.
-Spatial denoise uses geometry guides/confidence and keeps HDR unpremultiplied.
+Spatial denoise uses geometry guides and keeps HDR unpremultiplied.
 The display denoiser has no chart-ID guide. Exact UV bake averaging and chart-safe
 padding now belong to [bake](../api/bake/LightmapOutput.md); exact camera-image
 averaging and windowless execution remain separate pending products.
@@ -94,6 +97,30 @@ may still invalidate or reattach scenes and must be reviewed separately. Direct 
 in-place image upload or custom shader changes retaining identity require explicit
 Renderer::invalidateHistories. Catch partial material failures and notify as well;
 MaterialModifier itself owns no renderer. Pause animation for convergence comparisons.
+
+## Reflection coverage and temporal history
+
+Raw reflection alpha measures the weighted fraction of traced directions that hit
+geometry. The temporal accumulator uses current and reprojected coverage to
+weight and normalize HDR radiance, then writes the current frame's coverage as
+output alpha. Spatial denoise subsequently filters that coverage across compatible
+neighbors. The deferred compositor uses the resulting alpha to blend
+unpremultiplied hit radiance with prefiltered specular IBL.
+
+A history tap can match the current receiver's depth and normal while its reflected
+ray misses geometry. Accumulating its lower alpha can progressively reduce the
+traced contribution even when the current frame keeps hitting the reflector's
+surroundings. Where IBL is dimmer, the reflected image fades and can disappear.
+Where the prefiltered environment contains the solar disk, the same loss of
+coverage can reveal a bright spot behind an opaque blocker. Keeping current
+coverage in temporal output removes this history-driven change in the blend.
+
+A small residual solar-disk artifact on glossy surfaces remains open. Even with
+temporal accumulation disabled, partial or spatially filtered coverage can admit
+the disk through the IBL fallback. The compositor looks up that environment in
+the central mirror direction without checking scene visibility in that direction.
+The remaining work is to evaluate solar radiance for traced directions that
+actually reach the sky.
 
 ## Reuse and native resources
 

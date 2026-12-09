@@ -68,7 +68,16 @@ Ray-traced effects usually use a small number of samples per pixel and contain
 noise. `TemporalAccumulator` combines compatible samples from earlier scene
 recordings. `DenoiseFilter` then filters spatial neighbors while respecting surface
 guides. These are engine effect histories, separate from the history inside an
-FSR or MetalFX context. Denoised images do not replace the accumulator's history.
+FSR or MetalFX context. The accumulator stores its output before display denoising.
+
+For reflections, temporal accumulation blends radiance using current and
+historical hit coverage as weights. Its output alpha comes from the current
+trace. The spatial denoiser can smooth that alpha before deferred composition,
+where it controls the blend between traced radiance and prefiltered specular IBL.
+Averaging coverage across frames previously allowed low-coverage history to fade
+valid reflections and expose the solar disk in occluded regions. See
+[reflection coverage and temporal history](architecture/draw_advanced_lighting.md#reflection-coverage-and-temporal-history)
+for the remaining glossy-surface artifact.
 
 Low-resolution GI cannot safely use ordinary bilinear interpolation across object
 boundaries: a bright wall sample could leak onto a foreground object. The renderer
