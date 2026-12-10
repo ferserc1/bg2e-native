@@ -23,6 +23,7 @@
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/ChainJoint.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/TextFontComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
@@ -267,6 +268,69 @@ size_t componentBytes(const std::shared_ptr<bg2e::scene::Component>& component, 
     return bytes;
 }
 
+size_t preservedJsonBytes(const bg2e::json::JsonNode& node)
+{
+    size_t bytes = sizeof(node);
+    if (node.isObject())
+    {
+        for (const auto& entry : node.objectValue())
+        {
+            bytes = add(bytes, sizeof(entry) + 4 * sizeof(void*));
+            bytes = add(bytes, entry.first.capacity());
+            if (entry.second)
+            {
+                bytes = add(bytes, preservedJsonBytes(*entry.second));
+            }
+        }
+    }
+    else if (node.isList())
+    {
+        bytes = add(bytes, multiply(node.listValue().capacity(), sizeof(bg2e::json::JsonList::value_type)));
+        for (const auto& child : node.listValue())
+        {
+            if (child)
+            {
+                bytes = add(bytes, preservedJsonBytes(*child));
+            }
+        }
+    }
+    else if (node.isString())
+    {
+        bytes = add(bytes, node.stringValue().capacity());
+    }
+    return bytes;
+}
+
+size_t builderBytes(bg2e::scene::GeometryBuilderComponent& builder)
+{
+    using namespace bg2e::geobuild;
+    const auto& operands = builder.recipe().operands();
+    size_t bytes = add(sizeof(builder), multiply(operands.capacity(), sizeof(Operand)));
+    for (const auto& operand : operands)
+    {
+        bytes = add(bytes, operand.primitive.label.capacity());
+    }
+    const auto& saved = builder.surfaceGroups();
+    bytes = add(bytes, multiply(saved.groups.capacity(), sizeof(SurfaceGroup)));
+    for (const auto& group : saved.groups)
+    {
+        bytes = add(bytes, group.label.capacity());
+    }
+    bytes = add(bytes, multiply(saved.assignments.capacity(), sizeof(SavedGroupAssignment)));
+    for (const auto& assignment : saved.assignments)
+    {
+        bytes = add(bytes, multiply(assignment.region.boundary.capacity(), sizeof(SignatureEdge)));
+        bytes = add(bytes, multiply(assignment.region.triangles.capacity(), sizeof(SignatureTriangle)));
+    }
+    if (!builder.recipeDiagnostic().empty())
+    {
+        // An unreadable recipe retains its original JSON for lossless saving.
+        bytes = add(bytes, builder.recipeDiagnostic().capacity());
+        bytes = add(bytes, preservedJsonBytes(*builder.serialize({})));
+    }
+    return bytes;
+}
+
 size_t nodeBytes(const std::shared_ptr<bg2e::scene::Node>& node, bool preparedEnvironment = false)
 {
     const auto* instance = node.get();
@@ -277,7 +341,15 @@ size_t nodeBytes(const std::shared_ptr<bg2e::scene::Node>& node, bool preparedEn
     size_t bytes = add(sizeof(*node), node->name().capacity() + node->identifier().capacity());
     for (const auto& component : node->orderedComponents())
     {
-        bytes = add(bytes, componentBytes(component, preparedEnvironment));
+        // Retain the builder with its node. Its sibling drawable owns the baked output.
+        if (auto* builder = dynamic_cast<bg2e::scene::GeometryBuilderComponent*>(component.get()))
+        {
+            bytes = add(bytes, builderBytes(*builder));
+        }
+        else
+        {
+            bytes = add(bytes, componentBytes(component, preparedEnvironment));
+        }
     }
     for (const auto& child : node->children())
     {
@@ -302,25 +374,7 @@ bool supportedComponent(const bg2e::scene::Component& component)
 
 void requireSupportedTree(const std::shared_ptr<bg2e::scene::Node>& node)
 {
-    const auto* instance = node.get();
-    if (typeid(*instance) != typeid(bg2e::scene::Node))
-    {
-        throw std::invalid_argument("Custom nodes require a structural restoration adapter");
-    }
-    for (const auto& component : node->orderedComponents())
-    {
-        if (!supportedComponent(*component))
-        {
-            // No plugin object, weak control block or callback is retained by
-            // an admitted command without a lifetime and memory adapter.
-            throw std::invalid_argument("Custom/plugin components require a structural restoration adapter");
-        }
-        (void)componentBytes(component); // Validate native/resource eligibility before cloning.
-    }
-    for (const auto& child : node->children())
-    {
-        requireSupportedTree(child);
-    }
+    (void)nodeBytes(node); // Validate the entire branch before cloning or retaining it.
 }
 
 SceneRetention::SceneRetention(std::shared_ptr<bg2e::scene::Node> value, bool preparedEnvironment)
@@ -330,10 +384,6 @@ SceneRetention::SceneRetention(std::shared_ptr<bg2e::scene::Node> value, bool pr
     if (!plugins.plugins().empty())
     {
         _registryLease = plugins.registryReadLease();
-    }
-    if (!_preparedEnvironment)
-    {
-        requireSupportedTree(node);
     }
     // Prepared environment adoption separately accounts retained GPU snapshots.
     // nodeBytes still rejects custom components and unsupported native payloads.
