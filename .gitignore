@@ -452,3 +452,5 @@ cmake-build-debug
 composer_export.zip
 
 .obsidian
+
+/scripts/linuxdeploy/

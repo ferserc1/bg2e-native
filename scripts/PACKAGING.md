@@ -269,3 +269,23 @@ plugin target arguments, dependency direction and imported-engine properties.
 Generated projects require CMake 3.23 or later. Library updating older standalone
 projects refreshes their helper/profile support but does not overwrite user app
 sources or inject a new plugin target into their CMake files.
+
+## Linux AppImage for Composer
+
+Run the dependency script once to download the pinned linuxdeploy AppImage
+(including the AppImage output plugin) and GTK plugin into the ignored
+`scripts/linuxdeploy/` directory. Downloads are verified with SHA-256.
+From a clean checkout, run:
+
+```sh
+./scripts/linux_deploy_deps.sh
+./scripts/package_appimage.sh /existing/package/directory
+```
+
+To test uncommitted changes, pass `--allow-dirty` before the destination.
+
+This builds the normal Release folder and tarball, then creates
+`bg2e_composer-<commit>-<architecture>.AppImage` in the same destination.
+Composer, assets and shaders share the image's `usr/bin` directory. Dependencies
+are collected on the build host. Target machines need a compatible architecture,
+glibc and C++ runtime, and a working Vulkan driver.
