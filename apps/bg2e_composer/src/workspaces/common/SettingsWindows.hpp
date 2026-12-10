@@ -39,6 +39,7 @@ class SettingsWindows {
     void drawInterface();
 
   private:
+    std::weak_ptr<AppDelegate> _delegate;
     std::shared_ptr<bg2e::draw::RenderSettingsPreferences> _preferences;
     bg2e::ui::GraphicsSettingsWindow _graphics;
     bg2e::ui::UISettingsWindow _uiSettings;

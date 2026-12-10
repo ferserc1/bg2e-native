@@ -17,6 +17,7 @@ scrolling/resizing remains available. Body:
 | Toolbar (visible by default) | Presentation mode and logical icon size from 12 to 32. Edits the active session defaults. |
 | Scene Performance (optional) | Foreground/background scene FPS, with zero meaning unlimited; enabled by the second init argument. Takes priority over Background Performance. |
 | Background Performance (optional) | Enable limiting while unfocused and edit maximum background FPS (`0.1 .. 240`). Changes apply immediately through `app::MainLoop::current()` and persist in the `"app"` preferences context. |
+| Selection Outline (optional) | Output-pixel thickness from 1 to 8 and one RGBA color for the combined selection. |
 | Gizmos | one collapsing header per `manipulation::GizmoType` (Camera, Point/Spot/Directional Light, Environment): Visible checkbox, Opacity slider `0..1`, Scale slider `0.01..0.5` |
 | Transform | separate header: Visible, Scale, plus `Uniform scale control` / `Axis scale controls` checkboxes. No opacity — the transform gizmo renders depth-tested and opaque, so opacity would be a no-op. |
 
@@ -44,6 +45,23 @@ while the selector is in use. The call loads `skin` and applies Light only
 when the stored value is the string `light`. The fallback is Dark for
 missing, mistyped, or unknown values. **Load defaults** applies and saves Dark.
 Composer enables the selector with its `ui` preferences.
+
+### Selection Outline preferences
+
+After `init()`, call
+`enableSelectionOutlineSettings(preferences, onChanged)` to show these
+controls above **Gizmos**. The caller owns the preferences object and keeps it
+alive while the controls are in use. The callback receives the thickness as
+an `int` and the color as a `const glm::vec4&`. It runs when the controls
+are enabled, on edits, and when **Load defaults** is used. The application
+applies these values to its overlay.
+
+The window saves `selectionOutlineThickness` and `selectionOutlineColor`
+in the supplied preferences. Composer supplies its `ui` preferences and
+applies changes at the next scene frame. The default is 1 output pixel and
+amber RGBA `{1.0, 0.65, 0.15, 1.0}`. Loading clamps stored thickness to
+1–8 and falls back to amber if the stored color is invalid. **Load defaults**
+restores and saves both values.
 
 ---
 

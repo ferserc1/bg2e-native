@@ -13,6 +13,17 @@ and **Light** in any workspace. The change appears on the next frame and
 is saved for the next launch. Composer starts with Dark if the preference is
 missing or invalid. **Load defaults** restores Dark.
 
+### Selection highlight
+
+In the Scene workspace, use **View > Toggle selection highlight** or
+**Shift+Space** to cycle through Off → Wireframe 25% → Wireframe 80% →
+Wireframe 100% → Outline → Off. Outline draws one contour around the
+combined selection, including parts hidden by unselected geometry.
+
+Open **Window > Settings > User Interface** and scroll to **Selection Outline**
+to set **Thickness** (1–8 output pixels) and **Color** (RGBA). Changes are
+saved for the next launch. **Load defaults** restores a 1 px amber outline.
+
 ## Scene, Volume, and Library workspaces
 
 **Scene** edits the published document and its materials. **Volume** edits

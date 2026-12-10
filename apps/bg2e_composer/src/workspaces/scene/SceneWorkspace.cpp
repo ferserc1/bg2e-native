@@ -27,6 +27,7 @@
 #include <bg2e/ui/Text.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
 
+#include <iterator>
 #include <utility>
 
 namespace bg2e_composer::workspaces::scene {
@@ -294,10 +295,18 @@ void SceneWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
 void SceneWorkspace::cycleSelectionHighlight()
 {
     constexpr float levels[]{0, 0.25f, 0.8f, 1};
-    _highlight = (_highlight + 1) % 4;
+    constexpr uint32_t outline = std::size(levels);
+    _highlight = (_highlight + 1) % (outline + 1);
     if (auto delegate = _delegate.lock())
     {
-        delegate->setHighlight(levels[_highlight]);
+        if (_highlight == outline)
+        {
+            delegate->setOutlineHighlight();
+        }
+        else
+        {
+            delegate->setHighlight(levels[_highlight]);
+        }
     }
 }
 

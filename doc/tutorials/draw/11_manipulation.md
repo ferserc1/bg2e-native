@@ -275,6 +275,11 @@ draw::RendererConfiguration SceneDelegate::makeRendererConfiguration()
 still draws the scene; this pass adds selection highlights and tool geometry.
 Giving the configuration a shared pass keeps it alive with the renderer.
 
+The overlay defaults to wireframe selection. To show a combined selection
+outline, keep a reference to the pass and call `setOutlineEnabled(true)`,
+`setOutlineThickness(2)`, and `setOutlineColor({1.0f, 0.65f, 0.15f, 1.0f})`.
+Thickness is measured at the output resolution. [Selection highlight modes](../../api/manipulation/reference.md#selection-highlight-modes)
+
 The initial renderer scale is 70% to demonstrate picking at a different
 pixel density. `ResolutionSettings` controls scene rendering. The picker has
 its own setting, which we must configure explicitly in the next step.

@@ -24,6 +24,7 @@
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/gpu/Image.hpp>
 #include <bg2e/gpu/ShaderLib.hpp>
+#include "PickDraw.hpp"
 #include <cmath>
 #include <limits>
 
@@ -217,30 +218,18 @@ bool SelectionManager::pickDrawObject(scene::Node* root, const glm::mat4& view,
     imageDescription.debugName = "draw-picking-depth-image";
     auto depth = device->createImage(imageDescription);
     auto transformDepth = toolsEnd < entries.size() ? device->createImage(imageDescription) : nullptr;
-    // An explicit vec4 keeps C++, GLSL and Metal push layouts identical (80 bytes).
-    struct Push {
-        glm::mat4 mvp;
-        glm::uvec4 identifier;
-    };
-    static_assert(sizeof(Push) == 80);
     gpu::PipelineLayoutDescription layoutDescription;
     layoutDescription.debugName = "draw-picking-layout-description-pipeline-layout";
-    layoutDescription.pushConstants.push_back({0, sizeof(Push), gpu::ShaderStage::Vertex});
+    layoutDescription.pushConstants.push_back({0, sizeof(detail::PickPush), gpu::ShaderStage::Vertex});
     layoutDescription.debugName = "draw-picking-layout-pipeline-layout";
     auto layout = device->createPipelineLayout(layoutDescription);
     gpu::ShaderLib shaders(base::PlatformTools::shaderPath(), _drawEngine->backendType());
     auto vertex = shaders.vertex("draw/picking/picking", device);
     auto fragment = shaders.fragment("draw/picking/picking", device);
-    gpu::GraphicsPipelineDescription pipelineDescription;
-    pipelineDescription.debugName = "draw-picking-pipeline-description-graphics-pipeline";
+    auto pipelineDescription = detail::pickPipelineDescription();
     pipelineDescription.vertexShader = vertex.get();
     pipelineDescription.fragmentShader = fragment.get();
     pipelineDescription.layout = layout.get();
-    pipelineDescription.colorFormat = gpu::PixelFormat::R8G8B8A8_UNORM;
-    pipelineDescription.depthFormat = gpu::PixelFormat::D32_SFLOAT;
-    pipelineDescription.cullMode = gpu::CullMode::Back;
-    pipelineDescription.depthState = gpu::DepthState{true, true, gpu::CompareOperation::LessOrEqual};
-    pipelineDescription.addVertexBufferDescription(draw::Drawable::DrawMesh::vertexBufferDescription());
     pipelineDescription.debugName = "draw-picking-pipeline-graphics-pipeline";
     auto pipeline = device->createGraphicsPipeline(pipelineDescription);
     pipelineDescription.cullMode = gpu::CullMode::None;
@@ -278,11 +267,8 @@ bool SelectionManager::pickDrawObject(scene::Node* root, const glm::mat4& view,
             auto& entry = entries[i];
             command->bindPipeline(i >= geometryEnd && i < toolsEnd ? topPipeline.get() :
                 (entry.doubleSided ? doubleSidedPipeline.get() : pipeline.get()));
-            Push push{projection * view * entry.world, {entry.id, 0, 0, 0}};
-            command->pushConstants(gpu::ShaderStage::Vertex, 0, sizeof(push), &push);
-            command->bindVertexBuffer(0, entry.mesh->vertexBuffer());
-            command->bindIndexBuffer(entry.mesh->indexBuffer());
-            entry.mesh->drawSubmesh(command, entry.selection.submesh);
+            detail::drawPickMesh(*command, *entry.mesh, entry.selection.submesh,
+                projection * view * entry.world, entry.id);
         }
         command->endRendering();
         command->transition(color.get(), gpu::ImageLayout::TransferSrc);

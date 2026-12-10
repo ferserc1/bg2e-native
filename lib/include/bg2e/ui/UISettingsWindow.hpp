@@ -19,6 +19,8 @@
 #pragma once
 
 #include <bg2e/ui/Window.hpp>
+#include <bg2e/math/glm.hpp>
+#include <functional>
 
 namespace bg2e::app { class Preferences; }
 
@@ -35,6 +37,11 @@ class BG2E_API UISettingsWindow : public Window {
     // use of the selector. Missing or invalid values select Dark.
     void enableSkinSelection(UserInterface& session, app::Preferences& preferences);
 
+    // Load and publish the stored values, then show the selection outline controls.
+    // Preferences must outlive the selector.
+    void enableSelectionOutlineSettings(app::Preferences& preferences,
+        std::function<void(int thickness, const glm::vec4& color)> onChanged);
+
     void setToolbarSettingsVisible(bool visible)
     {
         _showToolbarSettings = visible;
@@ -43,15 +50,21 @@ class BG2E_API UISettingsWindow : public Window {
   private:
     void drawUI();
     void drawSkinSelector();
+    void drawSelectionOutlineSection();
     void drawToolbarSection();
     void drawBackgroundFrameRateSection();
     void drawSceneFrameRateSection();
 
     void applySkinSelection();
     void saveSkinSelection();
+    void saveSelectionOutlineSettings();
 
     UserInterface* _skinSession = nullptr;
     app::Preferences* _skinPreferences = nullptr;
+    app::Preferences* _outlinePreferences = nullptr;
+    std::function<void(int, const glm::vec4&)> _outlineChanged;
+    int _outlineThickness = 1;
+    glm::vec4 _outlineColor{1.0f};
     bool _lightSkin = false;
     bool _showBackgroundFrameRateSettings = false;
     bool _sceneFrameRateSettings = false;

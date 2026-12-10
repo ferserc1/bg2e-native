@@ -26,6 +26,7 @@
 namespace bg2e_composer::workspaces::common {
 
 SettingsWindows::SettingsWindows(const std::shared_ptr<AppDelegate>& delegate)
+    : _delegate(delegate)
 {
     auto& store = bg2e::app::PreferencesStore::instance().preferences("draw.bg2e_composer.graphics");
     _preferences = std::make_shared<bg2e::draw::RenderSettingsPreferences>(&store);
@@ -57,6 +58,13 @@ void SettingsWindows::init(bg2e::ui::UserInterface& session)
     _uiSettings.setToolbarSettingsVisible(false);
     auto& preferences = bg2e::app::PreferencesStore::instance().preferences("ui");
     _uiSettings.enableSkinSelection(session, preferences);
+    _uiSettings.enableSelectionOutlineSettings(preferences, [owner = _delegate](int thickness, const glm::vec4& color)
+    {
+        if (auto active = owner.lock())
+        {
+            active->setOutlineAppearance(thickness, color);
+        }
+    });
     _uiSettings.close();
 }
 

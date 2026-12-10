@@ -668,6 +668,11 @@ Dark/Light selector and apply the stored preference. Missing and invalid
 values select Dark. Changes save immediately under `skin` and take effect
 on the next frame. **Load defaults** restores Dark when the selector is enabled.
 
+Call `enableSelectionOutlineSettings(app::Preferences&, onChanged)` to
+load and show the optional thickness and RGBA controls. The callback receives
+the initial values and subsequent edits or resets. The window persists both
+values in the supplied preferences. [Selection Outline preferences](Settings_Windows.md#selection-outline-preferences)
+
 Toolbar controls edit active-session defaults: Text / Icons with tooltips /
 Icons and text, plus a logical size slider from 12 to 32. Preferences use the
 ui keys toolbarPresentation (0/1/2) and toolbarIconSize (default 16); invalid

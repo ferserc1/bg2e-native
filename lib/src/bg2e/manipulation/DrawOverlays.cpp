@@ -42,6 +42,7 @@ void GizmoAndSelectionRenderer::initialize(draw::Engine& engine, const draw::pip
     // Mark before initialization so cleanup covers partial graphics failure.
     _overlayInitialized = true;
     _graphics->initialize(engine, configuration);
+    _configuration = configuration;
     _overlayFrames.resize(configuration.frameSlots);
 }
 
@@ -73,6 +74,8 @@ void GizmoAndSelectionRenderer::resize(const draw::pipeline::OverlayConfiguratio
         throw std::logic_error("Initialize draw overlay before resizing");
     }
     _graphics->resize(configuration);
+    _configuration = configuration;
+    _outline.reset();
     _overlayFrames.clear();
     _overlayFrames.resize(configuration.frameSlots);
 }
@@ -198,7 +201,11 @@ bool GizmoAndSelectionRenderer::prepareFrame()
         throw std::logic_error("Initialize draw overlay before preparing resources");
     }
     collectDrawNodes(_drawScene.get());
-    bool changed = false;
+    bool changed = _outlineEnabled && !_outline;
+    if (changed)
+    {
+        prepareOutline();
+    }
     std::erase_if(_edgeMeshes, [](const EdgeMesh& entry)
     {
         return entry.source.expired();
@@ -242,6 +249,7 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         throw std::logic_error("Overlay updates once per acquired frame");
     }
     draw::pipeline::OverlayDrawList draws;
+    std::vector<OutlineDraw> outlines;
     const auto& settings = _graphics->settings();
     for (const auto& item : context.queue.items())
     {
@@ -255,6 +263,12 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         selectable->update(0);
         if (!selectable->isSelected(item.submeshIndex))
         {
+            continue;
+        }
+        if (_outlineEnabled)
+        {
+            outlines.push_back({item.drawMesh, item.submeshIndex, item.worldMatrix, item.objectId,
+                (item.materialData.uvSets[1].z & draw::MaterialDoubleSided) != 0});
             continue;
         }
         auto mesh = settings.highlightLines ? lineMesh(item.drawMesh) : item.drawMesh;
@@ -327,6 +341,7 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         }
     }
     slot.draws = std::move(draws);
+    slot.outlines = std::move(outlines);
     slot.serial = frame.frameNumber;
     slot.prepared = true;
 }
@@ -343,6 +358,10 @@ void GizmoAndSelectionRenderer::record(const draw::pipeline::OverlayContext& con
     {
         throw std::logic_error("Update the overlay snapshot before recording");
     }
+    if (!slot.outlines.empty())
+    {
+        recordOutline(context, slot.outlines);
+    }
     _graphics->record(context, slot.draws);
     slot.prepared = false;
 }
@@ -357,6 +376,7 @@ void GizmoAndSelectionRenderer::cleanup()
     _edgeMeshes.clear();
     _drawNodes.clear();
     _drawScene.reset();
+    _outline.reset();
     _overlayInitialized = false;
     // Retain the borrowed engine for same-engine reuse.
 }

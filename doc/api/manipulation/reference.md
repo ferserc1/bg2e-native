@@ -99,7 +99,7 @@ through [DimensionGesture](../geobuild/index.md#viewport-queries-and-dimensions)
 
 ## Overlay
 
-`GizmoAndSelectionRenderer` is an optional `draw::OverlayPass` supplied through
+`GizmoAndSelectionRenderer` is an optional `draw::pipeline::OverlayPass` supplied through
 `RendererConfiguration::overlays`. It draws selection highlights and gizmos
 after scene rendering. Retain the pass in the renderer configuration and
 release gizmo resources before the draw engine is destroyed.
@@ -110,6 +110,27 @@ identity, submesh count and pick identifiers. Replacement invalidates stale item
 GizmoComponent::transformDrawable() returns its instance-owned draw resource;
 cleanupDrawResources releases resources before device teardown.
 
+### Selection highlight modes
+
+The default mesh overlay draws wireframe edges with per-submesh colors derived
+from material albedo. `setLineIntensity(float)` controls their opacity and
+`getLineIntensity()` returns the configured intensity. The default is 0.8.
+Composer uses zero intensity for its disabled state.
+
+Call `setOutlineEnabled(true)` to use the outline. Calling it with `false`
+returns to the mesh overlay and its configured intensity. Use
+`setOutlineThickness(int)` and `getOutlineThickness()` to configure the
+thickness in output pixels. The setter clamps to 1–8 and the default is 1.
+Use `setOutlineColor(const glm::vec4&)` and `getOutlineColor()` to configure
+one RGBA color for the entire outline. The default is
+`{1.0f, 0.65f, 0.15f, 1.0f}`.
+
+The outline renders selected submesh pick IDs to an output-sized RGBA8
+attachment with unjittered camera matrices. The GLSL and Metal edge filters
+mark the outer boundary of the combined selection. Touching selected
+submeshes share a silhouette. Unselected geometry does not occlude it.
+The outline is composited before the gizmos. Apply appearance changes at the
+pre-acquisition update boundary and request a scene frame in on-demand mode.
 
 ### Solar light gizmo
 

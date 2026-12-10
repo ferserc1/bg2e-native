@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 #include <string>
 
@@ -38,6 +39,11 @@ namespace bg2e::ui {
 namespace {
 constexpr char preferencesContext[] = "app";
 constexpr char skinKey[] = "skin";
+constexpr char outlineThicknessKey[] = "selectionOutlineThickness";
+constexpr char outlineColorKey[] = "selectionOutlineColor";
+constexpr int defaultOutlineThickness = 1;
+constexpr int maxOutlineThickness = 8;
+constexpr glm::vec4 defaultOutlineColor{1.0f, 0.65f, 0.15f, 1.0f};
 constexpr char backgroundLimitEnabledKey[] = "backgroundFrameRateLimitEnabled";
 constexpr char backgroundMaxFrameRateKey[] = "backgroundMaxFrameRate";
 constexpr char foregroundSceneFrameRateKey[] = "foregroundSceneMaxFrameRate";
@@ -100,6 +106,59 @@ void UISettingsWindow::enableSkinSelection(UserInterface& session, app::Preferen
     applySkinSelection();
 }
 
+void UISettingsWindow::enableSelectionOutlineSettings(app::Preferences& preferences,
+    std::function<void(int, const glm::vec4&)> onChanged)
+{
+    _outlinePreferences = &preferences;
+    _outlineChanged = std::move(onChanged);
+    _outlineThickness = std::clamp(preferences.get(outlineThicknessKey, defaultOutlineThickness),
+        defaultOutlineThickness, maxOutlineThickness);
+    _outlineColor = preferences.get(outlineColorKey, defaultOutlineColor);
+    for (glm::length_t channel = 0; channel < _outlineColor.length(); ++channel)
+    {
+        if (!std::isfinite(_outlineColor[channel]) || _outlineColor[channel] < 0.0f || _outlineColor[channel] > 1.0f)
+        {
+            _outlineColor = defaultOutlineColor;
+            break;
+        }
+    }
+    if (_outlineChanged)
+    {
+        _outlineChanged(_outlineThickness, _outlineColor);
+    }
+}
+
+void UISettingsWindow::saveSelectionOutlineSettings()
+{
+    _outlinePreferences->set(outlineThicknessKey, _outlineThickness);
+    _outlinePreferences->set(outlineColorKey, _outlineColor);
+    _outlinePreferences->save();
+    if (_outlineChanged)
+    {
+        _outlineChanged(_outlineThickness, _outlineColor);
+    }
+}
+
+void UISettingsWindow::drawSelectionOutlineSection()
+{
+    Text::separator("Selection Outline");
+    bool changed = Numeric::sliderInt("Thickness##SelectionOutline", &_outlineThickness,
+        defaultOutlineThickness, maxOutlineThickness);
+    Text::tooltip("Thickness in output pixels.");
+    _outlineThickness = std::clamp(_outlineThickness, defaultOutlineThickness, maxOutlineThickness);
+
+    base::Color color(_outlineColor.r, _outlineColor.g, _outlineColor.b, _outlineColor.a);
+    if (Value::colorPicker("Color##SelectionOutline", color))
+    {
+        _outlineColor = {color.r, color.g, color.b, color.a};
+        changed = true;
+    }
+    if (changed)
+    {
+        saveSelectionOutlineSettings();
+    }
+}
+
 void UISettingsWindow::applySkinSelection()
 {
     if (_lightSkin)
@@ -136,6 +195,12 @@ void UISettingsWindow::drawUI()
     if (Button::button("Load defaults"))
     {
         UserInterface::restoreAppearanceDefaults();
+        if (_outlinePreferences)
+        {
+            _outlineThickness = defaultOutlineThickness;
+            _outlineColor = defaultOutlineColor;
+            saveSelectionOutlineSettings();
+        }
         if (_skinSession)
         {
             _lightSkin = false;
@@ -195,6 +260,11 @@ void UISettingsWindow::drawUI()
     else if (_showBackgroundFrameRateSettings)
     {
         drawBackgroundFrameRateSection();
+    }
+
+    if (_outlinePreferences)
+    {
+        drawSelectionOutlineSection();
     }
 
     Text::separator("Gizmos");

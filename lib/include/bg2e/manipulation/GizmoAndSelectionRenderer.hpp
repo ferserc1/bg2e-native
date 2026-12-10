@@ -65,6 +65,26 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
         return _lineIntensity;
     }
 
+    // The outline uses a single RGBA color for the entire selected silhouette.
+    void setOutlineEnabled(bool enabled)
+    {
+        _outlineEnabled = enabled;
+    }
+    void setOutlineColor(const glm::vec4& color)
+    {
+        _outlineColor = color;
+    }
+    glm::vec4 getOutlineColor() const
+    {
+        return _outlineColor;
+    }
+    // Thickness is clamped to 1–8 pixels at the output resolution.
+    void setOutlineThickness(int pixels);
+    int getOutlineThickness() const
+    {
+        return _outlineThickness;
+    }
+
   protected:
     draw::Engine* _drawEngine = nullptr;
     float _lineIntensity = 0.8f;
@@ -73,17 +93,44 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
         std::weak_ptr<draw::Drawable::DrawMesh> source;
         std::shared_ptr<draw::Drawable::DrawMesh> lines;
     };
+    struct OutlineDraw {
+        std::shared_ptr<draw::Drawable::DrawMesh> mesh;
+        uint32_t submesh;
+        glm::mat4 world;
+        uint32_t pickId;
+        bool doubleSided;
+    };
     struct OverlayFrame {
         draw::pipeline::OverlayDrawList draws;
+        std::vector<OutlineDraw> outlines;
         uint64_t serial = 0;
         bool prepared = false;
     };
+
+    struct OutlineTarget {
+        std::shared_ptr<gpu::Image> ids, depth;
+        std::shared_ptr<gpu::ResourceSet> bindings;
+    };
+    struct OutlineResources {
+        std::shared_ptr<gpu::PipelineLayout> pickLayout, compositeLayout;
+        std::vector<std::shared_ptr<gpu::ShaderModule>> shaders;
+        std::shared_ptr<gpu::GraphicsPipeline> pick, pickDoubleSided, composite;
+        std::vector<OutlineTarget> targets;
+    };
+
+    void prepareOutline();
+    void recordOutline(const draw::pipeline::OverlayContext& context, const std::vector<OutlineDraw>& draws);
 
     void collectDrawNodes(scene::Node* root);
     bool cacheLines(const std::shared_ptr<const draw::Drawable>& drawable);
     std::shared_ptr<draw::Drawable::DrawMesh> lineMesh(const std::shared_ptr<draw::Drawable::DrawMesh>& source) const;
 
     std::shared_ptr<draw::pipeline::MeshOverlayPass> _graphics;
+    bool _outlineEnabled = false;
+    int _outlineThickness = 1;
+    glm::vec4 _outlineColor{1.0f, 0.65f, 0.15f, 1.0f};
+    draw::pipeline::OverlayConfiguration _configuration;
+    std::shared_ptr<OutlineResources> _outline;
     bool _overlayInitialized = false;
     std::shared_ptr<scene::Node> _drawScene;
     std::vector<std::weak_ptr<scene::Node>> _drawNodes;

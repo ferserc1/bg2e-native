@@ -244,6 +244,8 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         bg2e::ui::ReflectionEditIntent intent);
     void environmentPreset(const std::filesystem::path& path, bool save);
     void setHighlight(float intensity);
+    void setOutlineHighlight();
+    void setOutlineAppearance(int thickness, const glm::vec4& color);
     std::shared_ptr<bg2e::app::SafeUpdateToken> regenerateUv2(std::weak_ptr<bg2e::scene::Node> target,
         const bg2e::geo::Uv2AtlasOptions& options,
         bg2e::app::Uv2SafeReload::CompletionCallback completion);
