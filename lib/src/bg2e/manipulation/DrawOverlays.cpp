@@ -267,8 +267,7 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         }
         if (_outlineEnabled)
         {
-            outlines.push_back({item.drawMesh, item.submeshIndex, item.worldMatrix, item.objectId,
-                (item.materialData.uvSets[1].z & draw::MaterialDoubleSided) != 0});
+            outlines.push_back({item.drawMesh, item.submeshIndex, item.worldMatrix, item.objectId});
             continue;
         }
         auto mesh = settings.highlightLines ? lineMesh(item.drawMesh) : item.drawMesh;

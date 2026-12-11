@@ -64,10 +64,8 @@ void GizmoAndSelectionRenderer::prepareOutline()
     pick.layout = resources->pickLayout.get();
     pick.vertexShader = resources->shaders[0].get();
     pick.fragmentShader = resources->shaders[1].get();
-    resources->pick = device->createGraphicsPipeline(pick);
-    pick.debugName = "selection-outline-double-sided-pick-pipeline";
     pick.cullMode = gpu::CullMode::None;
-    resources->pickDoubleSided = device->createGraphicsPipeline(pick);
+    resources->pick = device->createGraphicsPipeline(pick);
 
     gpu::PipelineLayoutDescription compositeLayout;
     compositeLayout.debugName = "selection-outline-composite-layout";
@@ -127,10 +125,10 @@ void GizmoAndSelectionRenderer::recordOutline(const draw::pipeline::OverlayConte
     mask.depth = gpu::DepthAttachmentDescription{.image = target.depth.get(),
         .load = gpu::AttachmentLoadOperation::Clear, .store = gpu::AttachmentStoreOperation::DontCare};
     command.beginRendering(mask);
+    command.bindPipeline(_outline->pick.get());
     const auto viewProjection = context.projection * context.view;
     for (const auto& draw : draws)
     {
-        command.bindPipeline(draw.doubleSided ? _outline->pickDoubleSided.get() : _outline->pick.get());
         detail::drawPickMesh(command, *draw.mesh, draw.submesh, viewProjection * draw.world, draw.pickId);
     }
     command.endRendering();

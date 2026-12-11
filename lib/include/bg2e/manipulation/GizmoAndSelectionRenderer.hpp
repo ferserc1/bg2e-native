@@ -98,7 +98,6 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
         uint32_t submesh;
         glm::mat4 world;
         uint32_t pickId;
-        bool doubleSided;
     };
     struct OverlayFrame {
         draw::pipeline::OverlayDrawList draws;
@@ -114,7 +113,7 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
     struct OutlineResources {
         std::shared_ptr<gpu::PipelineLayout> pickLayout, compositeLayout;
         std::vector<std::shared_ptr<gpu::ShaderModule>> shaders;
-        std::shared_ptr<gpu::GraphicsPipeline> pick, pickDoubleSided, composite;
+        std::shared_ptr<gpu::GraphicsPipeline> pick, composite;
         std::vector<OutlineTarget> targets;
     };
 
