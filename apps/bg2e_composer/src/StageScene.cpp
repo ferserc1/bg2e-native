@@ -36,6 +36,7 @@
 #include <bg2e/geo/cylinder.hpp>
 #include <bg2e/geo/plane.hpp>
 #include <bg2e/geo/sphere.hpp>
+#include <bg2e/geo/torus.hpp>
 #include <bg2e/math/projections.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
@@ -218,6 +219,11 @@ std::shared_ptr<bg2e::scene::Node> StageScene::createPrimitive(unsigned kind)
         name = "Cylinder";
         submeshNames = cylinderNames;
         mesh.reset(bg2e::geo::createCylinder(0.5f, 1.0f, radialSlices));
+        break;
+    case 5:
+        name = "Torus";
+        submeshNames = surfaceName;
+        mesh.reset(bg2e::geo::createTorus(0.4f, 0.15f, 32, 16));
         break;
     default:
         throw std::invalid_argument("Unknown scene primitive");

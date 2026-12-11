@@ -215,6 +215,22 @@ void ActionRegistry::registerCreateNode()
             },
             .path = "Create Node",
             .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "create.torus",
+            .menuLabel = "Torus",
+            .toolLabel = "Create Torus",
+            .iconPath = icons / "create-torus.png",
+            .tooltip = "Create a torus node using a Drawable component.",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->addPrimitive(5);
+                }
+            },
+            .path = "Create Node",
+            .workspaceMask = workspaces::SceneSlot
         }
     }, MenuSeparator::AfterAction);
 

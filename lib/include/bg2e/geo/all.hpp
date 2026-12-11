@@ -27,5 +27,6 @@
 #include <bg2e/geo/modifiers.hpp>
 #include <bg2e/geo/plane.hpp>
 #include <bg2e/geo/sphere.hpp>
+#include <bg2e/geo/torus.hpp>
 #include <bg2e/geo/UvAtlasValidator.hpp>
 #include <bg2e/geo/Vertex.hpp>
