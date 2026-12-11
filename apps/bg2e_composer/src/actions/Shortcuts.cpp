@@ -30,7 +30,9 @@ void ActionRegistry::registerShortcuts()
     _workspaces.registerActions({
         {
             .id = "volume.cancel-interaction",
-            .label = "Cancel Current Edit",
+            .menuLabel = "Cancel Current Edit",
+            .toolLabel = "Cancel Current Edit",
+            .tooltip = "Cancel the active manipulation or dismiss the current editing interaction.",
             .execute = [weakDelegate]
             {
                 if (const auto delegate = weakDelegate.lock())

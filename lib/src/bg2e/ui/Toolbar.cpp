@@ -120,6 +120,7 @@ std::vector<std::string> Toolbar::validateAction(const ActionDefinition& action)
         throw std::invalid_argument("Toolbar action ID is reserved for separators");
     }
 
+    action.menuText();
     std::vector<std::string> path;
     std::string_view remaining = action.path;
     if (remaining.empty())
@@ -310,8 +311,8 @@ void Toolbar::draw()
                     continue;
                 }
                 const auto action = found->second;
-                auto text = action->displayLabel();
-                text = text.substr(0, text.find("##"));
+                const auto& toolText = action->toolText();
+                const auto text = toolText.substr(0, toolText.find("##"));
                 ToolbarEntry entry;
                 entry.id = "action:" + id;
                 if (settings.presentation != ToolbarPresentation::Text && !action->iconPath.empty())

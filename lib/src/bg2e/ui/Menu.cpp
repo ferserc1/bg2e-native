@@ -160,7 +160,7 @@ MenuItem MenuItem::fromAction(std::shared_ptr<const ActionDefinition> action)
         throw std::invalid_argument("Menu actions require an ID and an execution callback");
     }
 
-    MenuItem item(action->label);
+    MenuItem item(action->menuText());
     item._type = MenuItemType::Action;
     item._action = std::move(action);
     return item;

@@ -65,6 +65,9 @@ void testStructuralEdits()
     require(draft.insertMember({}, "items") && draft.insertMember({}, "reserved") &&
         !draft.insertMember({}, "items") && !draft.renameMember({}, "items", "reserved"),
         "Object editing allowed duplicate keys");
+    const auto newMember = draft.value();
+    require(newMember->objectValue("reserved").isString() &&
+        newMember->objectValue("reserved").stringValue().empty(), "New object members should be empty strings");
     require(draft.renameMember({}, "items", "") && draft.setValue({""}, json::JSON(json::JsonList{})),
         "An empty key or a nested type change was rejected");
     require(draft.insertElement({""}, 0) && draft.insertElement({""}, 0) &&
@@ -81,7 +84,12 @@ void testStructuralEdits()
     require(!draft.remove({}) && !draft.setValue({"missing"}, json::JSON(false)),
         "Invalid edit paths were accepted");
     require(draft.setValue({}, json::JSON(json::JsonList{})) && draft.insertElement({}, 0) &&
-        draft.value()->listValue().at(0)->isNull(), "A root array could not be edited");
+        draft.value()->listValue().at(0)->isString(), "The first array element should be a string");
+    require(draft.setValue({std::size_t{0}}, json::JSON(42.0f)) && draft.insertElement({}, 1),
+        "Could not append an array element");
+    const auto newElement = draft.value()->listValue().at(1);
+    require(newElement->isNumber() && newElement->numberValue() == 0.0f,
+        "An appended element should inherit the last element's type without copying its value");
     require(draft.setValue({}, json::JSON(0.0f)) && draft.value()->numberValue() == 0.0f,
         "Could not set a root number");
     require(draft.setValue({}, json::JSON(false)) && draft.value()->isBool() && !draft.value()->boolValue(),

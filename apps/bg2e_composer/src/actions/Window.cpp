@@ -37,11 +37,14 @@ void ActionRegistry::registerWindow()
     using MenuSeparator = bg2e::ui::Toolbar::MenuSeparator;
     const auto assets = bg2e::base::PlatformTools::assetPath();
 
-    const auto workspaceAction = [weakEditor](const char* id, const char* label, bg2e::ui::WorkspaceMask slot)
+    const auto workspaceAction = [weakEditor](const char* id, const char* menuLabel, const char* toolLabel,
+        const char* tooltip, bg2e::ui::WorkspaceMask slot)
     {
         return bg2e::ui::ActionDefinition{
             .id = id,
-            .label = label,
+            .menuLabel = menuLabel,
+            .toolLabel = toolLabel,
+            .tooltip = tooltip,
             .execute = [weakEditor, slot]
             {
                 if (const auto ui = weakEditor.lock())
@@ -59,15 +62,19 @@ void ActionRegistry::registerWindow()
         };
     };
     _workspaces.registerActions({
-        workspaceAction("workspace.scene", "Scene", workspaces::SceneSlot),
-        workspaceAction("workspace.library", "Library", workspaces::LibrarySlot)
+        workspaceAction("workspace.scene", "Scene", "Switch to Scene",
+            "Switch to the workspace for editing and rendering scenes.", workspaces::SceneSlot),
+        workspaceAction("workspace.library", "Library", "Switch to Library",
+            "Switch to the workspace for browsing and editing asset libraries.", workspaces::LibrarySlot)
     }, MenuSeparator::AfterSubmenu);
 
     _workspaces.registerActions({
         {
             .id = "panel.model-properties",
-            .label = "Model Properties",
+            .menuLabel = "Model Properties",
+            .toolLabel = "Model Properties Panel",
             .iconPath = assets / "material-editor-icon.png",
+            .tooltip = "Show or hide the panel for editing model properties.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -85,8 +92,10 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "panel.scene",
-            .label = "Scene",
+            .menuLabel = "Scene Panel",
+            .toolLabel = "Scene Panel",
             .iconPath = assets / "scene-editor-icon.png",
+            .tooltip = "Show or hide the panel with the scene hierarchy.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -104,7 +113,10 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "panel.library",
-            .label = "Library Panel",
+            .menuLabel = "Library Panel",
+            .toolLabel = "Library Panel",
+            .iconPath = assets / "icons" / "composer" / "library-panel.png",
+            .tooltip = "Show or hide the library browser in the Scene workspace.",
             .execute = [weakScene]
             {
                 if (const auto scene = weakScene.lock())
@@ -125,7 +137,9 @@ void ActionRegistry::registerWindow()
     _workspaces.registerActions({
         {
             .id = "window.ui-settings",
-            .label = "User Interface",
+            .menuLabel = "User Interface",
+            .toolLabel = "Interface Settings",
+            .tooltip = "Open the settings for the Composer interface.",
             .execute = [weakSettings]
             {
                 if (auto settings = weakSettings.lock())
@@ -138,7 +152,9 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "window.graphics-settings",
-            .label = "Graphics",
+            .menuLabel = "Graphics",
+            .toolLabel = "Graphics Settings",
+            .tooltip = "Open the graphics and rendering settings.",
             .execute = [weakSettings]
             {
                 if (auto settings = weakSettings.lock())
@@ -154,7 +170,9 @@ void ActionRegistry::registerWindow()
     _workspaces.registerActions({
         {
             .id = "window.debug",
-            .label = "Debug",
+            .menuLabel = "Debug",
+            .toolLabel = "Debug Window",
+            .tooltip = "Open the Composer debug window.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -172,7 +190,9 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "window.performance",
-            .label = "Performance",
+            .menuLabel = "Performance",
+            .toolLabel = "Performance Monitor",
+            .tooltip = "Open the window for inspecting performance measurements.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -190,7 +210,9 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "window.import-settings",
-            .label = "Import Settings",
+            .menuLabel = "Import Settings",
+            .toolLabel = "Import Settings",
+            .tooltip = "Open the model import options.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -206,7 +228,9 @@ void ActionRegistry::registerWindow()
     _workspaces.registerActions({
         {
             .id = "window.lightmap-baker",
-            .label = "UV and Lightmap Baker...",
+            .menuLabel = "UV and Lightmap Baker...",
+            .toolLabel = "UV and Lightmap Baker",
+            .tooltip = "Open the tools for generating lightmap UVs and baking lighting.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -219,7 +243,9 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "window.scene-resources",
-            .label = "Scene Resources Manager",
+            .menuLabel = "Scene Resources",
+            .toolLabel = "Scene Resources Manager",
+            .tooltip = "Inspect and manage resources referenced by the current scene.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -232,7 +258,9 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "window.drawable-instances",
-            .label = "Drawable Instances",
+            .menuLabel = "Drawable Instances",
+            .toolLabel = "Drawable Instances",
+            .tooltip = "Inspect and manage Drawable instances and their owners in the scene.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -250,7 +278,9 @@ void ActionRegistry::registerWindow()
         },
         {
             .id = "library.resources",
-            .label = "Library Resources Manager",
+            .menuLabel = "Library Resources",
+            .toolLabel = "Library Resources Manager",
+            .tooltip = "Inspect and manage files referenced by the current library.",
             .execute = [weakLibrary]
             {
                 if (const auto library = weakLibrary.lock())
@@ -271,7 +301,9 @@ void ActionRegistry::registerWindow()
     _workspaces.registerActions({
         {
             .id = "window.about",
-            .label = "About",
+            .menuLabel = "About",
+            .toolLabel = "About Composer",
+            .tooltip = "Show version and project information for Composer.",
             .execute = [weakEditor]
             {
                 if (const auto ui = weakEditor.lock())

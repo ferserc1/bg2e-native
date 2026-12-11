@@ -20,12 +20,28 @@
 #include <bg2e/ui/UserInterface.hpp>
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace bg2e::ui {
 
+const std::string& ActionDefinition::menuText() const
+{
+    if (menuLabel.empty() && toolLabel.empty())
+    {
+        throw std::invalid_argument("Action '" + id + "' requires a menu label or a toolbar label");
+    }
+    return menuLabel.empty() ? toolLabel : menuLabel;
+}
+
+const std::string& ActionDefinition::toolText() const
+{
+    return toolLabel.empty() ? menuText() : toolLabel;
+}
+
 std::string ActionDefinition::displayLabel() const
 {
-    return dynamicLabel ? dynamicLabel() : label;
+    auto text = dynamicLabel ? dynamicLabel() : std::string{};
+    return text.empty() ? menuText() : text;
 }
 
 bool ActionDefinition::isEnabled() const

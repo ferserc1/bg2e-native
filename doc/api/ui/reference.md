@@ -293,8 +293,9 @@ plain (unscoped) enum; the type is inferred from the used constructor /
 | Field | Purpose |
 |-------|---------|
 | `id` | Stable string used by the toolbar layout and its preferences. |
-| `label`, `dynamicLabel` | Base catalog label and optional live label for the menu and button. |
-| `iconPath`, `tooltip` | Optional icon source and toolbar help text. |
+| `menuLabel`, `toolLabel` | Labels for the menu and toolbar. Either fills in for the other when omitted. Registration requires at least one. |
+| `dynamicLabel` | Optional live override for the menu label. |
+| `iconPath`, `tooltip` | Optional icon source and hover text for the toolbar and its customization lists. |
 | `execute`, `enabled`, `checked` | Execution callback, optional availability and optional checked state. |
 | `shortcut` | Optional key and modifier metadata. Action activation uses `execute`. |
 | `workspaceMask` | Eligible workspace bits when registered through a collection. Defaults to `WorkspaceAll`. |

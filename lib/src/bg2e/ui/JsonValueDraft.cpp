@@ -92,6 +92,36 @@ NodePtr copyValue(const JsonNode* source, std::size_t depth = 0)
     return copyValue(source, depth, ancestors);
 }
 
+NodePtr newArrayElement(const json::JsonList& list)
+{
+    if (list.empty())
+    {
+        return json::JSON("");
+    }
+    const auto& last = *list.back();
+    if (last.isObject())
+    {
+        return json::JSON(json::JsonObject{});
+    }
+    if (last.isList())
+    {
+        return json::JSON(json::JsonList{});
+    }
+    if (last.isNumber())
+    {
+        return json::JSON(0.0f);
+    }
+    if (last.isBool())
+    {
+        return json::JSON(false);
+    }
+    if (last.isNull())
+    {
+        return std::make_shared<JsonNode>();
+    }
+    return json::JSON("");
+}
+
 }
 
 JsonValueDraft::JsonValueDraft(const std::shared_ptr<const JsonNode>& value) : _root(copyValue(value.get()))
@@ -157,7 +187,7 @@ bool JsonValueDraft::insertMember(const Path& path, const std::string& key)
     {
         return false;
     }
-    return object.emplace(key, std::make_shared<JsonNode>()).second;
+    return object.emplace(key, json::JSON("")).second;
 }
 
 bool JsonValueDraft::renameMember(const Path& path, const std::string& from, const std::string& to)
@@ -200,7 +230,7 @@ bool JsonValueDraft::insertElement(const Path& path, std::size_t index)
     {
         return false;
     }
-    list.insert(list.begin() + index, std::make_shared<JsonNode>());
+    list.insert(list.begin() + index, newArrayElement(list));
     return true;
 }
 

@@ -21,17 +21,23 @@
 #include "../AppDelegate.hpp"
 #include "../workspaces/common/WorkspaceSlots.hpp"
 
+#include <bg2e/base/PlatformTools.hpp>
+
 namespace bg2e_composer::actions {
 
 void ActionRegistry::registerCreateNode()
 {
     const auto weakDelegate = _editor._delegate;
+    const auto icons = bg2e::base::PlatformTools::assetPath() / "icons" / "composer";
     using MenuSeparator = bg2e::ui::Toolbar::MenuSeparator;
 
     _workspaces.registerActions({
         {
             .id = "create.volume",
-            .label = "Create Volume",
+            .menuLabel = "Volume",
+            .toolLabel = "Create Volume",
+            .iconPath = icons / "create-volume.png",
+            .tooltip = "Open the geometry builder to create a volume from primitives.",
             .execute = [weakDelegate]
             {
                 if (const auto owner = weakDelegate.lock())
@@ -49,7 +55,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.group",
-            .label = "Group",
+            .menuLabel = "Group",
+            .toolLabel = "Create Group",
+            .iconPath = icons / "create-group.png",
+            .tooltip = "Add an empty node for grouping and organizing scene objects.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -62,7 +71,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.camera",
-            .label = "Camera",
+            .menuLabel = "Camera",
+            .toolLabel = "Create Camera",
+            .iconPath = icons / "create-camera.png",
+            .tooltip = "Add a node with a Camera component to the scene.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -75,7 +87,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.light",
-            .label = "Light",
+            .menuLabel = "Light",
+            .toolLabel = "Create Light",
+            .iconPath = icons / "create-light.png",
+            .tooltip = "Add a node with a Light component to the scene.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -88,7 +103,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.environment",
-            .label = "Environment",
+            .menuLabel = "Environment",
+            .toolLabel = "Create Environment",
+            .iconPath = icons / "create-environment.png",
+            .tooltip = "Add a node with an Environment component for scene lighting.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -101,7 +119,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.text",
-            .label = "Text",
+            .menuLabel = "Text",
+            .toolLabel = "Create Text",
+            .iconPath = icons / "create-text.png",
+            .tooltip = "Add an editable text node to the scene.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -117,7 +138,10 @@ void ActionRegistry::registerCreateNode()
     _workspaces.registerActions({
         {
             .id = "create.cube",
-            .label = "Create Cube",
+            .menuLabel = "Cube",
+            .toolLabel = "Create Cube",
+            .iconPath = icons / "create-cube.png",
+            .tooltip = "Create a cube node using a Drawable component.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -130,7 +154,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.sphere",
-            .label = "Create Sphere",
+            .menuLabel = "Sphere",
+            .toolLabel = "Create Sphere",
+            .iconPath = icons / "create-sphere.png",
+            .tooltip = "Create a sphere node using a Drawable component.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -143,7 +170,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.plane",
-            .label = "Create Plane",
+            .menuLabel = "Plane",
+            .toolLabel = "Create Plane",
+            .iconPath = icons / "create-plane.png",
+            .tooltip = "Create a plane node using a Drawable component.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -156,7 +186,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.cone",
-            .label = "Create Cone",
+            .menuLabel = "Cone",
+            .toolLabel = "Create Cone",
+            .iconPath = icons / "create-cone.png",
+            .tooltip = "Create a cone node using a Drawable component.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -169,7 +202,10 @@ void ActionRegistry::registerCreateNode()
         },
         {
             .id = "create.cylinder",
-            .label = "Create Cylinder",
+            .menuLabel = "Cylinder",
+            .toolLabel = "Create Cylinder",
+            .iconPath = icons / "create-cylinder.png",
+            .tooltip = "Create a cylinder node using a Drawable component.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -185,7 +221,10 @@ void ActionRegistry::registerCreateNode()
     _workspaces.registerActions({
         {
             .id = "create.instance-from-owner",
-            .label = "Instance from selected owner",
+            .menuLabel = "Instance from Selected Owner",
+            .toolLabel = "Create Drawable Instance",
+            .iconPath = icons / "create-instance.png",
+            .tooltip = "Create an instance that shares geometry and materials with the selected Drawable owner.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())

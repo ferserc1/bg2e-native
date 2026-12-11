@@ -129,7 +129,9 @@ void Toolbar::drawSettings()
     }
     std::sort(available.begin(), available.end(), [](const ActionDefinition* a, const ActionDefinition* b)
     {
-        return a->label == b->label ? a->id < b->id : a->label < b->label;
+        const auto& first = a->toolText();
+        const auto& second = b->toolText();
+        return first == second ? a->id < b->id : first < second;
     });
 
     std::optional<ToolDrop> drop;
@@ -147,7 +149,11 @@ void Toolbar::drawSettings()
         const auto widgetLabel = label + "###" + widgetId;
         const bool clipped = ImGui::CalcTextSize(label.c_str()).x > ImGui::GetContentRegionAvail().x;
         ImGui::Selectable(widgetLabel.c_str());
-        if (clipped)
+        if (payload.action && !payload.action->tooltip.empty())
+        {
+            ImGui::SetItemTooltip("%s\n%s", label.c_str(), payload.action->tooltip.c_str());
+        }
+        else if (clipped)
         {
             ImGui::SetItemTooltip("%s", label.c_str());
         }
@@ -176,7 +182,7 @@ void Toolbar::drawSettings()
                 }
                 else if (const auto found = _actions.find(id); found != _actions.end())
                 {
-                    drawRow(found->second->label, widgetId, {this, list, index, found->second.get()});
+                    drawRow(found->second->toolText(), widgetId, {this, list, index, found->second.get()});
                 }
             }
             ImGui::Selectable("Drop to append");
@@ -200,7 +206,7 @@ void Toolbar::drawSettings()
             drawRow("Separator", ToolbarLayout::Separator, {this, ToolList::Available, 0, nullptr});
             for (const auto* action : available)
             {
-                drawRow(action->label, action->id, {this, ToolList::Available, 0, action});
+                drawRow(action->toolText(), action->id, {this, ToolList::Available, 0, action});
             }
         }
         ImGui::EndChild();

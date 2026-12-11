@@ -34,7 +34,9 @@ void ActionRegistry::registerView()
     _workspaces.registerActions({
         {
             .id = "view.reset-camera",
-            .label = "Reset camera",
+            .menuLabel = "Reset Camera",
+            .toolLabel = "Reset Camera",
+            .tooltip = "Return the viewport camera to its default view.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -47,7 +49,9 @@ void ActionRegistry::registerView()
         },
         {
             .id = "view.frame-selection",
-            .label = "Frame selection",
+            .menuLabel = "Frame Selection",
+            .toolLabel = "Frame Selection",
+            .tooltip = "Center the viewport camera on the current selection and fit it in view.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -60,7 +64,9 @@ void ActionRegistry::registerView()
         },
         {
             .id = "view.analyze-best-view",
-            .label = "Analyze best view",
+            .menuLabel = "Analyze Best View",
+            .toolLabel = "Analyze Best View",
+            .tooltip = "Evaluate camera angles to find a view of the current selection.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -74,7 +80,9 @@ void ActionRegistry::registerView()
         },
         {
             .id = "view.toggle-selection-highlight",
-            .label = "Toggle selection highlight",
+            .menuLabel = "Selection Highlight",
+            .toolLabel = "Cycle Selection Highlight",
+            .tooltip = "Cycle through the highlight styles for selected scene objects.",
             .execute = [weakScene]
             {
                 if (auto owner = weakScene.lock())
@@ -89,12 +97,15 @@ void ActionRegistry::registerView()
     });
 
     using VolumeViewAction = AppDelegate::VolumeViewAction;
-    const auto volumeViewAction = [weakDelegate](const char* id, const char* label, VolumeViewAction action,
+    const auto volumeViewAction = [weakDelegate](const char* id, const char* label, const char* tooltip,
+        VolumeViewAction action,
         bg2e::app::Shortcuts::ShortcutData shortcut = {})
     {
         return bg2e::ui::ActionDefinition{
             .id = id,
-            .label = label,
+            .menuLabel = label,
+            .toolLabel = label,
+            .tooltip = tooltip,
             .execute = [weakDelegate, action]
             {
                 if (const auto owner = weakDelegate.lock())
@@ -113,9 +124,12 @@ void ActionRegistry::registerView()
         };
     };
     _workspaces.registerActions({
-        volumeViewAction("volume.reset-camera", "Reset camera", VolumeViewAction::Reset),
-        volumeViewAction("volume.frame-selection", "Frame selection", VolumeViewAction::FrameSelection),
-        volumeViewAction("volume.analyze-best-view", "Analyze best view", VolumeViewAction::AnalyzeBestView,
+        volumeViewAction("volume.reset-camera", "Reset Camera",
+            "Return the geometry builder camera to its default view.", VolumeViewAction::Reset),
+        volumeViewAction("volume.frame-selection", "Frame Selection",
+            "Fit the selected primitive in the geometry builder viewport.", VolumeViewAction::FrameSelection),
+        volumeViewAction("volume.analyze-best-view", "Analyze Best View",
+            "Evaluate camera angles to find a view of the current volume.", VolumeViewAction::AnalyzeBestView,
             {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyF, .allowInTextInput = false})
     });
 }

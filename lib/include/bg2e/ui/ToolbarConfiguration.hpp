@@ -32,7 +32,7 @@ struct ToolbarConfiguration {
     // Supplying an icon path is enough to display it by default. Entries
     // without paths stay textual; an explicit Text preference still wins.
     ToolbarPresentation presentation = ToolbarPresentation::IconsAndText;
-    float iconSize = 16.0f;
+    float iconSize = 32.0f;
 };
 
 }

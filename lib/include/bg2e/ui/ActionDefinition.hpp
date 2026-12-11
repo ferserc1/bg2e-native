@@ -33,10 +33,12 @@ namespace bg2e::ui {
 // application state, and the ID remains stable across application versions.
 struct BG2E_API ActionDefinition {
     std::string id;
-    std::string label;
+    std::string menuLabel;
+    std::string toolLabel;
     std::filesystem::path iconPath;
     std::string tooltip;
     std::function<void()> execute;
+    // Optional override for the menu label at draw time.
     std::function<std::string()> dynamicLabel;
     std::function<bool()> enabled;
     std::function<bool()> checked;
@@ -46,7 +48,10 @@ struct BG2E_API ActionDefinition {
     std::string path;
     WorkspaceMask workspaceMask = WorkspaceAll;
 
+    const std::string& menuText() const;
+    const std::string& toolText() const;
     std::string displayLabel() const;
+
     bool isEnabled() const;
     bool isChecked() const;
 

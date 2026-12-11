@@ -49,7 +49,7 @@ void EditorUi::initActions()
     _toolbar.registerActions({
         {
             .id = "file.open",
-            .label = "Open...",
+            .menuLabel = "Open...",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -62,7 +62,7 @@ void EditorUi::initActions()
         },
         {
             .id = "file.import-gltf",
-            .label = "Import glTF...",
+            .menuLabel = "Import glTF...",
             .execute = [weakDelegate]
             {
                 const auto path = bg2e::app::FileDialog::getOpenFilePath({{"glTF model", "gltf,glb"}});
@@ -75,7 +75,7 @@ void EditorUi::initActions()
         },
         {
             .id = "file.import-obj",
-            .label = "Import OBJ...",
+            .menuLabel = "Import OBJ...",
             .execute = [weakDelegate]
             {
                 const auto path = bg2e::app::FileDialog::getOpenFilePath({{"OBJ model", "obj"}});
@@ -88,7 +88,7 @@ void EditorUi::initActions()
         },
         {
             .id = "file.save",
-            .label = "Save",
+            .menuLabel = "Save",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -101,7 +101,7 @@ void EditorUi::initActions()
         },
         {
             .id = "file.save-as",
-            .label = "Save as...",
+            .menuLabel = "Save as...",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -117,7 +117,7 @@ void EditorUi::initActions()
     _toolbar.registerActions({
         {
             .id = "file.quit",
-            .label = "Quit",
+            .menuLabel = "Quit",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -133,7 +133,7 @@ void EditorUi::initActions()
     _toolbar.registerActions({
         {
             .id = "view.reset-camera",
-            .label = "Reset camera",
+            .menuLabel = "Reset camera",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -145,7 +145,7 @@ void EditorUi::initActions()
         },
         {
             .id = "view.frame-selection",
-            .label = "Frame selection",
+            .menuLabel = "Frame selection",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -157,7 +157,7 @@ void EditorUi::initActions()
         },
         {
             .id = "view.analyze-best-view",
-            .label = "Analyze best view",
+            .menuLabel = "Analyze best view",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -170,7 +170,7 @@ void EditorUi::initActions()
         },
         {
             .id = "view.toggle-selection-highlight",
-            .label = "Toggle selection highlight",
+            .menuLabel = "Toggle selection highlight",
             .execute = [weakUi]
             {
                 if (auto owner = weakUi.lock())
@@ -191,7 +191,7 @@ void EditorUi::initActions()
     _toolbar.registerActions({
         {
             .id = "window.model-properties",
-            .label = "Model Properties",
+            .menuLabel = "Model Properties",
             .execute = [weakUi]
             {
                 if (auto owner = weakUi.lock())
@@ -208,7 +208,7 @@ void EditorUi::initActions()
         },
         {
             .id = "window.environment-options",
-            .label = "Environment Options",
+            .menuLabel = "Environment Options",
             .execute = [weakUi]
             {
                 if (auto owner = weakUi.lock())
@@ -228,7 +228,7 @@ void EditorUi::initActions()
     _toolbar.registerActions({
         {
             .id = "window.ui-settings",
-            .label = "UI Settings",
+            .menuLabel = "UI Settings",
             .execute = [weakUi]
             {
                 if (auto owner = weakUi.lock())
@@ -240,7 +240,7 @@ void EditorUi::initActions()
         },
         {
             .id = "window.graphics-settings",
-            .label = "Graphics Settings",
+            .menuLabel = "Graphics Settings",
             .execute = [weakUi]
             {
                 if (auto owner = weakUi.lock())
@@ -252,7 +252,7 @@ void EditorUi::initActions()
         },
         {
             .id = "window.lightmap-baker",
-            .label = "UV and Lightmap Baker...",
+            .menuLabel = "UV and Lightmap Baker...",
             .execute = [weakUi]
             {
                 if (auto owner = weakUi.lock())

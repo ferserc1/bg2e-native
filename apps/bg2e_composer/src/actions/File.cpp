@@ -35,7 +35,9 @@ void ActionRegistry::registerFile()
     _workspaces.registerActions({
         {
             .id = "file.open",
-            .label = "Open...",
+            .menuLabel = "Open...",
+            .toolLabel = "Open Scene",
+            .tooltip = "Choose a scene file to open in Composer.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -49,7 +51,9 @@ void ActionRegistry::registerFile()
         },
         {
             .id = "file.new",
-            .label = "New Scene",
+            .menuLabel = "New Scene",
+            .toolLabel = "New Scene",
+            .tooltip = "Start a new empty scene.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -63,7 +67,9 @@ void ActionRegistry::registerFile()
         },
         {
             .id = "file.close",
-            .label = "Close Scene",
+            .menuLabel = "Close Scene",
+            .toolLabel = "Close Scene",
+            .tooltip = "Close the current scene and return to an empty document.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -76,7 +82,9 @@ void ActionRegistry::registerFile()
         },
         {
             .id = "file.import",
-            .label = "Import Model or Prefab...",
+            .menuLabel = "Import Model or Prefab...",
+            .toolLabel = "Import Model or Prefab",
+            .tooltip = "Choose a model or prefab file to add to the current scene.",
             .execute = [weakScene]
             {
                 if (auto ui = weakScene.lock())
@@ -92,7 +100,9 @@ void ActionRegistry::registerFile()
         },
         {
             .id = "file.export-selection",
-            .label = "Export Selected Model(s)...",
+            .menuLabel = "Export Selection...",
+            .toolLabel = "Export Selected Models",
+            .tooltip = "Export the selected models to files.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -105,7 +115,9 @@ void ActionRegistry::registerFile()
         },
         {
             .id = "file.save",
-            .label = "Save",
+            .menuLabel = "Save",
+            .toolLabel = "Save Scene",
+            .tooltip = "Save the current scene to disk.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -124,7 +136,9 @@ void ActionRegistry::registerFile()
         },
         {
             .id = "file.save-as",
-            .label = "Save as...",
+            .menuLabel = "Save As...",
+            .toolLabel = "Save Scene As",
+            .tooltip = "Choose a new file path for the current scene.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -146,7 +160,9 @@ void ActionRegistry::registerFile()
     _workspaces.registerActions({
         {
             .id = "volume.close-scene",
-            .label = "Close Scene",
+            .menuLabel = "Close Scene",
+            .toolLabel = "Close Scene",
+            .tooltip = "Leave the geometry builder and close the current scene.",
             .execute = [weakDelegate]
             {
                 if (const auto delegate = weakDelegate.lock())
@@ -162,7 +178,9 @@ void ActionRegistry::registerFile()
     _workspaces.registerActions({
         {
             .id = "library.open",
-            .label = "Open Library...",
+            .menuLabel = "Open Library...",
+            .toolLabel = "Open Library",
+            .tooltip = "Choose a library file to browse and edit.",
             .execute = [weakLibrary]
             {
                 if (const auto library = weakLibrary.lock())
@@ -181,7 +199,9 @@ void ActionRegistry::registerFile()
         },
         {
             .id = "library.close",
-            .label = "Close Library",
+            .menuLabel = "Close Library",
+            .toolLabel = "Close Library",
+            .tooltip = "Close the current library and clear its catalog from the workspace.",
             .execute = [weakLibrary]
             {
                 if (const auto library = weakLibrary.lock())
@@ -202,7 +222,9 @@ void ActionRegistry::registerFile()
     _workspaces.registerActions({
         {
             .id = "file.quit",
-            .label = "Quit",
+            .menuLabel = "Quit",
+            .toolLabel = "Quit Composer",
+            .tooltip = "Close Composer, with a prompt if the scene has unsaved changes.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())

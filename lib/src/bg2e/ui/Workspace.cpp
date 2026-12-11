@@ -195,7 +195,6 @@ void Workspace::updateWindows()
             .noMove = true,
             .noResize = true,
             .noCollapse = true,
-            .noNav = true,
             .noBringToFront = true,
             .noClose = true};
     }
@@ -229,7 +228,6 @@ void Workspace::updateWindows()
             .noMove = true,
             .noResize = true,
             .noCollapse = true,
-            .noNav = true,
             .noBringToFront = true,
             .noClose = true};
     }
@@ -248,7 +246,6 @@ void Workspace::updateWindows()
             .noMove = true,
             .noResize = true,
             .noCollapse = true,
-            .noNav = true,
             .noBringToFront = true,
             .noClose = true};
     }

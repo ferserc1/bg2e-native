@@ -25,6 +25,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
@@ -96,11 +97,19 @@ struct JsonValueEditor::Impl {
         std::weak_ptr<JsonNode> owner;
     };
 
+    struct ObjectOrder {
+        std::weak_ptr<JsonNode> owner;
+        std::vector<std::string> keys;
+    };
+
     ModalDialog dialog;
     std::optional<JsonValueDraft> draft;
     Submit submit;
     std::string error;
+    std::optional<std::string> sourceText;
+    bool parseFailed = false;
     std::unordered_map<ImGuiID, InvalidText> invalid;
+    std::unordered_map<const JsonNode*, ObjectOrder> objectOrder;
 
     template <typename Apply>
     void input(const char* label, std::string text, const std::shared_ptr<JsonNode>& owner, Apply apply)
@@ -135,46 +144,55 @@ struct JsonValueEditor::Impl {
         }
     }
 
-    void drawObject(JsonNode& value, JsonPath& path)
+    void drawObject(const std::shared_ptr<JsonNode>& value, JsonPath& path)
     {
-        auto& members = value.objectValue();
-        std::vector<std::string> keys;
-        keys.reserve(members.size());
-        for (const auto& member : members)
+        const auto& members = value->objectValue();
+        auto& order = objectOrder[value.get()];
+        if (order.owner.lock() != value)
         {
-            keys.push_back(member.first);
+            order.owner = value;
+            order.keys.clear();
+            order.keys.reserve(members.size());
+            for (const auto& member : members)
+            {
+                order.keys.push_back(member.first);
+            }
         }
-        for (auto& key : keys)
+        auto& keys = order.keys;
+        for (auto position = keys.begin(); position != keys.end();)
         {
+            auto& key = *position;
             auto member = members.at(key);
             ImGui::PushID(member.get());
-            const bool remove = ImGui::SmallButton("Remove");
-            if (!remove)
+            if (ImGui::SmallButton("Remove"))
             {
-                ImGui::SameLine();
-                input("Key", key, member, [&](const std::string& newKey) -> std::string
-                {
-                    if (!draft->renameMember(path, key, newKey))
-                    {
-                        return "This object already has a member with that key.";
-                    }
-                    key = newKey;
-                    return {};
-                });
-            }
-            path.emplace_back(key);
-            if (remove)
-            {
+                path.emplace_back(key);
                 draft->remove(path);
+                path.pop_back();
+                ImGui::PopID();
+                position = keys.erase(position);
+                continue;
             }
-            else
+
+            ImGui::SameLine();
+            input("Key", key, member, [&](const std::string& newKey) -> std::string
             {
-                ImGui::Indent();
-                drawValue(path, member);
-                ImGui::Unindent();
-            }
+                auto replacement = newKey;
+                if (!draft->renameMember(path, key, replacement))
+                {
+                    return "This object already has a member with that key.";
+                }
+                key.swap(replacement);
+                return {};
+            });
+
+            path.emplace_back(key);
+            ImGui::Indent();
+            drawValue(path, member);
+            ImGui::Unindent();
             path.pop_back();
             ImGui::PopID();
+            ++position;
         }
         if (ImGui::SmallButton("Add member"))
         {
@@ -183,7 +201,15 @@ struct JsonValueEditor::Impl {
             {
                 key = "key" + std::to_string(suffix);
             }
-            if (!draft->insertMember(path, key))
+            if (keys.size() == keys.capacity())
+            {
+                keys.reserve(keys.size() * 2 + 1);
+            }
+            if (draft->insertMember(path, key))
+            {
+                keys.push_back(std::move(key));
+            }
+            else
             {
                 error = "JSON values may be nested up to 128 levels.";
             }
@@ -256,7 +282,7 @@ struct JsonValueEditor::Impl {
             {
                 if (type == Object)
                 {
-                    drawObject(value, path);
+                    drawObject(entry, path);
                 }
                 else
                 {
@@ -303,23 +329,66 @@ struct JsonValueEditor::Impl {
         ImGui::PopID();
     }
 
+    bool parseSource()
+    {
+        try
+        {
+            draft->_root = json::detail::StrictJsonParser(*sourceText).parse();
+            objectOrder.clear();
+            return true;
+        }
+        catch (const std::invalid_argument&)
+        {
+            parseFailed = true;
+            return false;
+        }
+    }
+
     void drawContent()
     {
+        if (parseFailed)
+        {
+            ImGui::TextWrapped("Could not parse the JSON text.");
+            if (ImGui::Button("Back to Editing"))
+            {
+                parseFailed = false;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel Editing"))
+            {
+                dialog.close();
+            }
+            return;
+        }
         if (!error.empty())
         {
             ImGui::TextWrapped("%s", error.c_str());
         }
-        if (ImGui::BeginChild("##json-values", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()),
-                ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+        const auto footerHeight = ImGui::GetFrameHeightWithSpacing();
+        if (sourceText)
         {
-            JsonPath rootPath;
-            drawValue(rootPath, draft->_root);
+            ImGui::SetNextItemWidth(-1.0f);
+            const auto height = std::max(ImGui::GetFrameHeight(), ImGui::GetContentRegionAvail().y - footerHeight);
+            detail::editString("##json-source", *sourceText, nullptr, height);
         }
-        ImGui::EndChild();
-        std::erase_if(invalid, [](const auto& entry)
+        else
         {
-            return entry.second.owner.expired();
-        });
+            if (ImGui::BeginChild("##json-values", ImVec2(0, -footerHeight),
+                    ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+            {
+                JsonPath rootPath;
+                drawValue(rootPath, draft->_root);
+            }
+            ImGui::EndChild();
+            std::erase_if(invalid, [](const auto& entry)
+            {
+                return entry.second.owner.expired();
+            });
+            std::erase_if(objectOrder, [](const auto& entry)
+            {
+                return entry.second.owner.expired();
+            });
+        }
 
         ImGui::BeginDisabled(!invalid.empty());
         const bool save = ImGui::Button("Save");
@@ -330,6 +399,31 @@ struct JsonValueEditor::Impl {
             dialog.close();
             return;
         }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!invalid.empty());
+        const bool switchMode = ImGui::Button(sourceText ? "Editor Mode" : "Text Mode");
+        ImGui::EndDisabled();
+        if (sourceText)
+        {
+            ImGui::SameLine();
+            if (ImGui::Button("Copy Text"))
+            {
+                ImGui::SetClipboardText(sourceText->c_str());
+            }
+        }
+        if (switchMode)
+        {
+            error.clear();
+            if (!sourceText)
+            {
+                sourceText = draft->_root->toString();
+            }
+            else if (*sourceText == draft->_root->toString() || parseSource())
+            {
+                sourceText.reset();
+            }
+            return;
+        }
         if (!invalid.empty())
         {
             ImGui::SameLine();
@@ -338,7 +432,7 @@ struct JsonValueEditor::Impl {
                 invalid.clear();
             }
         }
-        if (save)
+        if (save && (!sourceText || parseSource()))
         {
             try
             {
@@ -363,6 +457,9 @@ struct JsonValueEditor::Impl {
         submit = {};
         error.clear();
         invalid.clear();
+        objectOrder.clear();
+        sourceText.reset();
+        parseFailed = false;
     }
 };
 

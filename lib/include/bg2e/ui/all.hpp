@@ -40,6 +40,8 @@
 #include <bg2e/ui/Window.hpp>
 #include <bg2e/ui/ModalDialog.hpp>
 #include <bg2e/ui/JsonValueEditor.hpp>
+#include <bg2e/ui/JsonViewer.hpp>
+#include <bg2e/ui/TreeView.hpp>
 #include <bg2e/ui/LibraryWidgets.hpp>
 #include <bg2e/ui/AboutWindow.hpp>
 #include <bg2e/ui/Performance.hpp>

@@ -37,7 +37,7 @@ inline bool editString(const char* label, std::string& value, const char* hint =
     if (multilineHeight > 0.0f)
     {
         return ImGui::InputTextMultiline(label, value.data(), value.capacity() + 1,
-            ImVec2(0.0f, multilineHeight), ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_AllowTabInput,
+            ImVec2(0.0f, multilineHeight), ImGuiInputTextFlags_CallbackResize,
             resize, &value);
     }
     if (hint)

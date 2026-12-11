@@ -58,16 +58,16 @@ int main()
         require(workspaces.registerWorkspace(Workspace31, volume), "Register volume");
         require(workspaces.activate(Workspace0), "Activate scene");
         workspaces.registerActions({
-            {.id = "scene.delete", .execute = [&]
+            {.id = "scene.delete", .menuLabel = "Delete", .execute = [&]
                 {
                     ++sceneDeletes;
                     require(workspaces.activate(Workspace31), "Switch to volume");
                 },
                 .shortcut = {.key = KeyEvent::KeyDelete}, .workspaceMask = Workspace0},
-            {.id = "volume.delete", .execute = [&] { ++volumeDeletes; },
+            {.id = "volume.delete", .menuLabel = "Delete", .execute = [&] { ++volumeDeletes; },
                 .enabled = [&] { return volumeDeleteEnabled; },
                 .shortcut = {.key = KeyEvent::KeyDelete}, .workspaceMask = Workspace31},
-            {.id = "save", .execute = [&] { ++saves; },
+            {.id = "save", .menuLabel = "Save", .execute = [&] { ++saves; },
                 .shortcut = {.key = KeyEvent::KeyS, .cmdOrCtrlModifier = true}}
         });
 
@@ -75,8 +75,8 @@ int main()
         try
         {
             workspaces.registerActions({
-                {.id = "new", .execute = [] {}},
-                {.id = "conflict", .execute = [] {},
+                {.id = "new", .menuLabel = "New", .execute = [] {}},
+                {.id = "conflict", .menuLabel = "Conflict", .execute = [] {},
 #if defined(__APPLE__)
                     .shortcut = {.key = KeyEvent::KeyS, .cmdOrCtrlModifier = true}}
 #else
@@ -89,7 +89,7 @@ int main()
             conflictRejected = true;
         }
         require(conflictRejected, "Reject overlapping effective chord");
-        workspaces.registerActions({{.id = "new", .execute = [] {}}});
+        workspaces.registerActions({{.id = "new", .menuLabel = "New", .execute = [] {}}});
 
         workspaces.bindShortcuts(shortcuts);
         workspaces.bindShortcuts(shortcuts);
@@ -122,7 +122,7 @@ int main()
     WorkspaceCollection replacement;
     require(replacement.registerWorkspace(Workspace0, scene), "Register replacement scene");
     require(replacement.activate(Workspace0), "Activate replacement scene");
-    replacement.registerActions({{.id = "delete", .execute = [&] { ++sceneDeletes; },
+    replacement.registerActions({{.id = "delete", .menuLabel = "Delete", .execute = [&] { ++sceneDeletes; },
         .shortcut = {.key = KeyEvent::KeyDelete, .allowInTextInput = false}}});
     replacement.bindShortcuts(shortcuts);
     shortcuts.keyUp(KeyEvent::KeyDelete);

@@ -205,7 +205,14 @@ std::shared_ptr<const LibraryBrowserState::Catalog> LibraryBrowserState::load(co
 void LibraryBrowserState::show(const std::shared_ptr<const Catalog>& catalog, const lib::GroupNode* group)
 {
     const auto active = catalog ? catalog->session : nullptr;
-    _browser.setLibrary(active ? std::shared_ptr<const lib::Library>(active, &active->library()) : nullptr);
+    if (active)
+    {
+        _browser.setLibrary(std::shared_ptr<const lib::Library>(active, &active->library()), active->path());
+    }
+    else
+    {
+        _browser.setLibrary(nullptr);
+    }
     if (!_browser.setCurrentGroup(group))
     {
         _browser.setCurrentGroup(nullptr);

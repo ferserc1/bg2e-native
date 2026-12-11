@@ -18,10 +18,13 @@
 
 #include <bg2e/ui/LibraryWidgets.hpp>
 #include <bg2e/ui/JsonValueEditor.hpp>
+#include <bg2e/ui/JsonViewer.hpp>
 #include <bg2e/ui/ModalDialog.hpp>
 #include <bg2e/app/FileDialog.hpp>
 
 #include "LibraryWidgetControls.hpp"
+
+#include <cctype>
 
 namespace bg2e::ui {
 struct LibraryEditor::Impl {
@@ -40,6 +43,7 @@ struct LibraryEditor::Impl {
     std::string propertyStatus;
     lib::NodeHandle propertyTarget;
     db::LibraryNodeEdit propertyDraft;
+    bool automaticPropertyId = false;
 
     std::optional<lib::NodeHandle> parent()
     {
@@ -175,12 +179,15 @@ void LibraryEditor::setSession(std::shared_ptr<db::LibraryEditSession> session)
         _impl->material.setTarget({}, {});
         _impl->propertyTarget = {};
         _impl->propertyDraft = {};
+        _impl->automaticPropertyId = false;
         _impl->propertyStatus.clear();
         _impl->session = std::move(session);
         _impl->status.clear();
         if (_impl->session)
         {
-            _impl->browser.setLibrary(std::shared_ptr<const lib::Library>(_impl->session, &_impl->session->library()));
+            _impl->browser.setLibrary(
+                std::shared_ptr<const lib::Library>(_impl->session, &_impl->session->library()),
+                _impl->session->path());
             for (const auto& warning : _impl->session->loadWarnings())
             {
                 _impl->status += warning.message + "\n";
@@ -347,6 +354,7 @@ void LibraryEditor::drawProperties()
         {
             _impl->propertyTarget = _impl->session->handle(*node);
             _impl->propertyDraft = {};
+            _impl->automaticPropertyId = false;
             _impl->propertyStatus.clear();
         }
         const auto target = _impl->propertyTarget;
@@ -354,21 +362,46 @@ void LibraryEditor::drawProperties()
         const auto text = [](const char* label, const std::string& persisted, std::optional<std::string>& change)
         {
             auto value = change.value_or(persisted);
-            if (detail::editString(label, value))
+            if (!detail::editString(label, value))
             {
-                if (value == persisted)
-                {
-                    change.reset();
-                }
-                else
-                {
-                    change = std::move(value);
-                }
+                return false;
             }
+            if (value == persisted)
+            {
+                change.reset();
+            }
+            else
+            {
+                change = std::move(value);
+            }
+            return true;
         };
-        text("Name", node->name(), edit.name);
-        text("ID", node->id(), edit.id);
+        ImGui::SeparatorText("Identity");
+        if (text("Name", node->name(), edit.name) &&
+            (_impl->automaticPropertyId || edit.id.value_or(node->id()).empty()))
+        {
+            auto id = edit.name.value_or(node->name());
+            for (auto& ch : id)
+            {
+                ch = ch == ' ' ? '_' : static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+            }
+            if (id == node->id())
+            {
+                edit.id.reset();
+            }
+            else
+            {
+                edit.id = std::move(id);
+            }
+            _impl->automaticPropertyId = true;
+        }
+        if (text("ID", node->id(), edit.id))
+        {
+            _impl->automaticPropertyId = false;
+        }
         text("UUID", node->uuid(), edit.uuid);
+
+        ImGui::SeparatorText("Appearance");
         bool hidden = edit.hidden.value_or(node->hidden());
         if (ImGui::Checkbox("Hidden", &hidden))
         {
@@ -393,10 +426,27 @@ void LibraryEditor::drawProperties()
                 edit.icon = lib::ResourceReference(path);
             }
         }
-        ImGui::BeginDisabled(!edit.id && !edit.uuid && !edit.name && !edit.hidden && !edit.icon);
-        const bool apply = ImGui::Button("Apply Properties");
+
+        ImGui::SeparatorText("Metadata");
+        JsonViewer::draw("##metadata-viewer", node->metadata().get());
+        if (ImGui::Button("Edit Metadata"))
+        {
+            _impl->metadata.open(node->metadata(), [this, target](auto value)
+            {
+                db::LibraryNodeEdit edit;
+                edit.metadata = std::move(value);
+                _impl->report(_impl->session->updateNode(target, edit));
+            });
+        }
+
+        ImGui::SeparatorText("Save Properties");
+        const bool dirty = edit.id || edit.uuid || edit.name || edit.hidden || edit.icon;
+        ImGui::TextWrapped("%s", dirty ? "Unapplied changes. Apply & Save writes them to the library."
+                                       : "No unapplied changes.");
+        ImGui::BeginDisabled(!dirty);
+        const bool apply = ImGui::Button("Apply & Save");
         ImGui::SameLine();
-        const bool revert = ImGui::Button("Revert Properties");
+        const bool revert = ImGui::Button("Revert");
         ImGui::EndDisabled();
         if (apply)
         {
@@ -410,15 +460,11 @@ void LibraryEditor::drawProperties()
         if (apply || revert)
         {
             edit = {};
-        }
-        if (ImGui::Button("Edit Metadata"))
-        {
-            _impl->metadata.open(node->metadata(), [this, target](auto value)
+            _impl->automaticPropertyId = false;
+            if (revert)
             {
-                db::LibraryNodeEdit edit;
-                edit.metadata = std::move(value);
-                _impl->report(_impl->session->updateNode(target, edit));
-            });
+                _impl->propertyStatus.clear();
+            }
         }
     }
     catch (const std::exception& error)

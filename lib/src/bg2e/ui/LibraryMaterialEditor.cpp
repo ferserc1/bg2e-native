@@ -283,21 +283,61 @@ void LibraryMaterialEditor::draw()
         return;
     }
     ImGui::PushID(this);
+    const auto footerHeight = ImGui::GetTextLineHeightWithSpacing() + ImGui::GetFrameHeightWithSpacing();
+    if (ImGui::BeginChild("##material-controls", ImVec2(0, -footerHeight),
+            ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
+    {
+        try
+        {
+            const auto source = _impl->capture ? _impl->capture() : std::nullopt;
+            if (source && ImGui::Button("Get Material"))
+            {
+                _impl->draft.emplace(*source);
+                excludeMeshAmbientOcclusion(*_impl->draft);
+                _impl->dirty = true;
+                _impl->error.clear();
+            }
+            detail::drawMaterialControls(
+                [this](const char* label, const char* key, auto getter, auto control)
+                {
+                    using Value = std::remove_cvref_t<std::invoke_result_t<decltype(getter),
+                        const base::MaterialAttributes&>>;
+                    _impl->drawField<Value>(key, label, control);
+                },
+                [this, node](const detail::MaterialTextureControls& group)
+                {
+                    if (group.slot != bg2e::draw::TextureSlot::AmbientOcclusion)
+                    {
+                        _impl->drawTexture(group, *node);
+                    }
+                },
+                [] {});
+        }
+        catch (const std::exception& error)
+        {
+            _impl->error = error.what();
+        }
+    }
+    ImGui::EndChild();
+
+    if (_impl->error.empty())
+    {
+        ImGui::TextUnformatted(_impl->dirty ? "Apply to save changes" : "No unapplied changes");
+    }
+    else
+    {
+        ImGui::TextUnformatted(_impl->dirty ? "Unapplied changes (see details)" : "Warnings (see details)");
+        ImGui::SetItemTooltip("%s", _impl->error.c_str());
+    }
+
+    ImGui::BeginDisabled(!_impl->dirty);
+    const bool apply = ImGui::Button("Apply");
+    ImGui::SetItemTooltip("Apply changes and save them to the library.");
+    ImGui::SameLine();
+    const bool revert = ImGui::Button("Revert");
+    ImGui::EndDisabled();
     try
     {
-        const auto source = _impl->capture ? _impl->capture() : std::nullopt;
-        if (source && ImGui::Button("Get Material"))
-        {
-            _impl->draft.emplace(*source);
-            excludeMeshAmbientOcclusion(*_impl->draft);
-            _impl->dirty = true;
-            _impl->error.clear();
-        }
-        ImGui::BeginDisabled(!_impl->dirty);
-        const bool apply = ImGui::Button("Apply Changes");
-        ImGui::SameLine();
-        const bool revert = ImGui::Button("Revert Changes");
-        ImGui::EndDisabled();
         if (apply)
         {
             const auto result = _impl->session->updateMaterial(_impl->target, _impl->draft->modifier());
@@ -320,29 +360,10 @@ void LibraryMaterialEditor::draw()
         {
             _impl->reset(*node);
         }
-        detail::drawMaterialControls(
-            [this](const char* label, const char* key, auto getter, auto control)
-            {
-                using Value = std::remove_cvref_t<std::invoke_result_t<decltype(getter),
-                    const base::MaterialAttributes&>>;
-                _impl->drawField<Value>(key, label, control);
-            },
-            [this, node](const detail::MaterialTextureControls& group)
-            {
-                if (group.slot != bg2e::draw::TextureSlot::AmbientOcclusion)
-                {
-                    _impl->drawTexture(group, *node);
-                }
-            },
-            [] {});
     }
     catch (const std::exception& error)
     {
         _impl->error = error.what();
-    }
-    if (!_impl->error.empty())
-    {
-        ImGui::TextWrapped("%s", _impl->error.c_str());
     }
     ImGui::PopID();
 }

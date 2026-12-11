@@ -142,10 +142,10 @@ void exerciseLibraryBindings()
     // Registration would reject these aliases if Composer projected its
     // undo or redo shortcuts into the Library slot.
     collection.registerActions({
-        {.id = "test.library.undo", .execute = [&] { ++probes; },
+        {.id = "test.library.undo", .menuLabel = "Undo", .execute = [&] { ++probes; },
             .shortcut = {.key = KeyEvent::KeyZ, .cmdOrCtrlModifier = true},
             .workspaceMask = workspaces::LibrarySlot},
-        {.id = "test.library.redo", .execute = [&] { ++probes; },
+        {.id = "test.library.redo", .menuLabel = "Redo", .execute = [&] { ++probes; },
             .shortcut = {.shiftModifier = true, .key = KeyEvent::KeyZ, .cmdOrCtrlModifier = true},
             .workspaceMask = workspaces::LibrarySlot}
     });
@@ -153,7 +153,7 @@ void exerciseLibraryBindings()
     try
     {
         collection.registerActions({
-            {.id = "test.library.open", .execute = [] {},
+            {.id = "test.library.open", .menuLabel = "Open", .execute = [] {},
                 .shortcut = {.ctrlModifier = true, .key = KeyEvent::KeyO},
                 .workspaceMask = workspaces::LibrarySlot}
         });

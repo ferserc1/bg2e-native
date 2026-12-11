@@ -66,8 +66,8 @@ int main(int argc, char** argv)
     require(workspaces.registerWorkspace(Workspace0, scene), "Register scene");
     require(workspaces.registerWorkspace(Workspace1, volume), "Register volume");
     workspaces.registerActions({
-        {.id = "open", .execute = [] {}, .workspaceMask = Workspace0},
-        {.id = "save", .execute = [] {}}
+        {.id = "open", .menuLabel = "Open", .execute = [] {}, .workspaceMask = Workspace0},
+        {.id = "save", .menuLabel = "Save", .execute = [] {}}
     });
 
     Toolbar sceneToolbar;
@@ -101,7 +101,25 @@ int main(int argc, char** argv)
         readFile(volumePath) == volumeSettings, "Switching leaves both files intact");
 
     Toolbar standaloneToolbar;
-    standaloneToolbar.registerActions({{.id = "open", .execute = [] {}}, {.id = "save", .execute = [] {}}});
+    const ActionDefinition menuOnly{.id = "open", .menuLabel = "Open", .execute = [] {}};
+    const ActionDefinition toolOnly{.id = "save", .toolLabel = "Save Scene", .execute = [] {}};
+    const ActionDefinition splitLabels{.id = "cube", .menuLabel = "Cube", .toolLabel = "Create Cube",
+        .execute = [] {}};
+    require(menuOnly.toolText() == "Open" && toolOnly.displayLabel() == "Save Scene", "Use either label as fallback");
+    require(splitLabels.displayLabel() == "Cube" && splitLabels.toolText() == "Create Cube",
+        "Resolve separate menu and toolbar labels");
+
+    bool missingLabelRejected = false;
+    try
+    {
+        standaloneToolbar.registerActions({menuOnly, {.id = "unlabeled", .execute = [] {}}});
+    }
+    catch (const std::invalid_argument&)
+    {
+        missingLabelRejected = true;
+    }
+    require(missingLabelRejected, "Reject an action with neither label");
+    standaloneToolbar.registerActions({menuOnly, toolOnly, splitLabels});
     standaloneToolbar.enableCustomization(scenePath);
     require(standaloneToolbar.configuration().iconSize == 24.0f, "Standalone file still loads");
 }

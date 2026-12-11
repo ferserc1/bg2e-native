@@ -49,7 +49,7 @@ enum class ToolbarPresentation
 
 struct ToolbarConfiguration {
     ToolbarPresentation presentation = ToolbarPresentation::IconsAndText;
-    float iconSize = 16.0f;
+    float iconSize = 32.0f;
 };
 ```
 
@@ -137,10 +137,16 @@ An empty path makes the action available through the toolbar catalog alone.
 The toolbar creates each parent on first use and preserves registration order.
 Use stable action IDs so that saved layouts continue to resolve after a label,
 icon, or menu path changes. A shared definition supplies execution, availability,
-the checked state, and a dynamic label to both surfaces. Buttons reserve space
-for a check mark when the action supplies a checked-state callback. The mark
-appears when the callback returns true. The settings catalog
-uses its base `label`. Shortcuts are independent of menu and button visibility.
+and the checked state to both surfaces. Set `menuLabel` for the menu and
+`toolLabel` for the toolbar, its overflow menu, and the customization lists.
+When only one label is supplied, both surfaces use it. Registration throws
+`std::invalid_argument` when both labels are empty. `dynamicLabel` can override
+the menu text at draw time. `tooltip` provides additional context on hover
+in the toolbar and customization lists.
+
+Buttons reserve space for a check mark when the action supplies a checked-state
+callback. The mark appears when the callback returns true. Shortcuts are
+independent of menu and button visibility.
 
 `registerActions` accepts a span of definitions or a braced list. Both
 registration methods support `addSeparator`. It adds a menu separator after
@@ -163,27 +169,35 @@ using bg2e::ui::ToolbarLayout;
 
 toolbar.registerAction({
     .id = "file.open",
-    .label = "Open...",
+    .menuLabel = "Open...",
+    .toolLabel = "Open Document",
+    .tooltip = "Choose a document to open.",
     .execute = [this]() { openDocument(); },
     .path = "File"
 });
 toolbar.registerActions({
     {
         .id = "window.interface",
-        .label = "User Interface",
+        .menuLabel = "User Interface",
+        .toolLabel = "Interface Settings",
+        .tooltip = "Open the editor interface settings.",
         .execute = [this]() { openInterfaceSettings(); },
         .path = "Window|Settings"
     },
     {
         .id = "window.graphics",
-        .label = "Graphics",
+        .menuLabel = "Graphics",
+        .toolLabel = "Graphics Settings",
+        .tooltip = "Open the rendering settings.",
         .execute = [this]() { openGraphicsSettings(); },
         .path = "Window|Settings"
     }
 }, Toolbar::MenuSeparator::AfterSubmenu);
 toolbar.registerAction({
     .id = "window.resources",
-    .label = "Resources",
+    .menuLabel = "Resources",
+    .toolLabel = "Manage Resources",
+    .tooltip = "Inspect the resources referenced by the document.",
     .execute = [this]() { openResources(); },
     .path = "Window"
 });

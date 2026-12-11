@@ -22,12 +22,17 @@
 #include <string>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <system_error>
+#include <type_traits>
 #include <vector>
 
 #ifdef BG2E_IS_LINUX
 #include <glib.h>
+#if !defined(__ANDROID__)
+#include <gio/gio.h>
+#endif
 #include <pwd.h>
 #include <unistd.h>
 #endif
@@ -37,8 +42,13 @@
 #include <Windows.h>
 #include <ShlObj_core.h>
 #include <KnownFolders.h>
+#include <objbase.h>
+#include <winapifamily.h>
 
-#include <memory>
+#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+#pragma comment(lib, "Shell32.lib")
+#pragma comment(lib, "Ole32.lib")
+#endif
 
 #endif
 
@@ -218,6 +228,105 @@ std::filesystem::path bg2e::base::PlatformTools::documentsPath()
     }
     return std::filesystem::path(path.get());
 #endif
+}
+
+#endif
+
+#ifndef BG2E_IS_MAC
+
+bool bg2e::base::PlatformTools::isFileManagerAvailable() noexcept
+{
+#if defined(BG2E_IS_WINDOWS)
+    return WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP);
+#elif defined(BG2E_IS_LINUX) && !defined(__ANDROID__)
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool bg2e::base::PlatformTools::revealInFileManager(const std::filesystem::path& path) noexcept
+{
+    if (!isFileManagerAvailable())
+    {
+        return false;
+    }
+
+    try
+    {
+        namespace fs = std::filesystem;
+        std::error_code error;
+        if (path.empty())
+        {
+            return false;
+        }
+        const auto absolute = fs::absolute(path, error);
+        if (error || !fs::is_regular_file(absolute, error) || error)
+        {
+            return false;
+        }
+
+#if defined(BG2E_IS_WINDOWS)
+#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+        const auto initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
+        {
+            return false;
+        }
+        struct ComScope {
+            bool ownsInitialization;
+
+            ~ComScope()
+            {
+                if (ownsInitialization)
+                {
+                    CoUninitialize();
+                }
+            }
+        };
+        const ComScope com{SUCCEEDED(initialized)};
+        PIDLIST_ABSOLUTE item = nullptr;
+        const auto parsed = SHParseDisplayName(absolute.c_str(), nullptr, &item, 0, nullptr);
+        const std::unique_ptr<std::remove_pointer_t<PIDLIST_ABSOLUTE>, decltype(&CoTaskMemFree)>
+            selection(item, CoTaskMemFree);
+        return SUCCEEDED(parsed) && selection &&
+            SUCCEEDED(SHOpenFolderAndSelectItems(selection.get(), 0, nullptr, 0));
+#else
+        return false;
+#endif
+#elif defined(BG2E_IS_LINUX) && !defined(__ANDROID__)
+        using Uri = std::unique_ptr<gchar, decltype(&g_free)>;
+        const Uri fileUri(g_filename_to_uri(absolute.c_str(), nullptr, nullptr), g_free);
+        if (!fileUri)
+        {
+            return false;
+        }
+        const std::unique_ptr<GDBusConnection, decltype(&g_object_unref)> bus(
+            g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr), g_object_unref);
+        if (bus)
+        {
+            const char* uris[]{fileUri.get(), nullptr};
+            const std::unique_ptr<GVariant, decltype(&g_variant_unref)> reply(
+                g_dbus_connection_call_sync(bus.get(), "org.freedesktop.FileManager1",
+                    "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", "ShowItems",
+                    g_variant_new("(^ass)", uris, ""), G_VARIANT_TYPE_UNIT, G_DBUS_CALL_FLAGS_NONE,
+                    1000, nullptr, nullptr),
+                g_variant_unref);
+            if (reply)
+            {
+                return true;
+            }
+        }
+        const Uri folderUri(g_filename_to_uri(absolute.parent_path().c_str(), nullptr, nullptr), g_free);
+        return folderUri && g_app_info_launch_default_for_uri(folderUri.get(), nullptr, nullptr);
+#else
+        return false;
+#endif
+    }
+    catch (...)
+    {
+        return false;
+    }
 }
 
 #endif

@@ -32,6 +32,7 @@ class BG2E_API LibraryBrowser {
     ~LibraryBrowser();
 
     void setLibrary(std::shared_ptr<const lib::Library> library);
+    void setLibrary(std::shared_ptr<const lib::Library> library, std::filesystem::path sourcePath);
     void setShowHidden(bool show);
     void setSearch(std::string search);
     bool setCurrentGroup(const lib::GroupNode* group);

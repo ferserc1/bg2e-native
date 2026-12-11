@@ -30,7 +30,9 @@ void ActionRegistry::registerVolume()
     _workspaces.registerActions({
         {
             .id = "volume.apply",
-            .label = "Apply",
+            .menuLabel = "Apply",
+            .toolLabel = "Apply Volume",
+            .tooltip = "Apply the current geometry builder draft to the scene and leave the builder.",
             .execute = [weakDelegate]
             {
                 if (const auto delegate = weakDelegate.lock())
@@ -48,7 +50,9 @@ void ActionRegistry::registerVolume()
         },
         {
             .id = "volume.cancel",
-            .label = "Cancel",
+            .menuLabel = "Cancel",
+            .toolLabel = "Cancel Volume Edit",
+            .tooltip = "Leave the geometry builder without applying the current draft.",
             .execute = [weakDelegate]
             {
                 if (const auto delegate = weakDelegate.lock())

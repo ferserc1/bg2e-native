@@ -77,6 +77,13 @@ class BG2E_API PlatformTools {
     // Returns the user's configured Documents path, falling back to homePath()
     // if lookup fails. Does not create the directory or check write access.
     static std::filesystem::path documentsPath();
+
+    // Whether the platform supports desktop file manager integration.
+    static bool isFileManagerAvailable() noexcept;
+
+    // Requests selection of an existing file in the desktop file manager.
+    // On Linux, may open the parent folder if selection is unavailable.
+    static bool revealInFileManager(const std::filesystem::path& path) noexcept;
 };
 
 }

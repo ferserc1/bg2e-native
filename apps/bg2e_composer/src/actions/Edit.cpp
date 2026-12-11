@@ -31,7 +31,9 @@ void ActionRegistry::registerEdit()
     _workspaces.registerActions({
         {
             .id = "edit.undo",
-            .label = "Undo",
+            .menuLabel = "Undo",
+            .toolLabel = "Undo",
+            .tooltip = "Reverse the most recent action in the undo history.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -59,7 +61,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "edit.redo",
-            .label = "Redo",
+            .menuLabel = "Redo",
+            .toolLabel = "Redo",
+            .tooltip = "Restore the most recently undone action.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -88,7 +92,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "edit.record-selection-history",
-            .label = "Record selection in undo history",
+            .menuLabel = "Record Selection in History",
+            .toolLabel = "Record Selection History",
+            .tooltip = "Include selection changes in the undo and redo history.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -109,7 +115,9 @@ void ActionRegistry::registerEdit()
     _workspaces.registerActions({
         {
             .id = "edit.duplicate",
-            .label = "Duplicate",
+            .menuLabel = "Duplicate",
+            .toolLabel = "Duplicate Selection",
+            .tooltip = "Make a copy of the selected scene objects.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -123,7 +131,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "edit.remove",
-            .label = "Remove",
+            .menuLabel = "Remove",
+            .toolLabel = "Remove Selection",
+            .tooltip = "Remove the selected objects from the scene.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -140,7 +150,9 @@ void ActionRegistry::registerEdit()
     _workspaces.registerActions({
         {
             .id = "geometry.z-up-to-y-up",
-            .label = "Z up to Y up",
+            .menuLabel = "Z Up to Y Up",
+            .toolLabel = "Convert Z Up to Y Up",
+            .tooltip = "Convert the selected geometry from a Z-up to a Y-up coordinate system.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -158,7 +170,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "geometry.center",
-            .label = "Center Geometry",
+            .menuLabel = "Center Geometry",
+            .toolLabel = "Center Geometry",
+            .tooltip = "Move the selected geometry so its bounds are centered around its origin.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -176,7 +190,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "geometry.put-on-floor",
-            .label = "Put on Floor",
+            .menuLabel = "Put on Floor",
+            .toolLabel = "Put Geometry on Floor",
+            .tooltip = "Move the selected geometry vertically so its lowest point rests on the floor.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -194,7 +210,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "geometry.centimeters-to-meters",
-            .label = "centimeters to meters",
+            .menuLabel = "Centimeters to Meters",
+            .toolLabel = "Convert cm to m",
+            .tooltip = "Convert the selected geometry from centimeters to meters.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -212,7 +230,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "geometry.meters-to-centimeters",
-            .label = "meters to centimeters",
+            .menuLabel = "Meters to Centimeters",
+            .toolLabel = "Convert m to cm",
+            .tooltip = "Convert the selected geometry from meters to centimeters.",
             .execute = [weakDelegate]
             {
                 if (auto owner = weakDelegate.lock())
@@ -233,12 +253,15 @@ void ActionRegistry::registerEdit()
     using bg2e::app::KeyEvent;
     using bg2e::manipulation::TransformGizmoMode;
     using workspaces::volume::HandleMode;
-    const auto transformAction = [weakDelegate](const char* id, const char* label, KeyEvent::Key key, auto mode,
+    const auto transformAction = [weakDelegate](const char* id, const char* menuLabel, const char* toolLabel,
+        const char* tooltip, KeyEvent::Key key, auto mode,
         auto available, auto current, auto select, bg2e::ui::WorkspaceMask workspace)
     {
         return bg2e::ui::ActionDefinition{
             .id = id,
-            .label = label,
+            .menuLabel = menuLabel,
+            .toolLabel = toolLabel,
+            .tooltip = tooltip,
             .execute = [weakDelegate, key, mode, select]
             {
                 if (const auto owner = weakDelegate.lock(); owner && owner->acceptTransformAction(key))
@@ -261,26 +284,35 @@ void ActionRegistry::registerEdit()
             .workspaceMask = workspace
         };
     };
-    const auto sceneTool = [&](const char* id, const char* label, KeyEvent::Key key, TransformGizmoMode mode)
+    const auto sceneTool = [&](const char* id, const char* menuLabel, const char* toolLabel,
+        const char* tooltip, KeyEvent::Key key, TransformGizmoMode mode)
     {
-        return transformAction(id, label, key, mode, &AppDelegate::sceneTransformModeAvailable,
+        return transformAction(id, menuLabel, toolLabel, tooltip, key, mode, &AppDelegate::sceneTransformModeAvailable,
             &AppDelegate::sceneTransformMode, &AppDelegate::setSceneTransformMode, workspaces::SceneSlot);
     };
-    const auto volumeTool = [&](const char* id, const char* label, KeyEvent::Key key, HandleMode mode)
+    const auto volumeTool = [&](const char* id, const char* menuLabel, const char* toolLabel,
+        const char* tooltip, KeyEvent::Key key, HandleMode mode)
     {
-        return transformAction(id, label, key, mode, &AppDelegate::volumeHandleModeAvailable,
+        return transformAction(id, menuLabel, toolLabel, tooltip, key, mode, &AppDelegate::volumeHandleModeAvailable,
             &AppDelegate::volumeHandleMode, &AppDelegate::requestVolumeHandleMode, workspaces::GeometryBuilderSlot);
     };
     // These keys are routed in AppDelegate before Workspace shortcuts run.
     // In particular, Space reserves W/E for camera navigation for that press.
     _workspaces.registerActions({
-        sceneTool("edit.transform.translate", "Translate", KeyEvent::KeyW, TransformGizmoMode::Translate),
-        sceneTool("edit.transform.rotate", "Rotate", KeyEvent::KeyE, TransformGizmoMode::Rotate),
-        sceneTool("edit.transform.scale", "Scale", KeyEvent::KeyR, TransformGizmoMode::Scale),
-        sceneTool("edit.transform.all", "Transform", KeyEvent::KeyT, TransformGizmoMode::Transform),
-        volumeTool("volume.transform.translate", "Translate", KeyEvent::KeyW, HandleMode::Translate),
-        volumeTool("volume.transform.rotate", "Rotate", KeyEvent::KeyE, HandleMode::Rotate),
-        volumeTool("volume.transform.dimensions", "Dimensions", KeyEvent::KeyR, HandleMode::Dimensions)
+        sceneTool("edit.transform.translate", "Translate", "Move Selection",
+            "Use the translation gizmo to move the selected scene objects.", KeyEvent::KeyW, TransformGizmoMode::Translate),
+        sceneTool("edit.transform.rotate", "Rotate", "Rotate Selection",
+            "Use the rotation gizmo to rotate the selected scene objects.", KeyEvent::KeyE, TransformGizmoMode::Rotate),
+        sceneTool("edit.transform.scale", "Scale", "Scale Selection",
+            "Use the scale gizmo to resize the selected scene objects.", KeyEvent::KeyR, TransformGizmoMode::Scale),
+        sceneTool("edit.transform.all", "All Handles", "Transform Selection",
+            "Show translation, rotation, and scale handles for the selection.", KeyEvent::KeyT, TransformGizmoMode::Transform),
+        volumeTool("volume.transform.translate", "Translate", "Move Primitive",
+            "Use the translation handles to move the selected primitive.", KeyEvent::KeyW, HandleMode::Translate),
+        volumeTool("volume.transform.rotate", "Rotate", "Rotate Primitive",
+            "Use the rotation handles to rotate the selected primitive.", KeyEvent::KeyE, HandleMode::Rotate),
+        volumeTool("volume.transform.dimensions", "Dimensions", "Resize Primitive",
+            "Use the dimension handles to resize the selected primitive.", KeyEvent::KeyR, HandleMode::Dimensions)
     });
 
     const auto weakEditor = _editor.weak_from_this();
@@ -292,7 +324,9 @@ void ActionRegistry::registerEdit()
     _workspaces.registerActions({
         {
             .id = "volume.duplicate-primitive",
-            .label = "Duplicate Primitive",
+            .menuLabel = "Duplicate Primitive",
+            .toolLabel = "Duplicate Primitive",
+            .tooltip = "Copy the selected primitive in the geometry builder.",
             .execute = [weakEditor]
             {
                 if (const auto ui = weakEditor.lock())
@@ -307,7 +341,9 @@ void ActionRegistry::registerEdit()
         },
         {
             .id = "volume.remove-primitive",
-            .label = "Remove Primitive",
+            .menuLabel = "Remove Primitive",
+            .toolLabel = "Remove Primitive",
+            .tooltip = "Remove the selected primitive from the volume draft.",
             .execute = [weakEditor]
             {
                 if (const auto ui = weakEditor.lock())

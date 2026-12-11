@@ -20,6 +20,7 @@
 #include <bg2e/ui/UserInterface.hpp>
 #include <bg2e/utils/MaterialModifierDraft.hpp>
 #include <bg2e/app/FileDialog.hpp>
+#include <bg2e/base/PlatformTools.hpp>
 
 #include "LibraryWidgetControls.hpp"
 #include "detail/IconWidgets.hpp"
@@ -149,6 +150,7 @@ void paintDefaultIcon(NodeType type, ImVec2 p, float size)
 
 struct LibraryBrowser::Impl {
     std::shared_ptr<const Library> library;
+    std::filesystem::path sourcePath;
     const GroupNode* group = nullptr;
     std::vector<const Node*> selected;
     std::string search;
@@ -195,6 +197,12 @@ LibraryBrowser::~LibraryBrowser() = default;
 
 void LibraryBrowser::setLibrary(std::shared_ptr<const Library> library)
 {
+    setLibrary(std::move(library), {});
+}
+
+void LibraryBrowser::setLibrary(std::shared_ptr<const Library> library, std::filesystem::path sourcePath)
+{
+    _impl->sourcePath = library ? std::move(sourcePath) : std::filesystem::path{};
     if (_impl->library != library)
     {
         _impl->library = std::move(library);
@@ -325,6 +333,8 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
     try
     {
         const auto catalog = _impl->library;
+        constexpr const char* revealLabel = "Show Library File";
+        const bool canReveal = catalog && !_impl->sourcePath.empty() && base::PlatformTools::isFileManagerAvailable();
         const auto selected = selection();
         const auto* group = currentGroup();
         const Node* activate = nullptr;
@@ -351,9 +361,11 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
         const float hiddenWidth = buttonWidth("Show Hidden") + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x;
         const float expandedWidth = searchMinimum + editWidth + hiddenWidth +
             (_impl->open ? buttonWidth("Open Library") : 0.0f) + (group ? buttonWidth("Up") : 0.0f) +
-            (selectionAction ? buttonWidth(selectionAction) : 0.0f);
+            (selectionAction ? buttonWidth(selectionAction) : 0.0f) +
+            (canReveal ? buttonWidth(revealLabel) : 0.0f);
         const bool compact = catalog && ImGui::GetContentRegionAvail().x < expandedWidth;
         bool open = false;
+        bool reveal = false;
         bool up = false;
         auto showHidden = _impl->showHidden;
         bool hasControl = false;
@@ -379,6 +391,10 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
                 {
                     open = ImGui::MenuItem("Open Library");
                 }
+                if (canReveal)
+                {
+                    reveal = ImGui::MenuItem(revealLabel);
+                }
                 if (group)
                 {
                     ImGui::TextUnformatted(detail::libraryNodeLabel(*group).c_str());
@@ -398,6 +414,11 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
             {
                 nextControl();
                 open = ImGui::Button("Open Library");
+            }
+            if (canReveal)
+            {
+                nextControl();
+                reveal = ImGui::Button(revealLabel);
             }
             if (group)
             {
@@ -443,6 +464,11 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
                 const auto callback = _impl->open;
                 callback(path);
             }
+        }
+        if (reveal)
+        {
+            _impl->error = base::PlatformTools::revealInFileManager(_impl->sourcePath)
+                ? "" : "Could not show the library file in the file manager.";
         }
         if (up)
         {
