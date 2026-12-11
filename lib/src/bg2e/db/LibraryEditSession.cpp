@@ -17,6 +17,8 @@
  */
 
 #include <bg2e/db/LibraryEditSession.hpp>
+#include <bg2e/db/file.hpp>
+#include <bg2e/db/image.hpp>
 #include <bg2e/utils/utils.hpp>
 
 #include "LibraryStorage.hpp"
@@ -24,6 +26,8 @@
 #include "../lib/LibraryPaths.hpp"
 
 #include <cctype>
+#include <exception>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -136,6 +140,23 @@ std::unique_ptr<Node> makeNode(NodeType type)
     throw std::invalid_argument("Unknown library node type");
 }
 
+std::unique_ptr<Node> copySubtree(const Node& source)
+{
+    auto copy = makeNode(source.type());
+    const auto uuid = copy->uuid();
+    db::detail::copyNodeValues(source, *copy);
+    copy->setUuid(uuid);
+    if (const auto* group = dynamic_cast<const GroupNode*>(&source))
+    {
+        auto& children = static_cast<GroupNode&>(*copy).children();
+        for (std::size_t index = 0; index < group->children().size(); ++index)
+        {
+            children.append(copySubtree(group->children().at(index)));
+        }
+    }
+    return copy;
+}
+
 }
 
 LibraryEditSession::LibraryEditSession(const fs::path& libraryPath)
@@ -226,6 +247,46 @@ LibraryEditResult LibraryEditSession::createMaterial(const std::optional<NodeHan
     std::vector<std::unique_ptr<Node>> nodes;
     nodes.push_back(std::move(node));
     return append(children(parent), std::move(nodes));
+}
+
+LibraryEditResult LibraryEditSession::duplicateNode(const NodeHandle& target)
+{
+    const auto location = findNode(_library.root(), target.get());
+    if (!location)
+    {
+        throw std::invalid_argument("Library duplication requires a live node in this catalog");
+    }
+    auto& siblings = *location->siblings;
+    const auto& original = siblings.at(location->index);
+    auto copy = copySubtree(original);
+    copy->setName(original.name().empty() ? "Copy" : original.name() + " Copy");
+
+    std::set<std::string> ids;
+    for (std::size_t index = 0; index < siblings.size(); ++index)
+    {
+        ids.insert(siblings.at(index).id());
+    }
+    const auto baseId = original.id().empty() ? "copy" : original.id() + "-copy";
+    auto id = baseId;
+    for (std::size_t suffix = 2; ids.contains(id); ++suffix)
+    {
+        id = baseId + "-" + std::to_string(suffix);
+    }
+    copy->setId(std::move(id));
+
+    LibraryEditResult result{{}, {copy->handle()}};
+    const auto index = location->index + 1;
+    siblings.insert(index, std::move(copy));
+    try
+    {
+        result.warnings = saveEditedLibrary(_library, _path).warnings;
+    }
+    catch (...)
+    {
+        siblings.remove(index);
+        throw;
+    }
+    return result;
 }
 
 LibraryEditResult LibraryEditSession::commitEdit(Node& target, Node& replacement)
@@ -452,6 +513,91 @@ std::unique_ptr<ModelNode> makeModel(const std::string& name, const fs::path& fi
     return node;
 }
 
+}
+
+LibraryEditResult LibraryEditSession::updateNodeIcon(const NodeHandle& target,
+    std::span<const uint8_t> pixels, uint32_t width, uint32_t height)
+{
+    auto& node = requireNode(target);
+    constexpr auto maxImageBytes = std::numeric_limits<int>::max();
+    if (width == 0 || height == 0 || width > maxImageBytes / 4u ||
+        height > maxImageBytes / (4u * width) ||
+        pixels.size() != std::size_t(width) * height * 4)
+    {
+        throw std::invalid_argument("Invalid RGBA8 library icon dimensions or byte count");
+    }
+
+    if (node.uuid().find_first_of("/\\:*?\"<>|") != std::string::npos ||
+        node.uuid().find('\0') != std::string::npos)
+    {
+        throw std::invalid_argument("The node UUID cannot be used in an icon filename");
+    }
+
+    const auto directory = resourceDirectory(_path);
+    if (fs::is_symlink(directory))
+    {
+        throw std::runtime_error("Library resource directory is a symbolic link");
+    }
+    fs::create_directories(directory);
+    const auto file = directory / fs::u8path("icon_" + node.uuid() + ".png");
+    if (fs::is_symlink(file) || (fs::exists(file) && !fs::is_regular_file(file)))
+    {
+        throw std::runtime_error("The icon destination must be a regular file");
+    }
+    const auto stagingName = ".icon-" + utils::uniqueId();
+    const auto staged = directory / (stagingName + ".png");
+    const auto backup = directory / (stagingName + ".backup");
+    const bool referenceChanged = node.icon().resolvedPath() != file;
+    bool backedUp = false;
+    bool published = false;
+
+    try
+    {
+        saveImage(staged, pixels.data(), width, height, 4);
+        if (referenceChanged && fs::exists(file))
+        {
+            fs::copy_file(file, backup);
+            backedUp = true;
+        }
+        publishFile(staged, file, true);
+        published = true;
+        if (!referenceChanged)
+        {
+            return {};
+        }
+        LibraryNodeEdit edit;
+        edit.icon = ResourceReference(file);
+        auto result = updateNode(target, edit);
+        std::error_code ignored;
+        fs::remove(backup, ignored);
+        return result;
+    }
+    catch (...)
+    {
+        std::error_code ignored;
+        fs::remove(staged, ignored);
+        if (published && backedUp)
+        {
+            try
+            {
+                publishFile(backup, file, true);
+            }
+            catch (...)
+            {
+                std::throw_with_nested(std::runtime_error(
+                    "Could not restore the previous icon from " + backup.string()));
+            }
+        }
+        else
+        {
+            fs::remove(backup, ignored);
+            if (published)
+            {
+                fs::remove(file, ignored);
+            }
+        }
+        throw;
+    }
 }
 
 LibraryImportPlan LibraryEditSession::planImport(const std::vector<LibraryModelImport>& models) const

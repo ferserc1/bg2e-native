@@ -155,6 +155,7 @@ struct LibraryBrowser::Impl {
     std::vector<const Node*> selected;
     std::string search;
     std::string error;
+    int iconZoom = 3;
     bool showHidden = false;
     bool scrollToTop = false;
     std::function<void(const std::filesystem::path&)> open;
@@ -359,7 +360,10 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
         const float editWidth = editMenu ? buttonWidth("Edit") : 0.0f;
         const float searchMinimum = ImGui::CalcTextSize("Search entries").x + style.FramePadding.x * 2.0f;
         const float hiddenWidth = buttonWidth("Show Hidden") + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x;
-        const float expandedWidth = searchMinimum + editWidth + hiddenWidth +
+        constexpr std::array zoomLabels{"16 px", "32 px", "48 px", "64 px", "96 px", "128 px", "256 px"};
+        constexpr std::array zoomSizes{16.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f, 256.0f};
+        const float zoomWidth = buttonWidth(zoomLabels.back()) + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x;
+        const float expandedWidth = searchMinimum + editWidth + hiddenWidth + zoomWidth +
             (_impl->open ? buttonWidth("Open Library") : 0.0f) + (group ? buttonWidth("Up") : 0.0f) +
             (selectionAction ? buttonWidth(selectionAction) : 0.0f) +
             (canReveal ? buttonWidth(revealLabel) : 0.0f);
@@ -420,6 +424,16 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
                 nextControl();
                 reveal = ImGui::Button(revealLabel);
             }
+        }
+        if (catalog)
+        {
+            nextControl();
+            ImGui::SetNextItemWidth(zoomWidth - style.ItemSpacing.x);
+            ImGui::Combo("##zoom", &_impl->iconZoom, zoomLabels.data(), static_cast<int>(zoomLabels.size()));
+            ImGui::SetItemTooltip("Icon size");
+        }
+        if (!compact)
+        {
             if (group)
             {
                 nextControl();
@@ -524,67 +538,49 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
                     }
                 };
 
-                std::vector<const Node*> materials;
-                const auto lineHeight = ImGui::GetTextLineHeight();
+                std::array<std::vector<const Node*>, 3> sections;
                 for (const auto* node : nodes)
                 {
-                    if (node->type() == NodeType::Material)
+                    sections[static_cast<std::size_t>(node->type())].push_back(node);
+                }
+                constexpr std::array sectionLabels{"Groups", "3D Models", "Materials"};
+                const bool mixed = std::ranges::count_if(sections, [](const auto& section)
+                {
+                    return !section.empty();
+                }) > 1;
+                const auto lineHeight = ImGui::GetTextLineHeight();
+                const float scale = std::max(1.0f, UserInterface::getScale());
+                const float iconSize = zoomSizes[_impl->iconZoom] * scale;
+                const float padding = style.FramePadding.x;
+                const float topPadding = style.FramePadding.y;
+                const float gap = style.ItemSpacing.x;
+                const float minimumWidth = iconSize + padding * 2.0f;
+                const float preferredWidth = std::max(minimumWidth, iconSize + 36.0f * scale);
+                const float width = std::max(minimumWidth, ImGui::GetContentRegionAvail().x);
+                const auto columns = std::max(1, static_cast<int>((width + gap) / (preferredWidth + gap)));
+                const float tileWidth = (width - gap * (columns - 1)) / columns;
+                const float tileHeight = iconSize + topPadding * 2.0f + lineHeight * 2.0f + style.ItemInnerSpacing.y;
+                for (std::size_t sectionIndex = 0; sectionIndex < sections.size(); ++sectionIndex)
+                {
+                    const auto& section = sections[sectionIndex];
+                    if (section.empty())
                     {
-                        materials.push_back(node);
                         continue;
                     }
-
-                    ImGui::PushID(node);
-                    const auto position = ImGui::GetCursorScreenPos();
-                    if (ImGui::Selectable("##entry", isSelected(node), ImGuiSelectableFlags_AllowDoubleClick,
-                            ImVec2(0, lineHeight)))
+                    if (mixed)
                     {
-                        click(node);
+                        ImGui::SeparatorText(sectionLabels[sectionIndex]);
                     }
-                    if (ImGui::IsItemVisible())
+                    for (std::size_t index = 0; index < section.size(); ++index)
                     {
-                        _impl->paintNodeIcon(ui, *node, position, lineHeight);
-                        const auto warnings = brokenResources(*node);
-                        auto label = detail::libraryNodeLabel(*node) + (warnings.empty() ? "" : " [Missing resources]");
-                        std::replace(label.begin(), label.end(), '\n', ' ');
-                        ImGui::GetWindowDrawList()->AddText(
-                            ImVec2(position.x + lineHeight + style.ItemInnerSpacing.x, position.y),
-                            ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
-                        if (!warnings.empty() && ImGui::IsItemHovered())
-                        {
-                            ImGui::SetTooltip("%s", warnings.c_str());
-                        }
-                    }
-                    ImGui::PopID();
-                }
-
-                if (!materials.empty())
-                {
-                    if (materials.size() != nodes.size())
-                    {
-                        ImGui::SeparatorText("Materials");
-                    }
-                    const float scale = UserInterface::getScale();
-                    const float iconSize = std::max(64.0f, 64.0f * scale);
-                    const float padding = style.FramePadding.x;
-                    const float topPadding = style.FramePadding.y;
-                    const float gap = style.ItemSpacing.x;
-                    const float minimumWidth = iconSize + padding * 2.0f;
-                    const float preferredWidth = std::max(minimumWidth, 100.0f * scale);
-                    const float width = std::max(minimumWidth, ImGui::GetContentRegionAvail().x);
-                    const auto columns = std::max(1, static_cast<int>((width + gap) / (preferredWidth + gap)));
-                    const float tileWidth = (width - gap * (columns - 1)) / columns;
-                    const float tileHeight = iconSize + topPadding * 2.0f + lineHeight * 2.0f + style.ItemInnerSpacing.y;
-                    for (std::size_t index = 0; index < materials.size(); ++index)
-                    {
-                        const auto* node = materials[index];
+                        const auto* node = section[index];
                         if (index % columns != 0)
                         {
                             ImGui::SameLine();
                         }
                         ImGui::PushID(node);
                         const auto position = ImGui::GetCursorScreenPos();
-                        if (ImGui::Selectable("##material", isSelected(node), ImGuiSelectableFlags_AllowDoubleClick,
+                        if (ImGui::Selectable("##entry", isSelected(node), ImGuiSelectableFlags_AllowDoubleClick,
                                 ImVec2(tileWidth, tileHeight)))
                         {
                             click(node);

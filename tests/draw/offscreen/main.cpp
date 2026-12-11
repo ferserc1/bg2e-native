@@ -26,6 +26,7 @@
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/geo/plane.hpp>
+#include <bg2e/utils/OffscreenCapture.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -389,6 +390,65 @@ class DeferredProbe final : public draw::DefaultOffscreenApplicationDelegate {
   private:
     gpu::BackendType _backend;
 };
+
+void checkRepeatedCapture(gpu::BackendType selected)
+{
+    auto backend = gpu::Factory::acquireBackend(selected);
+    draw::EngineConfig config;
+    config.backend = selected;
+    config.depthFormat = gpu::PixelFormat::Undefined;
+    draw::Engine engine;
+    engine.init(gpu::Size2D{32, 32}, *backend, config);
+    utils::OffscreenCapture capture(engine);
+    utils::OffscreenCaptureRequest request{
+        std::make_shared<scene::Node>("Repeated capture probe"),
+        glm::mat4(1.f), glm::mat4(1.f), {32, 32}, 3,
+        {}, gpu::Color{0.25f, 0.f, 0.f, 1.f}, {}, {}};
+    const auto first = capture.capture(request);
+    require(first.size() == 32 * 32 * 4, "First capture must return a complete RGBA8 image");
+
+    request.frames = 1;
+    request.flatBackground = gpu::Color{0.f, 0.f, 0.25f, 1.f};
+    const auto second = capture.capture(request);
+    require(second.size() == first.size() && second != first,
+        "A repeated capture must render the new background with the same renderer");
+
+    request.size = {48, 48};
+    require(capture.capture(request).size() == 48 * 48 * 4,
+        "A resized target must keep a usable temporal sequence");
+
+    request.lens = utils::OffscreenCaptureLens{1.f, 0.1f, 1.f};
+    bool rejected = false;
+    try
+    {
+        capture.capture(request);
+    }
+    catch (const std::invalid_argument&)
+    {
+        rejected = true;
+    }
+    require(rejected, "Capture must reject inverted camera clip planes");
+    request.lens.reset();
+    require(capture.capture(request).size() == 48 * 48 * 4,
+        "Capture must recover after a failed job");
+
+    draw::Drawable figure;
+    figure.setMesh(geo::createPlane(1.f, 1.f));
+    figure.load(&engine);
+    base::MaterialAttributes firstMaterial;
+    base::MaterialAttributes secondMaterial;
+    firstMaterial.setRoughness(0.2f);
+    secondMaterial.setRoughness(0.8f);
+    require(firstMaterial.revision() == secondMaterial.revision(),
+        "Preview inputs must have equal source revisions to exercise the cache collision");
+    figure.setMaterial(firstMaterial);
+    figure.updateMaterials();
+    const auto packedFirst = figure.drawMaterial(0)->revisions();
+    figure.setMaterial(secondMaterial);
+    figure.updateMaterials();
+    require(figure.drawMaterial(0)->revisions().values > packedFirst.values,
+        "Replacing a realized preview material must repack changed scalar values");
+}
 }
 
 int main(int argc, char** argv)
@@ -439,6 +499,7 @@ int main(int argc, char** argv)
             require(deferred->completed == 1, "Empty-scene deferred frame did not complete");
             checkAverage(selected);
             checkFrozenMotion(selected);
+            checkRepeatedCapture(selected);
         }
         std::cout << "Offscreen lifecycle probe passed\n";
         return 0;

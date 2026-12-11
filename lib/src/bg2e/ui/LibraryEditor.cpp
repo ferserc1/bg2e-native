@@ -17,6 +17,9 @@
  */
 
 #include <bg2e/ui/LibraryWidgets.hpp>
+#include <bg2e/ui/IconCaptureWidget.hpp>
+#include <bg2e/ui/IconManager.hpp>
+#include <bg2e/ui/UserInterface.hpp>
 #include <bg2e/ui/JsonValueEditor.hpp>
 #include <bg2e/ui/JsonViewer.hpp>
 #include <bg2e/ui/ModalDialog.hpp>
@@ -24,9 +27,218 @@
 
 #include "LibraryWidgetControls.hpp"
 
+#include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/draw/DrawableCache.hpp>
+#include <bg2e/draw/RenderSettingsPreferences.hpp>
+#include <bg2e/draw/SettingsCodec.hpp>
+#include <bg2e/geo/plane.hpp>
+#include <bg2e/manipulation/SelectionManager.hpp>
+#include <bg2e/scene/BoundingBox.hpp>
+#include <bg2e/scene/CameraComponent.hpp>
+#include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/LightComponent.hpp>
+#include <bg2e/utils/OffscreenCapture.hpp>
+#include <bg2e/utils/SceneCameraUtils.hpp>
+#include <bg2e/utils/ViewpointAnalyzer.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <stdexcept>
+#include <set>
+#include <unordered_map>
 #include <cctype>
 
 namespace bg2e::ui {
+namespace {
+
+std::vector<uint8_t> cropIcon(gpu::Image& image, glm::vec4 region, uint32_t size)
+{
+    const auto format = image.pixelFormat();
+    const bool bgra = format == gpu::PixelFormat::B8G8R8A8_UNORM || format == gpu::PixelFormat::B8G8R8A8_SRGB;
+    if (!bgra && format != gpu::PixelFormat::R8G8B8A8_UNORM && format != gpu::PixelFormat::R8G8B8A8_SRGB)
+    {
+        throw std::runtime_error("The viewport color format cannot be captured");
+    }
+    std::vector<uint8_t> source;
+    image.readPixels(source, image.fullRange(), gpu::ImageLayout::TransferSrc);
+    const int width = int(image.width());
+    const int height = int(image.height());
+    if (width <= 0 || height <= 0 || source.size() != std::size_t(width) * height * 4)
+    {
+        throw std::runtime_error("The viewport returned invalid image data");
+    }
+    const float left = region.x * width;
+    const float top = region.y * height;
+    const float step = std::min(region.z * width, region.w * height) / size;
+    std::vector<uint8_t> output(std::size_t(size) * size * 4);
+    for (uint32_t y = 0; y < size; ++y)
+    {
+        for (uint32_t x = 0; x < size; ++x)
+        {
+            const float sx = std::clamp(left + (x + .5f) * step - .5f, 0.f, float(width - 1));
+            const float sy = std::clamp(top + (y + .5f) * step - .5f, 0.f, float(height - 1));
+            const int ix = int(sx);
+            const int iy = int(sy);
+            const int nx = std::min(ix + 1, width - 1);
+            const int ny = std::min(iy + 1, height - 1);
+            const auto pixel = [&](int px, int py, int channel)
+            {
+                return float(source[(std::size_t(py) * width + px) * 4 + channel]);
+            };
+            for (int channel = 0; channel < 3; ++channel)
+            {
+                const int c = bgra ? 2 - channel : channel;
+                const auto upper = std::lerp(pixel(ix, iy, c), pixel(nx, iy, c), sx - ix);
+                const auto lower = std::lerp(pixel(ix, ny, c), pixel(nx, ny, c), sx - ix);
+                output[(std::size_t(y) * size + x) * 4 + channel] = uint8_t(std::lround(std::lerp(upper, lower, sy - iy)));
+            }
+            output[(std::size_t(y) * size + x) * 4 + 3] = 255;
+        }
+    }
+    return output;
+}
+
+std::shared_ptr<utils::OffscreenCapture> sharedIconRenderer(draw::Engine& engine)
+{
+    // Library widgets and their renderer callbacks run on the application thread.
+    static std::unordered_map<draw::Engine*, std::weak_ptr<utils::OffscreenCapture>> renderers;
+    std::erase_if(renderers, [](const auto& entry) { return entry.second.expired(); });
+    auto& entry = renderers[&engine];
+    if (auto existing = entry.lock())
+    {
+        return existing;
+    }
+    auto renderer = std::make_shared<utils::OffscreenCapture>(engine);
+    entry = renderer;
+    return renderer;
+}
+
+enum class IconSubject { LibraryModel, SceneSelection, MaterialFigure, MaterialPlane };
+
+std::shared_ptr<scene::Node> drawableNode(std::shared_ptr<draw::Drawable> drawable)
+{
+    if (!drawable)
+    {
+        throw std::runtime_error("Could not load the preview model");
+    }
+    auto node = std::make_shared<scene::Node>("Icon preview");
+    node->addComponent(std::make_shared<scene::DrawableComponent>(std::move(drawable)));
+    return node;
+}
+
+void copyDrawables(scene::Node& source, scene::Node& preview, draw::Engine& engine)
+{
+    if (!source.enabled())
+    {
+        return;
+    }
+    for (const auto& sourceComponent : source.orderedComponents())
+    {
+        const auto* component = dynamic_cast<const scene::DrawableRenderComponent*>(sourceComponent.get());
+        if (!component || !component->isSceneGeometry() || !component->renderable() ||
+            !component->resourcesLoaded() || component->submeshesCount() == 0)
+        {
+            continue;
+        }
+
+        std::shared_ptr<scene::Component> renderable;
+        if (const auto* instance = dynamic_cast<const scene::DrawableInstanceComponent*>(component))
+        {
+            renderable = instance->clone();
+        }
+        else if (const auto* owner = dynamic_cast<const scene::DrawableComponent*>(component))
+        {
+            const auto& handle = owner->resourceHandle();
+            if (const auto cache = handle.context(); cache && &cache->engine() == &engine)
+            {
+                auto instance = std::make_shared<scene::DrawableInstanceComponent>();
+                if (instance->setResource(*cache, handle).ok() && instance->resourcesLoaded())
+                {
+                    instance->setRayTracingEnabled(component->rayTracingEnabled());
+                    renderable = std::move(instance);
+                }
+            }
+        }
+        if (!renderable)
+        {
+            const auto geometry = component->geometry();
+            if (!geometry)
+            {
+                continue;
+            }
+            auto drawable = std::make_shared<draw::Drawable>();
+            drawable->setMesh(std::make_shared<draw::Drawable::Mesh>(*geometry));
+            drawable->setRayTracingEnabled(component->rayTracingEnabled());
+            for (uint32_t index = 0; index < component->submeshesCount(); ++index)
+            {
+                drawable->setMaterial(component->effectiveMaterial(index), index);
+                drawable->setSubmeshTransform(component->submeshTransform(index), index);
+                drawable->setSubmeshVisibility(component->submeshVisibility(index), index);
+            }
+            drawable->load(&engine);
+            renderable = std::make_shared<scene::DrawableComponent>(std::move(drawable));
+        }
+        auto copy = std::make_shared<scene::Node>("Icon selection drawable");
+        copy->addComponent(std::move(renderable));
+        copy->addComponent(std::make_shared<scene::TransformComponent>(source.worldMatrix()));
+        preview.addChild(std::move(copy));
+    }
+    for (const auto& child : source.children())
+    {
+        copyDrawables(*child, preview, engine);
+    }
+}
+
+utils::CameraCandidate frameIcon(scene::Node& root, scene::CameraComponent* camera,
+    bool bestView, bool plane, draw::Engine& engine)
+{
+    const scene::BoundingBox bounds(&root);
+    if (!bounds.isValid())
+    {
+        throw std::runtime_error("The preview contains no visible geometry");
+    }
+
+    const float fov = utils::cameraVerticalFieldOfView(camera);
+    if (bestView && !plane)
+    {
+        utils::ViewpointAnalyzer analyzer(&engine);
+        auto config = analyzer.config();
+        config.width = config.height = 48;
+        config.fieldOfView = {fov, fov, 1, false};
+        analyzer.setConfig(config);
+        const auto samples = analyzer.analyze(&root);
+        if (const auto* best = analyzer.bestSample(samples))
+        {
+            auto result = best->camera;
+            result.viewMatrix = glm::lookAtRH(result.position, result.target, glm::vec3(0.f, 1.f, 0.f));
+            result.projectionMatrix = glm::perspectiveRH_ZO(glm::radians(result.fieldOfView),
+                1.f, result.nearPlane, result.farPlane);
+            return result;
+        }
+    }
+
+    const auto orientation = camera ? glm::inverse(camera->viewMatrix()) : glm::mat4(1.f);
+    const auto forward = plane ? glm::vec3(0.f, 0.f, -1.f) : -glm::normalize(glm::vec3(orientation[2]));
+    const auto up = plane ? glm::vec3(0.f, 1.f, 0.f) : glm::normalize(glm::vec3(orientation[1]));
+    utils::CameraCandidate result;
+    result.target = bounds.center();
+    result.fieldOfView = fov;
+    const float radius = std::max(glm::length(bounds.halfSize()), 1e-4f);
+    const float angle = glm::radians(fov);
+    result.distance = plane ? std::max(bounds.size().x, bounds.size().y) / (2.f * std::tan(angle * 0.5f))
+        : radius * 1.10f / std::sin(angle * 0.5f);
+    result.position = result.target - forward * result.distance;
+    result.nearPlane = std::max(result.distance * 0.001f, result.distance - radius * 1.05f);
+    result.farPlane = result.distance + radius * 1.05f;
+    result.viewMatrix = glm::lookAtRH(result.position, result.target, up);
+    result.projectionMatrix = glm::perspectiveRH_ZO(angle, 1.f, result.nearPlane, result.farPlane);
+    return result;
+}
+
+}
+
 struct LibraryEditor::Impl {
     LibraryBrowser browser;
     LibraryMaterialEditor material;
@@ -44,6 +256,240 @@ struct LibraryEditor::Impl {
     lib::NodeHandle propertyTarget;
     db::LibraryNodeEdit propertyDraft;
     bool automaticPropertyId = false;
+    CaptureContext captureContext;
+    draw::Engine* captureEngine = nullptr;
+    std::shared_ptr<utils::OffscreenCapture> captureRenderer;
+    std::filesystem::path previewFile;
+    std::shared_ptr<scene::Node> previewFigure;
+    std::set<std::filesystem::path> replacedIcons;
+    bool capturePending = false;
+    lib::NodeHandle viewportTarget;
+    IconCaptureWidget captureWidget;
+    uint32_t viewportIconSize = 0;
+    int captureMode = 0;
+
+
+    std::shared_ptr<scene::Node> preparePreview(IconSubject subject, const lib::Node& target,
+        manipulation::SelectionManager* selection, draw::Engine& engine)
+    {
+        if (subject == IconSubject::LibraryModel)
+        {
+            return drawableNode(db::loadDrawableBg2(static_cast<const lib::ModelNode&>(target).file().resolvedPath(), engine));
+        }
+        if (subject == IconSubject::SceneSelection)
+        {
+            if (selection)
+            {
+                for (const auto& weak : selection->selectedNodes())
+                {
+                    if (const auto source = weak.lock())
+                    {
+                        auto root = std::make_shared<scene::Node>("Icon selection");
+                        copyDrawables(*source, *root, engine);
+                        if (scene::BoundingBox(root.get()).isValid())
+                        {
+                            return root;
+                        }
+                    }
+                }
+            }
+            throw std::runtime_error("Select a scene node with visible geometry");
+        }
+
+        base::MaterialAttributes attributes;
+        static_cast<const lib::MaterialNode&>(target).materialModifier().apply(attributes);
+        if (subject == IconSubject::MaterialFigure)
+        {
+            // Keep the drawable's owning component alive between captures.
+            auto* component = previewFigure ? previewFigure->drawable() : nullptr;
+            auto drawable = component ? component->drawable() : nullptr;
+            if (!drawable || drawable->engine() != &engine || !drawable->isLoaded())
+            {
+                const auto file = previewFile.empty()
+                    ? base::PlatformTools::assetPath() / "material-preview.bg2" : previewFile;
+                drawable = db::loadDrawableBg2(file, engine);
+                previewFigure = drawableNode(drawable);
+            }
+            for (uint32_t index = 0; index < drawable->submeshesCount(); ++index)
+            {
+                drawable->setMaterial(attributes, index);
+            }
+            drawable->updateMaterials();
+            return previewFigure;
+        }
+
+        auto plane = std::make_shared<draw::Drawable>();
+        plane->setMesh(geo::createPlane(2.f, 2.f));
+        plane->setMaterial(attributes);
+        plane->load(&engine);
+        auto root = std::make_shared<scene::Node>("Material swatch");
+        auto surface = drawableNode(std::move(plane));
+        auto transform = std::make_shared<scene::TransformComponent>();
+        transform->setRotation(glm::radians(90.f), 1.f, 0.f, 0.f);
+        surface->addComponent(std::move(transform));
+        root->addChild(std::move(surface));
+        auto light = std::make_shared<scene::LightComponent>();
+        light->light().setType(base::Light::TypeDirectional);
+        auto lightTransform = std::make_shared<scene::TransformComponent>();
+        lightTransform->setRotation(glm::radians(180.f), 0.f, 1.f, 0.f);
+        auto lightNode = std::make_shared<scene::Node>("Swatch light");
+        lightNode->addComponent(std::move(lightTransform));
+        lightNode->addComponent(std::move(light));
+        root->addChild(std::move(lightNode));
+        return root;
+    }
+
+    static void startRenderCapture(const std::shared_ptr<Impl>& editorState,
+        const lib::NodeHandle& target, IconSubject subject, uint32_t size,
+        const IconRenderOptions& renderOptions)
+    {
+        const bool isPlane = subject == IconSubject::MaterialPlane;
+        const auto frames = renderOptions.frames;
+        const auto bestView = renderOptions.bestView;
+        std::optional<gpu::Color> background;
+        if (const auto& color = renderOptions.flatBackground)
+        {
+            background.emplace(color->r, color->g, color->b, color->a);
+        }
+        const auto catalog = editorState->session;
+        const auto weak = std::weak_ptr(editorState);
+        editorState->capturePending = true;
+        try
+        {
+            editorState->captureContext(
+                [weak, catalog, target, subject, size, frames, bestView, isPlane, background](
+                    draw::Renderer& renderer, manipulation::SelectionManager* selection, scene::CameraComponent* camera)
+                {
+                    const auto editor = weak.lock();
+                    if (!editor)
+                    {
+                        return;
+                    }
+                    editor->capturePending = false;
+                    if (editor->session != catalog || !target.get())
+                    {
+                        return;
+                    }
+                    try
+                    {
+                        auto* deferred = dynamic_cast<draw::RendererDeferred*>(&renderer);
+                        auto* engine = deferred ? deferred->queue().engine() : nullptr;
+                        if (!engine)
+                        {
+                            throw std::runtime_error("The scene renderer is unavailable");
+                        }
+                        if (editor->captureEngine != engine)
+                        {
+                            editor->captureRenderer = sharedIconRenderer(*engine);
+                            editor->previewFigure.reset();
+                            editor->captureEngine = engine;
+                        }
+                        auto root = editor->preparePreview(subject, *target.get(), selection, *engine);
+                        const auto view = frameIcon(*root, camera, bestView, isPlane, *engine);
+                        if (isPlane)
+                        {
+                            root->children().back()->getComponent<scene::TransformComponent>()->setTranslation(view.position);
+                        }
+                        auto environment = deferred->configuration().environment;
+                        if (auto* generator = deferred->environmentGenerator())
+                        {
+                            environment = generator->resources();
+                        }
+                        draw::RenderSettingsPreferences settings;
+                        settings.bind(renderer);
+                        auto graphics = draw::SettingsCodec::serialize(settings.catalog());
+                        auto& components = graphics->objectValue().at("components")->listValue();
+                        std::erase_if(components, [](const auto& component)
+                        {
+                            return component->objectValue().at("id")->stringValue().starts_with("environment.generator.");
+                        });
+                        const auto image = editor->captureRenderer->capture({root, view.viewMatrix,
+                            view.projectionMatrix, {size, size}, frames, environment, background, graphics,
+                            utils::OffscreenCaptureLens{view.nearPlane, view.farPlane, glm::radians(view.fieldOfView)}});
+
+                        editor->publishIcon(catalog, target, image, size);
+                    }
+                    catch (const std::exception& error)
+                    {
+                        editor->propertyStatus = error.what();
+                    }
+                },
+                [weak]
+                {
+                    if (const auto editor = weak.lock())
+                    {
+                        editor->capturePending = false;
+                        editor->propertyStatus = "The renderer changed before the capture";
+                    }
+                });
+        }
+        catch (...)
+        {
+            editorState->capturePending = false;
+            throw;
+        }
+    }
+
+    void publishIcon(const std::shared_ptr<db::LibraryEditSession>& catalog,
+        const lib::NodeHandle& target, std::span<const uint8_t> image, uint32_t size)
+    {
+        report(catalog->updateNodeIcon(target, image, size, size));
+        replacedIcons.insert(target.get()->icon().resolvedPath());
+        if (propertyTarget.get() == target.get())
+        {
+            propertyDraft.icon.reset();
+            propertyStatus = status;
+        }
+    }
+
+    static void completeViewportCapture(const std::shared_ptr<Impl>& editor,
+        const std::shared_ptr<db::LibraryEditSession>& catalog, const lib::NodeHandle& target,
+        glm::vec4 region, uint32_t size, std::chrono::steady_clock::time_point deadline,
+        const std::function<void()>& canceled)
+    {
+        editor->captureContext([weak = std::weak_ptr(editor), catalog, target, region, size, deadline, canceled](
+            auto& renderer, auto*, auto*)
+        {
+            const auto owner = weak.lock();
+            if (!owner)
+            {
+                return;
+            }
+            try
+            {
+                auto& deferred = dynamic_cast<draw::RendererDeferred&>(renderer);
+                if (owner->session != catalog || !target.get())
+                {
+                    deferred.cancelSceneColorCapture();
+                    deferred.takeSceneColorCapture();
+                    canceled();
+                    return;
+                }
+                if (deferred.sceneColorCapturePending())
+                {
+                    if (std::chrono::steady_clock::now() >= deadline)
+                    {
+                        deferred.cancelSceneColorCapture();
+                        throw std::runtime_error("The viewport did not render a frame for capture");
+                    }
+                    completeViewportCapture(owner, catalog, target, region, size, deadline, canceled);
+                    return;
+                }
+                auto image = deferred.takeSceneColorCapture();
+                if (!image)
+                {
+                    throw std::runtime_error("The renderer did not produce a viewport capture");
+                }
+                owner->publishIcon(catalog, target, cropIcon(*image, region, size), size);
+                owner->capturePending = false;
+            }
+            catch (const std::exception& error)
+            {
+                owner->capturePending = false;
+                owner->propertyStatus = error.what();
+            }
+        }, canceled);
+    }
 
     std::optional<lib::NodeHandle> parent()
     {
@@ -160,7 +606,7 @@ struct LibraryEditor::Impl {
     }
 };
 
-LibraryEditor::LibraryEditor() : _impl(std::make_unique<Impl>())
+LibraryEditor::LibraryEditor() : _impl(std::make_shared<Impl>())
 {
     _impl->metadata.setTitle("Edit Metadata");
     _impl->browser.setShowHidden(true);
@@ -180,6 +626,8 @@ void LibraryEditor::setSession(std::shared_ptr<db::LibraryEditSession> session)
         _impl->propertyTarget = {};
         _impl->propertyDraft = {};
         _impl->automaticPropertyId = false;
+        _impl->viewportIconSize = 0;
+        _impl->captureWidget.cancelRegion();
         _impl->propertyStatus.clear();
         _impl->session = std::move(session);
         _impl->status.clear();
@@ -213,6 +661,17 @@ LibraryMaterialEditor& LibraryEditor::materialEditor()
 void LibraryEditor::onAddFromScene(std::function<void()> callback)
 {
     _impl->addFromScene = std::move(callback);
+}
+
+void LibraryEditor::setCaptureContext(CaptureContext context)
+{
+    _impl->captureContext = std::move(context);
+}
+
+void LibraryEditor::setMaterialPreviewModel(std::filesystem::path file)
+{
+    _impl->previewFile = std::move(file);
+    _impl->previewFigure.reset();
 }
 
 void LibraryEditor::importModels(const std::vector<db::LibraryModelImport>& models, std::shared_ptr<void> stagingOwner)
@@ -268,6 +727,14 @@ bool LibraryEditor::hasOpenDialog() const
 
 void LibraryEditor::drawBrowser(UserInterface& ui)
 {
+    if (ui.initialized())
+    {
+        for (const auto& path : _impl->replacedIcons)
+        {
+            ui.icons().invalidate(path);
+        }
+        _impl->replacedIcons.clear();
+    }
     ImGui::PushID(this);
     ImGui::BeginDisabled(_impl->resources.isOpen());
     const auto editMenu = [this]
@@ -305,6 +772,12 @@ void LibraryEditor::drawBrowser(UserInterface& ui)
                 }
             }
             const auto selected = _impl->browser.selection();
+            if (selected.size() == 1 && ImGui::MenuItem("Duplicate"))
+            {
+                const auto result = _impl->session->duplicateNode(_impl->session->handle(*selected.front()));
+                _impl->report(result);
+                _impl->browser.select(*result.added.front().get());
+            }
             if (!selected.empty())
             {
                 if (ImGui::MenuItem("Remove"))
@@ -427,6 +900,57 @@ void LibraryEditor::drawProperties()
             }
         }
 
+        if (_impl->captureContext)
+        {
+            ImGui::SeparatorText("Capture Icon");
+            const char* modes[] = {"Scene selection", "Library model", "Material figure", "Material plane", "Viewport region"};
+            const bool isModel = node->type() == lib::NodeType::Model;
+            const bool isMaterial = node->type() == lib::NodeType::Material;
+            if ((_impl->captureMode == 1 && !isModel) || (_impl->captureMode >= 2 && _impl->captureMode <= 3 && !isMaterial))
+            {
+                _impl->captureMode = 0;
+            }
+            if (ImGui::BeginCombo("Source", modes[_impl->captureMode]))
+            {
+                for (int mode = 0; mode < 5; ++mode)
+                {
+                    if ((mode == 0 || mode == 4 || (mode == 1 && isModel) || (mode >= 2 && isMaterial)) &&
+                        ImGui::Selectable(modes[mode], _impl->captureMode == mode))
+                    {
+                        _impl->captureMode = mode;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            const auto iconSize = _impl->captureWidget.drawSizeSelector();
+            const bool isViewport = _impl->captureMode == 4;
+            const bool isPlane = _impl->captureMode == 3;
+            const auto renderOptions = isViewport ? IconRenderOptions{} :
+                _impl->captureWidget.drawRenderOptions(!isPlane, !isPlane);
+            const bool requiresMaterialSave = !isViewport && _impl->captureMode >= 2 && _impl->material.hasPendingChanges();
+            ImGui::BeginDisabled(requiresMaterialSave || _impl->capturePending);
+            const bool start = ImGui::Button(isViewport ? "Select Capture Region" : "Capture & Save");
+            ImGui::EndDisabled();
+            if (requiresMaterialSave)
+            {
+                ImGui::TextWrapped("Apply the material changes before capturing its icon.");
+            }
+            if (start && isViewport)
+            {
+                _impl->viewportTarget = target;
+                _impl->viewportIconSize = iconSize;
+                _impl->captureWidget.beginRegion();
+            }
+            if (start && !isViewport)
+            {
+                constexpr IconSubject subjects[] = {IconSubject::SceneSelection, IconSubject::LibraryModel,
+                    IconSubject::MaterialFigure, IconSubject::MaterialPlane};
+                const auto subject = subjects[_impl->captureMode];
+                const auto size = iconSize;
+                Impl::startRenderCapture(_impl, target, subject, size, renderOptions);
+            }
+        }
+
         ImGui::SeparatorText("Metadata");
         JsonViewer::draw("##metadata-viewer", node->metadata().get());
         if (ImGui::Button("Edit Metadata"))
@@ -494,6 +1018,88 @@ void LibraryEditor::drawMaterial()
     ImGui::BeginDisabled(_impl->resources.isOpen());
     _impl->material.draw();
     ImGui::EndDisabled();
+}
+
+bool LibraryEditor::captureInProgress() const
+{
+    return _impl->capturePending || _impl->captureWidget.selectingRegion();
+}
+
+void LibraryEditor::releaseCaptureResources()
+{
+    _impl->viewportIconSize = 0;
+    _impl->captureWidget.cancelRegion();
+    _impl->captureRenderer.reset();
+    _impl->previewFigure.reset();
+    _impl->captureEngine = nullptr;
+}
+
+void LibraryEditor::drawViewportCapture(float left, float top, float right, float bottom)
+{
+    if (!_impl->viewportIconSize)
+    {
+        return;
+    }
+    const auto target = _impl->viewportTarget;
+    if (!target.get() || !_impl->session || ImGui::IsKeyPressed(ImGuiKey_Escape) ||
+        right <= left || bottom <= top)
+    {
+        _impl->viewportIconSize = 0;
+        _impl->captureWidget.cancelRegion();
+        return;
+    }
+    const auto size = _impl->viewportIconSize;
+    const auto region = _impl->captureWidget.drawRegion(left, top, right, bottom);
+    if (!_impl->captureWidget.selectingRegion())
+    {
+        _impl->viewportIconSize = 0;
+    }
+    if (!region)
+    {
+        return;
+    }
+
+    _impl->viewportIconSize = 0;
+    _impl->capturePending = true;
+    const auto weak = std::weak_ptr(_impl);
+    const auto session = _impl->session;
+    const auto canceled = [weak]
+    {
+        if (const auto editor = weak.lock())
+        {
+            editor->capturePending = false;
+            editor->propertyStatus = "The viewport capture was canceled";
+        }
+    };
+    try
+    {
+        _impl->captureContext([weak, session, target, region = *region, size, canceled](auto& renderer, auto*, auto*)
+        {
+            const auto editor = weak.lock();
+            if (!editor || editor->session != session || !target.get())
+            {
+                canceled();
+                return;
+            }
+            try
+            {
+                auto& deferred = dynamic_cast<draw::RendererDeferred&>(renderer);
+                deferred.requestSceneColorCapture();
+                Impl::completeViewportCapture(editor, session, target, region, size,
+                    std::chrono::steady_clock::now() + std::chrono::seconds(2), canceled);
+            }
+            catch (const std::exception& error)
+            {
+                editor->capturePending = false;
+                editor->propertyStatus = error.what();
+            }
+        }, canceled);
+    }
+    catch (const std::exception& error)
+    {
+        _impl->capturePending = false;
+        _impl->propertyStatus = error.what();
+    }
 }
 
 void LibraryEditor::drawDialogs()

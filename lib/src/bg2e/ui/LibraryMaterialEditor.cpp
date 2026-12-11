@@ -267,6 +267,11 @@ void LibraryMaterialEditor::onGetMaterial(Capture capture)
     _impl->capture = std::move(capture);
 }
 
+bool LibraryMaterialEditor::hasPendingChanges() const
+{
+    return _impl->dirty;
+}
+
 utils::MaterialModifier LibraryMaterialEditor::newMaterialModifier() const
 {
     const auto material = _impl->capture ? _impl->capture() : std::nullopt;

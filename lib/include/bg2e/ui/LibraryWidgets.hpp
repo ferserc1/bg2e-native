@@ -22,6 +22,10 @@
 
 #include <functional>
 
+namespace bg2e::draw { class Renderer; }
+namespace bg2e::manipulation { class SelectionManager; }
+namespace bg2e::scene { class CameraComponent; }
+
 namespace bg2e::ui {
 
 class UserInterface;
@@ -83,6 +87,7 @@ class BG2E_API LibraryMaterialEditor {
     // The host supplies effective drawable or instance submesh attributes.
     // Return nullopt when there is no submesh available to capture.
     void onGetMaterial(Capture capture);
+    bool hasPendingChanges() const;
     utils::MaterialModifier newMaterialModifier() const;
     void draw();
 
@@ -95,11 +100,23 @@ class BG2E_API LibraryEditor {
   public:
     LibraryEditor();
     ~LibraryEditor();
+    LibraryEditor(const LibraryEditor&) = delete;
+    LibraryEditor& operator=(const LibraryEditor&) = delete;
 
     void setSession(std::shared_ptr<db::LibraryEditSession> session);
     LibraryBrowser& browser();
     LibraryMaterialEditor& materialEditor();
     void onAddFromScene(std::function<void()> callback);
+    using CaptureOperation = std::function<void(draw::Renderer&, manipulation::SelectionManager*, scene::CameraComponent*)>;
+    using CaptureContext = std::function<void(CaptureOperation, std::function<void()>)>;
+    // The host schedules operations at the synchronized renderer update boundary.
+    void setCaptureContext(CaptureContext context);
+    void setMaterialPreviewModel(std::filesystem::path file);
+    // Viewport bounds in logical window coordinates, excluding workspace panels.
+    void drawViewportCapture(float left, float top, float right, float bottom);
+    bool captureInProgress() const;
+    // Release retained GPU resources before the host destroys its draw engine.
+    void releaseCaptureResources();
     // Retains staged export files through any collision review when an owner is supplied.
     void importModels(const std::vector<db::LibraryModelImport>& models,
         std::shared_ptr<void> stagingOwner = {});
@@ -115,7 +132,7 @@ class BG2E_API LibraryEditor {
 
   private:
     struct Impl;
-    std::unique_ptr<Impl> _impl;
+    std::shared_ptr<Impl> _impl;
 };
 
 }

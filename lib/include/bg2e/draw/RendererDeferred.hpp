@@ -82,6 +82,15 @@ class BG2E_API RendererDeferred : public Renderer {
     // Explicit camera overrides first enabled scene camera; no camera uses identity.
     void setCamera(const glm::mat4& view, const glm::mat4& projection);
     void useSceneCamera();
+    // At a synchronized update boundary. A color replaces the skybox in
+    // linear scene color while keeping environment lighting active.
+    void setFlatBackground(std::optional<gpu::Color> color);
+    // Request a copy of the next final color immediately before editor overlays.
+    // Take it at a synchronized update boundary after that frame is recorded.
+    void requestSceneColorCapture();
+    bool sceneColorCapturePending() const;
+    void cancelSceneColorCapture();
+    std::shared_ptr<gpu::Image> takeSceneColorCapture();
     void resetUpscaler(); // Compatibility hook: resets both effect and SDK histories.
     void invalidateHistories() override;
     uint64_t historyGeneration() const;
@@ -279,6 +288,9 @@ class BG2E_API RendererDeferred : public Renderer {
     RenderQueue _queue;
     glm::mat4 _view{1}, _projection{1};
     bool _explicitCamera = false;
+    std::optional<gpu::Color> _flatBackground;
+    bool _captureSceneColor = false;
+    std::shared_ptr<gpu::Image> _capturedSceneColor;
     const void* _temporalCameraIdentity = nullptr;
     std::shared_ptr<scene::Component> _temporalCameraOwner;
     bool _inspectOpaqueLayer = false;

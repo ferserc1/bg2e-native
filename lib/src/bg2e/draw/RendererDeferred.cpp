@@ -35,6 +35,7 @@
 #include <bg2e/draw/pipeline/RenderTarget.hpp>
 #include <bg2e/draw/pipeline/ProcessingRegion.hpp>
 #include <typeinfo>
+#include <utility>
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/gpu/ShaderLib.hpp>
@@ -901,6 +902,10 @@ void RendererDeferred::attachScene(std::shared_ptr<scene::Node> sceneRoot)
         base::CpuProfileScope::count("renderer.attachSceneSyncRequests", 1, "requests");
         _engine->device()->waitIdleForResourceUpdate();
     }
+    // A pending viewport readback belongs to the scene that was attached when
+    // requested. This boundary has drained any submitted copy.
+    _captureSceneColor = false;
+    _capturedSceneColor.reset();
     resetGISpatialFilterSlots();
     if (_tracingResources)
     {
@@ -1367,8 +1372,15 @@ std::shared_ptr<gpu::Image> RendererDeferred::recordLinear(const FrameContext& f
         slot.opaqueTemporalSurface = _temporalSurface->record(frame,raster,slot.gbuffer[0]->size(),surfaceInstances,nullptr,0,0,surfaceCamera);
     }
     pipeline::RenderTarget::copy(frame.commandBuffer, *slot.gbuffer[6], *slot.opaqueDepth);
-    pipeline::RenderTarget::clear(frame.commandBuffer, *slot.colorA);
-    dispatch(3, frame, {}, {{"color", slot.colorA.get()}, {"depth", slot.opaqueDepth.get()}});
+    if (_flatBackground)
+    {
+        pipeline::RenderTarget::clear(frame.commandBuffer, *slot.colorA, *_flatBackground);
+    }
+    else
+    {
+        pipeline::RenderTarget::clear(frame.commandBuffer, *slot.colorA);
+        dispatch(3, frame, {}, {{"color", slot.colorA.get()}, {"depth", slot.opaqueDepth.get()}});
+    }
     auto recordEffects = [&](uint64_t layer)
     {
         auto* surfaceDepth = slot.gbuffer[6].get();
@@ -1764,6 +1776,20 @@ void RendererDeferred::recordFinal(const FrameContext& frame, gpu::Image& linear
             throw std::logic_error("Final processor left an active command scope");
         }
     }
+    if (_captureSceneColor)
+    {
+        _captureSceneColor = false;
+        if (_capturedSceneColor->size() == frame.extent &&
+            _capturedSceneColor->pixelFormat() == frame.colorTarget.pixelFormat())
+        {
+            pipeline::RenderTarget::copy(frame.commandBuffer, frame.colorTarget, *_capturedSceneColor);
+            frame.commandBuffer.transition(&frame.colorTarget, gpu::ImageLayout::ColorAttachment);
+        }
+        else
+        {
+            _capturedSceneColor.reset();
+        }
+    }
     const pipeline::OverlayContext overlayContext{frame, _scene.get(), slot.queue, slot.camera.view, slot.camera.projection};
     for (const auto& overlay : _configuration.overlays)
     {
@@ -1814,6 +1840,47 @@ void RendererDeferred::useSceneCamera()
     resetUpscaler();
     _explicitCamera = false;
     _view = _projection = glm::mat4{1};
+}
+
+void RendererDeferred::setFlatBackground(std::optional<gpu::Color> color)
+{
+    _flatBackground = color;
+    invalidateHistories();
+}
+
+void RendererDeferred::requestSceneColorCapture()
+{
+    if (!_engine)
+    {
+        throw std::logic_error("Initialize the renderer before requesting a viewport capture");
+    }
+    auto target = pipeline::RenderTarget::create(*_engine, _configuration.outputExtent,
+        _configuration.outputFormat, "viewport-capture-before-overlays");
+    if (_capturedSceneColor && !_captureSceneColor)
+    {
+        _engine->device()->waitIdleForResourceUpdate();
+    }
+    _capturedSceneColor = std::move(target);
+    _captureSceneColor = true;
+}
+
+bool RendererDeferred::sceneColorCapturePending() const
+{
+    return _captureSceneColor;
+}
+
+void RendererDeferred::cancelSceneColorCapture()
+{
+    if (_captureSceneColor)
+    {
+        _captureSceneColor = false;
+        _capturedSceneColor.reset();
+    }
+}
+
+std::shared_ptr<gpu::Image> RendererDeferred::takeSceneColorCapture()
+{
+    return _captureSceneColor ? nullptr : std::exchange(_capturedSceneColor, {});
 }
 
 pipeline::FinalSettings& RendererDeferred::finalSettings()
@@ -2126,6 +2193,8 @@ void RendererDeferred::cleanup()
     _configuration = {};
     _scene.reset();
     _environmentError.clear();
+    _captureSceneColor = false;
+    _capturedSceneColor.reset();
     _engine = nullptr;
     _initializationWarnings.clear();
 }

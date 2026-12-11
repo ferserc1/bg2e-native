@@ -32,8 +32,7 @@ struct IconAccess;
 }
 
 // Owned by UserInterface. Create/load on its UI thread with its context active.
-// Strongly caches successes and asset failures until UI cleanup. No eviction,
-// file watching or automatic retry; a corrected file is read in a new session.
+// Strongly caches successes and asset failures until invalidation or UI cleanup.
 class BG2E_API IconManager {
   public:
     ~IconManager();
@@ -45,6 +44,8 @@ class BG2E_API IconManager {
     // Symlinks/case are not canonicalized. Empty paths return nullptr (no icon).
     // Asset failures return a cached fallback; GPU/session failures propagate.
     std::shared_ptr<Icon> load(const std::filesystem::path& path);
+    // Drop the cached icon after the application replaces the file at this path.
+    void invalidate(const std::filesystem::path& path);
 
   private:
     friend class UserInterface;

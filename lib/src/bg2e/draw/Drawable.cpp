@@ -90,7 +90,10 @@ void Drawable::setName(const std::string& name)
 
 void Drawable::setMaterial(const base::MaterialAttributes& value, uint32_t index)
 {
-    material(index) = cloneMaterialAttributes(value);
+    // Copy assignment advances the destination revision when values change.
+    // Moving in a new revision can collide with an already packed material.
+    const auto attributes = cloneMaterialAttributes(value);
+    material(index) = attributes;
 }
 
 base::MaterialAttributes& Drawable::material(uint32_t index)

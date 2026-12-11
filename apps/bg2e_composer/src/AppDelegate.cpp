@@ -950,6 +950,11 @@ void AppDelegate::cleanup()
         }
         _toolsCleanup = {};
     }
+    if (_libraryCaptureCleanup)
+    {
+        _libraryCaptureCleanup();
+        _libraryCaptureCleanup = {};
+    }
     _selectionChanged = {};
     _volumeOverlay->setHandles({});
     _volume.reset();

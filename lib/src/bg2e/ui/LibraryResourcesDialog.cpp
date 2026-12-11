@@ -75,6 +75,13 @@ struct LibraryResourcesDialog::Impl {
                 {
                     ImGui::TextUnformatted("No unused files.");
                 }
+                else if (ImGui::Button("Select all unused files"))
+                {
+                    for (const auto& file : analysis->unusedFiles)
+                    {
+                        selected.insert(file.path);
+                    }
+                }
                 for (const auto& file : analysis->unusedFiles)
                 {
                     const auto path = file.path.generic_string();

@@ -51,6 +51,16 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
     _settings->init(*session);
     _scene->init(engine, session, uiWidth(), uiHeight());
     _library->init(*session, uiWidth(), uiHeight());
+    if (const auto delegate = _delegate.lock())
+    {
+        delegate->_libraryCaptureCleanup = [library = std::weak_ptr(_library)]
+        {
+            if (const auto active = library.lock())
+            {
+                active->releaseCaptureResources();
+            }
+        };
+    }
     _volumeToolbar.setTitle("Volume tools");
     _volumeToolbar.options.noClose = true;
     _volumeTools.setTitle("Volume");

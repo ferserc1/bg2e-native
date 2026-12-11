@@ -18,6 +18,7 @@
 
 #include <bg2e/db/LibraryEditSession.hpp>
 #include <bg2e/db/LibraryResourceManager.hpp>
+#include <bg2e/db/image.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include <bg2e/utils/MaterialModifierDraft.hpp>
 #include <bg2e/utils/utils.hpp>
@@ -371,6 +372,20 @@ void testPersistentEdits(const fs::path& fixture, const fs::path& directory)
     base::MaterialAttributes attributes;
     require(persistedMaterial && persistedMaterial->materialModifier().apply(attributes) &&
         attributes.roughness() == 0.0f, "Confirmed modifier update was not persisted");
+    const auto iconName = fs::path("icon_" + material.get()->uuid() + ".png");
+    const std::vector<uint8_t> firstIcon(128 * 128 * 4, 255);
+    session.updateNodeIcon(material, firstIcon, 128, 128);
+    auto icon = std::unique_ptr<base::Image>(db::loadImage(root / iconName));
+    require(icon && icon->width() == 128 && icon->height() == 128 && icon->data()[0] == 255,
+        "Generated icon must use the node UUID and requested dimensions in the resource root");
+    const std::vector<uint8_t> replacementIcon(32 * 32 * 4, 64);
+    session.updateNodeIcon(material, replacementIcon, 32, 32);
+    icon.reset(db::loadImage(root / iconName));
+    reopened = db::loadLibrary(file);
+    const auto* nodeWithIcon = reopened.library.findByIdPath("material");
+    require(nodeWithIcon && nodeWithIcon->icon().path() == iconName && icon &&
+        icon->width() == 32 && icon->height() == 32 && icon->data()[0] == 64,
+        "Regenerating an icon must overwrite the file under the same catalog reference");
     const auto reviewed = session.reviewRemoval({group, material});
     require(reviewed.removable.size() == 1 && reviewed.removable.at(0).get() == material.get() &&
         reviewed.nonemptyGroups.size() == 1 && reviewed.nonemptyGroups.at(0).get() == group.get(),

@@ -102,6 +102,30 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
         }
     });
 
+    _editor.setCaptureContext([delegate = _delegate](auto operation, auto canceled)
+    {
+        const auto owner = delegate.lock();
+        if (!owner || !owner->stage())
+        {
+            canceled();
+            return;
+        }
+        const auto generation = owner->stage()->document().generation;
+        owner->enqueueRendererUpdate(owner->rendererGeneration(),
+            [delegate, generation, operation = std::move(operation), canceled](auto& renderer)
+            {
+                const auto active = delegate.lock();
+                const auto stage = active ? active->stage() : nullptr;
+                if (!stage || stage->document().generation != generation)
+                {
+                    canceled();
+                    return;
+                }
+                const auto selection = active->selection();
+                operation(renderer, selection.get(), stage->camera());
+            }, canceled);
+    });
+
     _toolbar.setTitle("Library tools");
     _properties.setTitle("Library Properties");
     _material.setTitle("Material Modifier");
@@ -182,12 +206,20 @@ void LibraryWorkspace::draw(uint32_t width, uint32_t height)
     _catalogStatus->setText(session ? session->path().filename().string() : "No library open");
     _operationStatus->setText(_status.empty() ? delegate->status() : _status);
     _workspace.draw();
+    _editor.drawViewportCapture(_properties.positionX() + _properties.width(),
+        _toolbar.positionY() + _toolbar.height(),
+        _workspace.rightPanelVisible() ? _material.positionX() : float(width), _catalog.positionY());
     _editor.drawDialogs();
+}
+
+void LibraryWorkspace::releaseCaptureResources()
+{
+    _editor.releaseCaptureResources();
 }
 
 bool LibraryWorkspace::available() const
 {
-    return !_exportPending && !_editor.hasOpenDialog();
+    return !_exportPending && !_editor.hasOpenDialog() && !_editor.captureInProgress();
 }
 
 bool LibraryWorkspace::libraryOpen() const

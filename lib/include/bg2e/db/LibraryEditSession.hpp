@@ -21,6 +21,7 @@
 #include <bg2e/db/library.hpp>
 
 #include <optional>
+#include <span>
 
 namespace bg2e::db {
 
@@ -88,7 +89,11 @@ class BG2E_API LibraryEditSession {
     LibraryEditResult createGroup(const std::optional<lib::NodeHandle>& parent, const LibraryNodeEdit& edit);
     LibraryEditResult createMaterial(const std::optional<lib::NodeHandle>& parent, const LibraryNodeEdit& edit,
         const utils::MaterialModifier& modifier);
+    LibraryEditResult duplicateNode(const lib::NodeHandle& target);
     LibraryEditResult updateNode(const lib::NodeHandle& target, const LibraryNodeEdit& edit);
+    // Publishes tightly packed, top-to-bottom RGBA8 pixels as a PNG and saves the icon.
+    LibraryEditResult updateNodeIcon(const lib::NodeHandle& target,
+        std::span<const uint8_t> pixels, uint32_t width, uint32_t height);
     LibraryEditResult updateMaterial(const lib::NodeHandle& target,
         const utils::MaterialModifier& modifier);
 

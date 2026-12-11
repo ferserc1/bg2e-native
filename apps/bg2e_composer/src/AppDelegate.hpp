@@ -374,6 +374,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::shared_ptr<bg2e::manipulation::SelectionManager> _selection;
     glm::uvec2 _logicalExtent{0};
     std::function<void()> _toolsCleanup;
+    std::function<void()> _libraryCaptureCleanup;
     std::function<bool()> _sceneShortcutScope;
     bg2e::manipulation::TransformGizmoMode _sceneTransformMode = bg2e::manipulation::TransformGizmoMode::Transform;
     struct TransformKeyPress {

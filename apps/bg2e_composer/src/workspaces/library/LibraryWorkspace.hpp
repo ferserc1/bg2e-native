@@ -38,6 +38,7 @@ class LibraryWorkspace final : public std::enable_shared_from_this<LibraryWorksp
     void init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_t height);
     void configureToolbar(bg2e::ui::WorkspaceCollection& workspaces);
     void draw(uint32_t width, uint32_t height);
+    void releaseCaptureResources();
 
     bool available() const;
     bool libraryOpen() const;

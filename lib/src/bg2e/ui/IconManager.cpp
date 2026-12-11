@@ -239,6 +239,20 @@ std::shared_ptr<Icon> IconManager::load(const std::filesystem::path& path)
     return icon;
 }
 
+void IconManager::invalidate(const std::filesystem::path& path)
+{
+    if (ImGui::GetCurrentContext() != _impl->context)
+    {
+        throw std::logic_error("Icon invalidation requires its owning UI context");
+    }
+    if (!path.empty())
+    {
+        std::error_code error;
+        const auto absolute = std::filesystem::absolute(path, error);
+        _impl->cache.erase((error ? path : absolute).lexically_normal());
+    }
+}
+
 namespace detail {
 
 IconManager* IconAccess::current()
