@@ -24,6 +24,7 @@
 
 #include <md5.h>
 #include <spirv_reflect.h>
+#include <cinttypes>
 
 std::string MD5HashString(unsigned char* sig)
 {
@@ -269,7 +270,7 @@ bool GLSLCompiler::GLSLCompiler::Compile(Permutation& permutation, const std::ve
     {
         writeMutex.lock();
 
-        fprintf(stderr, "%s[%lu]\n", m_ShaderFileName.c_str(), permutation.key);
+        fprintf(stderr, "%s[%" PRIu32 "]\n", m_ShaderFileName.c_str(), permutation.key);
 
         for (size_t i = 1; i < errors.size(); i++)
         {

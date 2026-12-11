@@ -539,7 +539,8 @@ LibraryEditResult LibraryEditSession::updateNodeIcon(const NodeHandle& target,
         throw std::runtime_error("Library resource directory is a symbolic link");
     }
     fs::create_directories(directory);
-    const auto file = directory / fs::u8path("icon_" + node.uuid() + ".png");
+    const auto filename = "icon_" + node.uuid() + ".png";
+    const auto file = directory / fs::path(std::u8string(filename.begin(), filename.end()));
     if (fs::is_symlink(file) || (fs::exists(file) && !fs::is_regular_file(file)))
     {
         throw std::runtime_error("The icon destination must be a regular file");

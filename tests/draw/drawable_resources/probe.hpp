@@ -156,8 +156,14 @@ inline void runDrawableResourceProbe(Engine& engine)
     {
         throw std::runtime_error("DrawableComponent clone shared the draw connector");
     }
-    clonedComponent->clearDrawable();
-    component->clearDrawable();
+    if (const auto cleared = clonedComponent->clearDrawable(); !cleared.ok())
+    {
+        throw std::runtime_error("Could not clear the cloned drawable: " + cleared.message);
+    }
+    if (const auto cleared = component->clearDrawable(); !cleared.ok())
+    {
+        throw std::runtime_error("Could not clear the original drawable: " + cleared.message);
+    }
     source->cleanup();
     copy->cleanup();
 }
