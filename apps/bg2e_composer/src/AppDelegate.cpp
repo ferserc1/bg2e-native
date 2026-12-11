@@ -69,10 +69,8 @@ std::shared_ptr<bg2e::scene::Node> AppDelegate::createScene()
     auto root = _stage->create(makeCommandDispatcher(1));
     _selection = std::make_shared<bg2e::manipulation::SelectionManager>(_engine);
     _selection->init();
-    const auto weakSelection = std::weak_ptr<bg2e::manipulation::SelectionManager>(_selection);
-    const auto weakStage = std::weak_ptr<StageScene>(_stage);
     const auto weak = weak_from_this();
-    _selection->onSelect([weak, weakSelection, weakStage]
+    _selection->onSelect([weak]
     {
         auto owner = weak.lock();
         if (!owner)
@@ -83,20 +81,7 @@ std::shared_ptr<bg2e::scene::Node> AppDelegate::createScene()
         {
             owner->_selectionChanged();
         }
-        auto selection = weakSelection.lock();
-        auto stage = weakStage.lock();
-        auto node = selection ? selection->selectedNode() : nullptr;
-        const bool transformSelected = node && node->transform() && stage &&
-            (stage->contains(node) || node == stage->fillLightNode().get());
-        bg2e::manipulation::GizmoComponent::setCurrentTransform(transformSelected ? node : nullptr);
-        if (transformSelected)
-        {
-            if (auto gizmo = node->getComponent<bg2e::manipulation::GizmoComponent>())
-            {
-                gizmo->setTransformMode(owner->_sceneTransformMode);
-                gizmo->synchronizeResources();
-            }
-        }
+        owner->synchronizeSceneTransformGizmo();
     });
     _selection->onPickRequested([weak](bg2e::manipulation::SelectionItem item, bool additive)
     {
@@ -181,7 +166,9 @@ namespace {
 
 using bg2e::app::KeyEvent;
 
-constexpr KeyEvent::Key TransformKeys[] = {KeyEvent::KeyW, KeyEvent::KeyE, KeyEvent::KeyR, KeyEvent::KeyT};
+constexpr KeyEvent::Key TransformKeys[] = {
+    KeyEvent::KeyQ, KeyEvent::KeyW, KeyEvent::KeyE, KeyEvent::KeyR, KeyEvent::KeyT
+};
 
 }
 
@@ -205,7 +192,7 @@ bool AppDelegate::acceptTransformAction(KeyEvent::Key key)
 void AppDelegate::reconcileTransformKeys()
 {
     // ImGui can capture a release after the viewport received the press. Clear
-    // the camera input in that case, without dispatching a W/E/R/T shortcut.
+    // the camera input in that case, without dispatching a tool shortcut.
     const auto* keyboard = SDL_GetKeyboardState(nullptr);
     if (_spaceNavigation && !keyboard[SDL_SCANCODE_SPACE])
     {
@@ -252,15 +239,16 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
     }
     if (std::ranges::find(TransformKeys, key) != std::end(TransformKeys))
     {
-        // W/E/R/T belong to the transform tools. W/E also control the orbit
-        // camera during Space navigation. Keep the route chosen on key-down
-        // through repeats and release, since workspace shortcuts run on key-up.
+        // Keep the tool or camera route chosen on key-down through repeats
+        // and release, since workspace shortcuts run on key-up.
         const auto press = _transformKeys.find(key);
-        if (press != _transformKeys.end() && !press->second.released)
+        if (press != _transformKeys.end() && !press->second.released &&
+            press->second.workspaceEpoch == _workspaceInputEpoch)
         {
             return;
         }
-        const bool camera = _spaceNavigation && (key == KeyEvent::KeyW || key == KeyEvent::KeyE);
+        const bool camera = key == KeyEvent::KeyQ ? _spaceNavigation || _libraryWorkspaceActive || _volume :
+            _spaceNavigation && (key == KeyEvent::KeyW || key == KeyEvent::KeyE);
         if (!camera && (bg2e::app::Keyboard::shiftPressed() || bg2e::app::Keyboard::altPressed()))
         {
             _transformKeys.erase(key);
@@ -310,10 +298,14 @@ void AppDelegate::keyUp(const bg2e::app::KeyEvent& keyEvent)
         {
             if (keyEvent.key() == KeyEvent::KeySpace)
             {
-                // Stop W/E camera movement on Space release. Each letter's
+                // Stop camera movement routed through Space. Each letter's
                 // press still belongs to the camera until that letter comes up.
                 controller->keyUp(KeyEvent(KeyEvent::KeyW));
                 controller->keyUp(KeyEvent(KeyEvent::KeyE));
+                if (!_libraryWorkspaceActive && !_volume)
+                {
+                    controller->keyUp(KeyEvent(KeyEvent::KeyQ));
+                }
             }
             controller->keyUp(keyEvent);
         }

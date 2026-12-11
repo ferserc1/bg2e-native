@@ -98,13 +98,14 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
             using bg2e::manipulation::TransformGizmoMode;
             struct Tool {
                 const char* label;
-                TransformGizmoMode mode;
+                AppDelegate::SceneTransformMode mode;
             };
             constexpr Tool tools[] = {
                 {"Translate", TransformGizmoMode::Translate},
                 {"Rotate", TransformGizmoMode::Rotate},
                 {"Scale", TransformGizmoMode::Scale},
-                {"Transform", TransformGizmoMode::Transform}
+                {"Transform", TransformGizmoMode::Transform},
+                {"Hidden", std::nullopt}
             };
             const auto activeMode = delegate->sceneTransformMode();
             const bool available = delegate->sceneTransformModeAvailable();

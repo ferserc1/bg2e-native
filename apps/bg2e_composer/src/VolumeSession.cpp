@@ -677,6 +677,10 @@ void AppDelegate::endVolumeSession()
         endVolumeHandle(true);
     }
     auto session = std::exchange(_volume, std::nullopt);
+    if (!_sceneTransformMode)
+    {
+        _sceneTransformMode = bg2e::manipulation::TransformGizmoMode::Transform;
+    }
     _volumeOverlay->setHandles({});
     _volumeOverlay->clear();
     if (auto* deferred = dynamic_cast<bg2e::draw::RendererDeferred*>(renderer()))

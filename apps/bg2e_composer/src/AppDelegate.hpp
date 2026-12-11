@@ -89,9 +89,11 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     bool acceptTransformAction(bg2e::app::KeyEvent::Key key);
 
+    // An empty mode hides the scene transform gizmo.
+    using SceneTransformMode = std::optional<bg2e::manipulation::TransformGizmoMode>;
     bool sceneTransformModeAvailable() const;
-    bg2e::manipulation::TransformGizmoMode sceneTransformMode() const;
-    void setSceneTransformMode(bg2e::manipulation::TransformGizmoMode mode);
+    SceneTransformMode sceneTransformMode() const;
+    void setSceneTransformMode(SceneTransformMode mode);
 
     bool volumeHandleModeAvailable() const;
     void requestVolumeHandleMode(workspaces::volume::HandleMode mode);
@@ -352,6 +354,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         const std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRenderer>& overlay,
         const std::shared_ptr<workspaces::volume::PreviewOverlay>& volumeOverlay);
     void queueInput(std::function<void()> event);
+    void synchronizeSceneTransformGizmo();
     glm::ivec2 inputPosition(int x, int y) const;
     struct DeferredRead {
         enum class Kind { CopyMaterial, SaveEnvironmentPreset };
@@ -376,7 +379,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::function<void()> _toolsCleanup;
     std::function<void()> _libraryCaptureCleanup;
     std::function<bool()> _sceneShortcutScope;
-    bg2e::manipulation::TransformGizmoMode _sceneTransformMode = bg2e::manipulation::TransformGizmoMode::Transform;
+    SceneTransformMode _sceneTransformMode = bg2e::manipulation::TransformGizmoMode::Transform;
     struct TransformKeyPress {
         uint64_t workspaceEpoch;
         bool camera;

@@ -285,7 +285,7 @@ void ActionRegistry::registerEdit()
         };
     };
     const auto sceneTool = [&](const char* id, const char* menuLabel, const char* toolLabel,
-        const char* tooltip, KeyEvent::Key key, TransformGizmoMode mode)
+        const char* tooltip, KeyEvent::Key key, AppDelegate::SceneTransformMode mode)
     {
         return transformAction(id, menuLabel, toolLabel, tooltip, key, mode, &AppDelegate::sceneTransformModeAvailable,
             &AppDelegate::sceneTransformMode, &AppDelegate::setSceneTransformMode, workspaces::SceneSlot);
@@ -297,7 +297,7 @@ void ActionRegistry::registerEdit()
             &AppDelegate::volumeHandleMode, &AppDelegate::requestVolumeHandleMode, workspaces::GeometryBuilderSlot);
     };
     // These keys are routed in AppDelegate before Workspace shortcuts run.
-    // In particular, Space reserves W/E for camera navigation for that press.
+    // Space reserves Q/W/E for camera navigation in the scene for that press.
     _workspaces.registerActions({
         sceneTool("edit.transform.translate", "Translate", "Move Selection",
             "Use the translation gizmo to move the selected scene objects.", KeyEvent::KeyW, TransformGizmoMode::Translate),
@@ -307,6 +307,8 @@ void ActionRegistry::registerEdit()
             "Use the scale gizmo to resize the selected scene objects.", KeyEvent::KeyR, TransformGizmoMode::Scale),
         sceneTool("edit.transform.all", "All Handles", "Transform Selection",
             "Show translation, rotation, and scale handles for the selection.", KeyEvent::KeyT, TransformGizmoMode::Transform),
+        sceneTool("edit.transform.hidden", "Hidden", "Hide Transform Gizmo",
+            "Hide the transform gizmo while keeping the selection.", KeyEvent::KeyQ, std::nullopt),
         volumeTool("volume.transform.translate", "Translate", "Move Primitive",
             "Use the translation handles to move the selected primitive.", KeyEvent::KeyW, HandleMode::Translate),
         volumeTool("volume.transform.rotate", "Rotate", "Rotate Primitive",

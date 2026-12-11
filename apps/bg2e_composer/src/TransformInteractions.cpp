@@ -233,16 +233,16 @@ void AppDelegate::focusLost()
 
 bool AppDelegate::sceneTransformModeAvailable() const
 {
-    return _stage && !_volume && !_workspaceTransition && !_pendingIo && _selection &&
+    return _stage && !_libraryWorkspaceActive && !_volume && !_workspaceTransition && !_pendingIo && _selection &&
         !_selection->sceneInputBlocked();
 }
 
-bg2e::manipulation::TransformGizmoMode AppDelegate::sceneTransformMode() const
+AppDelegate::SceneTransformMode AppDelegate::sceneTransformMode() const
 {
     return _sceneTransformMode;
 }
 
-void AppDelegate::setSceneTransformMode(bg2e::manipulation::TransformGizmoMode mode)
+void AppDelegate::setSceneTransformMode(SceneTransformMode mode)
 {
     queueInput([this, mode]
     {
@@ -251,14 +251,25 @@ void AppDelegate::setSceneTransformMode(bg2e::manipulation::TransformGizmoMode m
             return;
         }
         _sceneTransformMode = mode;
-        if (auto* node = bg2e::manipulation::GizmoComponent::currentTransformNode())
-        {
-            if (auto* gizmo = node->getComponent<bg2e::manipulation::GizmoComponent>())
-            {
-                gizmo->setTransformMode(mode);
-            }
-        }
+        synchronizeSceneTransformGizmo();
     });
+}
+
+void AppDelegate::synchronizeSceneTransformGizmo()
+{
+    using bg2e::manipulation::GizmoComponent;
+    auto* node = _selection ? _selection->selectedNode() : nullptr;
+    const bool showTransform = _sceneTransformMode && !_volume && node && node->transform() && _stage &&
+        (_stage->contains(node) || node == _stage->fillLightNode().get());
+    GizmoComponent::setCurrentTransform(showTransform ? node : nullptr);
+    if (showTransform)
+    {
+        if (auto* gizmo = node->getComponent<GizmoComponent>())
+        {
+            gizmo->setTransformMode(*_sceneTransformMode);
+            gizmo->synchronizeResources();
+        }
+    }
 }
 
 void AppDelegate::finishTransformInteraction(bool commit)

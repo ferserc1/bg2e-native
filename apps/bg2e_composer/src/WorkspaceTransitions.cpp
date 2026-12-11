@@ -64,6 +64,15 @@ void AppDelegate::setLibraryWorkspaceActive(bool active)
     ++_workspaceInputEpoch;
     _spaceNavigation = false;
     _libraryWorkspaceActive = active;
+    if (active)
+    {
+        _sceneTransformMode.reset();
+    }
+    else if (!_sceneTransformMode)
+    {
+        _sceneTransformMode = bg2e::manipulation::TransformGizmoMode::Transform;
+    }
+    synchronizeSceneTransformGizmo();
 }
 
 void AppDelegate::processWorkspaceTransition()
