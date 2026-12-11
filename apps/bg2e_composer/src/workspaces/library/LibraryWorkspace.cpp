@@ -78,7 +78,9 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
 {
     try
     {
-        _state->initializeDefault(bg2e::base::PlatformTools::applicationPath() / "library.json");
+        const auto path = bg2e::base::PlatformTools::documentsPath() /
+            "bg2e Composer" / "libraries" / "default.json";
+        _state->initializeDefault(path);
     }
     catch (const std::exception& error)
     {
@@ -103,7 +105,6 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
     _toolbar.setTitle("Library tools");
     _properties.setTitle("Library Properties");
     _material.setTitle("Material Modifier");
-    _catalog.setTitle("Library Catalog");
     _catalogStatus = std::make_shared<bg2e::ui::StatusItem>();
     _operationStatus = std::make_shared<bg2e::ui::StatusItem>();
     _statusBar.addItem(_catalogStatus);
@@ -166,6 +167,14 @@ void LibraryWorkspace::draw(uint32_t width, uint32_t height)
     }
     const auto session = _state->session();
     _editor.setSession(session);
+    std::string catalogTitle = "Library Catalog";
+    if (session)
+    {
+        const auto path = session->path().u8string();
+        catalogTitle += " - ";
+        catalogTitle.append(reinterpret_cast<const char*>(path.data()), path.size());
+    }
+    _catalog.setTitle(catalogTitle + "###Library Catalog");
     const auto selection = _editor.browser().selection();
     _workspace.setRightPanelVisible(selection.size() == 1 && selection.front()->type() == bg2e::lib::NodeType::Material);
     _workspace.resize(width, height);

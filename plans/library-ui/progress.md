@@ -94,8 +94,12 @@ The user confirmed that all requested interactive checks were correct. This
 completes the [Composer checklist](07-composer-workspaces.md#user-verification-in-composer)
 and the modal and JSON editor verification.
 
-The default-catalog follow-up makes Composer open `library.json` beside the
+The initial default-catalog follow-up made Composer open `library.json` beside the
 executable at startup. Scene and Library share the active edit session, and
 closing an alternate catalog returns to the default. The
 `composer_open_library` probe now covers creation, reopening, shared edits, and
 the default fallback. Only source checks have been run for this follow-up.
+
+Composer now opens `<documents>/bg2e Composer/libraries/default.json` by default.
+See the [Composer guide](../../doc/apps/draw_composer.md) for the current
+location, resource directory, and title bar behavior.

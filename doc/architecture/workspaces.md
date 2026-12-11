@@ -76,9 +76,12 @@ and `composer-library-tools.toolbar`. Switching slots preserves these layouts.
 
 ## Shared catalog session
 
-Composer opens `PlatformTools::applicationPath() / "library.json"` at startup,
-creating an empty catalog with a sibling `library` resource directory on first
-use. Scene's browser and the Library editor use the same live catalog. The
+Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup,
+using `PlatformTools::documentsPath()` to resolve the base directory. On first
+use, it creates an empty catalog with a sibling `default/` resource directory.
+The catalog panel in each workspace displays the active catalog's full path
+in its title bar.
+Scene's browser and the Library editor use the same live catalog. The
 editor persists changes through a single [LibraryEditSession](../api/db/Library.md#edit-session).
 Closing a custom catalog restores the default catalog. Catalog switching and
 scene changes triggered by model insertion or material application use Scene

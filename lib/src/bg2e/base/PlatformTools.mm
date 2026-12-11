@@ -71,4 +71,15 @@ std::filesystem::path PlatformTools::homePath()
     return basePath;
 }
 
+std::filesystem::path PlatformTools::documentsPath()
+{
+    @autoreleasepool
+    {
+        NSURL *documents = [[[NSFileManager defaultManager]
+            URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask] firstObject];
+        const char* path = [documents fileSystemRepresentation];
+        return path && *path ? std::filesystem::path(path) : homePath();
+    }
+}
+
 }

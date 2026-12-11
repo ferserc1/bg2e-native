@@ -38,7 +38,6 @@ SceneWorkspace::SceneWorkspace(const std::shared_ptr<AppDelegate>& delegate,
 {
     _properties.setTitle("Model Properties");
     _sceneProperties.setTitle("Scene");
-    _libraryPanel.setTitle("Library");
     _workspace.leftPanelSize().min = 300;
     auto& browser = libraryBrowser();
     browser.setShowHidden(true);
@@ -415,6 +414,14 @@ void SceneWorkspace::draw(uint32_t width, uint32_t height)
         _saveStatus->setText("Ready");
     }
     _importStatusItem->setText(delegate->importStatus());
+    std::string libraryTitle = "Library";
+    if (const auto session = _library->session())
+    {
+        const auto path = session->path().u8string();
+        libraryTitle += " - ";
+        libraryTitle.append(reinterpret_cast<const char*>(path.data()), path.size());
+    }
+    _libraryPanel.setTitle(libraryTitle + "###Library");
     _workspace.draw();
     _settings->graphics().draw();
     _debugWindow.draw();

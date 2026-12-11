@@ -113,6 +113,7 @@ namespace fs = std::filesystem;
 
 void createDefaultLibrary(const fs::path& file)
 {
+    fs::create_directories(file.parent_path());
     if (fs::symlink_status(file).type() != fs::file_type::not_found)
     {
         return;

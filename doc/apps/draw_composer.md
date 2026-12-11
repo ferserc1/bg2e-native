@@ -32,11 +32,17 @@ a private builder draft through the same viewport. Start with
 published owner. See the [Volume workflow](composer/volume.md) and
 [workspace architecture](../architecture/workspaces.md).
 
-Composer opens `bg2e::base::PlatformTools::applicationPath() / "library.json"`
-at startup. When the file is missing, Composer creates an empty catalog and
-its sibling `library` resource directory. Scene and Library share the active catalog, including edits made in
-Library. In the Library workspace, **File > Close Library** returns to the
-default catalog.
+Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup.
+It resolves `<documents>` through `PlatformTools::documentsPath()`, which falls
+back to the user's home directory if the lookup fails. On first use, Composer
+creates an empty catalog with a sibling `default/` resource directory.
+If you have a `library.json` catalog from an earlier version, open it from its
+original location with **File > Open Library**. Composer does not migrate it
+automatically.
+Scene and Library share the active catalog, including edits made in Library.
+The **Library** panel in Scene and the **Library Catalog** panel in Library
+show the active catalog's full path in their title bars.
+In the Library workspace, **File > Close Library** returns to the default catalog.
 
 In **Scene**, use **Window > Library Panel** to show the catalog below the
 viewport. Open catalogs, insert models, and apply material modifiers to selected

@@ -73,6 +73,10 @@ class BG2E_API PlatformTools {
     static std::filesystem::path pluginPath();
     static std::filesystem::path settingsPath();
     static std::filesystem::path homePath();
+
+    // Returns the user's configured Documents path, falling back to homePath()
+    // if lookup fails. Does not create the directory or check write access.
+    static std::filesystem::path documentsPath();
 };
 
 }

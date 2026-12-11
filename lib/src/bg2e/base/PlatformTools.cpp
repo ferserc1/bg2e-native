@@ -27,6 +27,7 @@
 #include <vector>
 
 #ifdef BG2E_IS_LINUX
+#include <glib.h>
 #include <pwd.h>
 #include <unistd.h>
 #endif
@@ -35,6 +36,9 @@
 
 #include <Windows.h>
 #include <ShlObj_core.h>
+#include <KnownFolders.h>
+
+#include <memory>
 
 #endif
 
@@ -196,6 +200,23 @@ std::filesystem::path bg2e::base::PlatformTools::homePath()
     return home ? fs::path(home) : ".";
 #else
 #error "Unresolved platform"
+#endif
+}
+
+std::filesystem::path bg2e::base::PlatformTools::documentsPath()
+{
+#ifdef BG2E_IS_LINUX
+    const char* documents = g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS);
+    return documents && *documents ? std::filesystem::path(documents) : homePath();
+#else
+    PWSTR documents = nullptr;
+    const auto result = SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &documents);
+    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> path(documents, CoTaskMemFree);
+    if (FAILED(result) || !path || !*path.get())
+    {
+        return homePath();
+    }
+    return std::filesystem::path(path.get());
 #endif
 }
 

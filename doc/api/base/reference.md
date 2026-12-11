@@ -18,7 +18,7 @@ Each documentation page uses the same filename as its public header.
 | `TextRasterizer, TextLayout, TextRasterization` | [TextRasterizer](TextRasterizer.md) | Logical layout and bounded RGBA coverage. |
 | `TextTextureGenerator, createTextTexture` | [TextTextureGenerator](TextTextureGenerator.md) | Cached independent procedural source. |
 | `Joint, LinkJoint` | [Joint](Joint.md) | Serializable articulated transforms. |
-| `PlatformTools` | [PlatformTools](PlatformTools.md) | Platform and application resource paths. |
+| `PlatformTools` | [PlatformTools](PlatformTools.md) | Platform identification, application paths, and [the user's Documents directory](PlatformTools.md#documentspath). |
 | `Log` | [Log](Log.md) | Stream-based diagnostic output. |
 | `Timeout` | [Timeout](Timeout.md) | Polled delayed and repeating callbacks. |
 | `CpuProfiler, CpuProfileScope, CpuProfileCollection` | [CpuProfile](CpuProfile.md) | Timing collection, scopes, recording, and CPU transport. |
