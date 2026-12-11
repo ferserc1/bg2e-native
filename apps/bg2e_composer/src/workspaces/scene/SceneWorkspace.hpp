@@ -97,7 +97,7 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     bg2e::ui::Window _sceneProperties;
     bg2e::ui::Window _libraryPanel;
     uint64_t _boundGeneration = UINT64_MAX;
-    uint32_t _highlight = 2;
+    uint32_t _highlight;
     std::weak_ptr<AppDelegate> _delegate;
     std::shared_ptr<common::SettingsWindows> _settings;
     bg2e::ui::Performance _performance;

@@ -439,27 +439,27 @@ void AppDelegate::environmentPreset(const std::filesystem::path& path, bool save
 
 void AppDelegate::setHighlight(float intensity)
 {
-    enqueueCpuValueUpdate(rendererGeneration(), [this, weak = weak_from_this(), intensity](auto&)
+    const auto apply = [weak = weak_from_this(), intensity]
     {
-        auto owner = weak.lock();
-        if (!owner)
+        if (auto owner = weak.lock())
         {
-            return;
+            owner->_overlay->setOutlineEnabled(false);
+            owner->_overlay->setLineIntensity(intensity);
         }
-        _overlay->setOutlineEnabled(false);
-        _overlay->setLineIntensity(intensity);
-    });
+    };
+    enqueueCpuValueUpdate(rendererGeneration(), [apply](auto&) { apply(); }, apply);
 }
 
 void AppDelegate::setOutlineHighlight()
 {
-    enqueueCpuValueUpdate(rendererGeneration(), [weak = weak_from_this()](auto&)
+    const auto apply = [weak = weak_from_this()]
     {
         if (auto owner = weak.lock())
         {
             owner->_overlay->setOutlineEnabled(true);
         }
-    });
+    };
+    enqueueCpuValueUpdate(rendererGeneration(), [apply](auto&) { apply(); }, apply);
 }
 
 void AppDelegate::setOutlineAppearance(int thickness, const glm::vec4& color)

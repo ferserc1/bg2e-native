@@ -22,6 +22,7 @@
 #include "../common/SettingsWindows.hpp"
 #include "../common/WorkspaceSlots.hpp"
 
+#include <bg2e/app/PreferencesStore.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 
 #include <bg2e/ui/Text.hpp>
@@ -31,10 +32,44 @@
 #include <utility>
 
 namespace bg2e_composer::workspaces::scene {
+namespace {
+
+constexpr char scenePreferencesScope[] = "draw.bg2e_composer.scene";
+constexpr char selectionHighlightKey[] = "selectionHighlight";
+
+struct SelectionHighlight {
+    const char* preference;
+    float lineIntensity;
+};
+
+constexpr SelectionHighlight highlightModes[]{
+    {nullptr, 0.0f},
+    {"wireframe-low", 0.25f},
+    {"wireframe-medium", 0.8f},
+    {"wireframe-high", 1.0f},
+    {"outline", 0.0f}
+};
+constexpr uint32_t outlineHighlight = std::size(highlightModes) - 1;
+
+void applyHighlight(AppDelegate& delegate, uint32_t mode)
+{
+    if (mode == outlineHighlight)
+    {
+        delegate.setOutlineHighlight();
+    }
+    else
+    {
+        delegate.setHighlight(highlightModes[mode].lineIntensity);
+    }
+}
+
+}
+
 
 SceneWorkspace::SceneWorkspace(const std::shared_ptr<AppDelegate>& delegate,
     const std::shared_ptr<common::SettingsWindows>& settings)
-    : _library(std::make_shared<command::library::LibraryBrowserState>()), _delegate(delegate), _settings(settings)
+    : _library(std::make_shared<command::library::LibraryBrowserState>()),
+      _highlight(outlineHighlight), _delegate(delegate), _settings(settings)
 {
     _properties.setTitle("Model Properties");
     _sceneProperties.setTitle("Scene");
@@ -73,6 +108,21 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
     uint32_t width, uint32_t height)
 {
     _ui = session;
+    const auto& preferences = bg2e::app::PreferencesStore::instance().preferences(scenePreferencesScope);
+    const auto savedHighlight = preferences.get(selectionHighlightKey, std::string{"outline"});
+    _highlight = outlineHighlight;
+    for (uint32_t mode = 1; mode < std::size(highlightModes); ++mode)
+    {
+        if (savedHighlight == highlightModes[mode].preference)
+        {
+            _highlight = mode;
+            break;
+        }
+    }
+    if (auto delegate = _delegate.lock())
+    {
+        applyHighlight(*delegate, _highlight);
+    }
     initDrawableBrowser();
     const auto weakResourcesDelegate = _delegate;
     _sceneResources.configure([weakResourcesDelegate]() -> const bg2e::db::SceneResourceAnalysis*
@@ -294,18 +344,15 @@ void SceneWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
 
 void SceneWorkspace::cycleSelectionHighlight()
 {
-    constexpr float levels[]{0, 0.25f, 0.8f, 1};
-    constexpr uint32_t outline = std::size(levels);
-    _highlight = (_highlight + 1) % (outline + 1);
     if (auto delegate = _delegate.lock())
     {
-        if (_highlight == outline)
+        _highlight = (_highlight + 1) % std::size(highlightModes);
+        applyHighlight(*delegate, _highlight);
+        if (const auto* visibleMode = highlightModes[_highlight].preference)
         {
-            delegate->setOutlineHighlight();
-        }
-        else
-        {
-            delegate->setHighlight(levels[_highlight]);
+            auto& preferences = bg2e::app::PreferencesStore::instance().preferences(scenePreferencesScope);
+            preferences.set(selectionHighlightKey, visibleMode);
+            preferences.save();
         }
     }
 }
