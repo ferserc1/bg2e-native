@@ -55,7 +55,13 @@ transformed visible geometry filtering using geo::MeshPNUUT. ResizeViewportVisit
 retains generic extent conversion and graphics-free component callbacks, alongside
 Find/Update/Input/Transform visitors. Render traversal/bindings live in draw.
 
-- [Component issues and reversible fixes](ComponentIssues.md)
+## Component compatibility
+
+Allow incompatible components to coexist on a node. Each component detects
+conflicts during inspection and supplies a warning and a suggested solution
+for its own inspector section. Node attachment and editor add commands must
+not check compatibility or reject an addition because of a conflict.
+See [Component issues and reversible fixes](ComponentIssues.md).
 
 ## Shared drawable resources
 

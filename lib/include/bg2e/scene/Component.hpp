@@ -105,8 +105,9 @@ class BG2E_API Component : public std::enable_shared_from_this<Component> {
     {
     }
 
-    // Queries never modify nodes or realize resources. Compatibility is
-    // directional: only the declaring component receives the reported issue.
+    // Each component declares its own conflicts during inspection. Supply a
+    // message and a resolution hint for this component's inspector section.
+    // Never use these read-only queries to gate attachment or load resources.
     virtual std::optional<ComponentIssue> checkCompatibility(const Component& other) const;
     virtual void collectDependencyIssues(const ComponentValidationContext& context,
         std::vector<ComponentIssue>& issues) const;

@@ -15,6 +15,20 @@ being the component's current owner. `Warning` describes problematic, ambiguous
 or undefined behavior; `Error` describes an unavailable essential dependency.
 Neither severity changes `Node::addComponent()` or blocks serialization.
 
+## Where compatibility is checked
+
+Each component owns its compatibility rules. Implement `checkCompatibility()`
+to describe the conflict in `message` and suggest a concrete solution in `help`.
+Use `collectDependencyIssues()` for missing prerequisites.
+
+The component editor must allow incompatible components to be added. Do not
+run these queries when building the picker, attaching a component, or processing
+an add command. During inspection, [ComponentInspector](../ui/Reflection_Widgets.md#componentinspector)
+calls `validateNodeComponents()` on the current node. It shows the message,
+suggested solution and any fix buttons inside the declaring component's section.
+The collapsed header shows issue counts. Once the conflict is resolved, the
+next inspection clears the warning.
+
 Compatibility is directional. The validator evaluates each ordered pair, and
 attributes the result to the declaring component. Text reports its overlap with
 another Drawable; Drawable does not know about Text. Inheritance itself never

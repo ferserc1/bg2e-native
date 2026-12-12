@@ -91,11 +91,29 @@ without unsafe casts. The normal depth limit and read-only behavior also apply.
 
 ## `ComponentInspector`
 
+### Adding components and displaying issues
+
+**Add Component** opens a searchable dialog with the search field focused.
+Type part of a display name or type name to filter the list. The first match
+is selected. Use the arrow keys and Enter, click a row and choose **Add**, or
+double-click a row. Escape and **Cancel** close the dialog without changes.
+
+The picker lists reflected types with registered factories and excludes types
+already attached to the node. It never filters or blocks a type because it
+conflicts with another component. Keep compatibility checks out of
+`onAddRequested` handlers as well.
+
+Each component detects its own [compatibility issues](../scene/ComponentIssues.md)
+during inspection. The inspector shows the warning and suggested solution in
+that component's section, above its properties. For example, adding **Text**
+to a node with **Drawable** leaves both attached. Expand **Text** to see why
+they overlap and how to separate them.
+
 ### Queued application intent mode
 
 The default inspector still edits production components directly and uses the
-existing safe removal path. Draw Composer reuses the same Add Component/dropdown
-and collapsible Remove headers with three optional callbacks:
+existing safe removal path. Composer uses the shared picker and component
+headers. Applications can customize the inspector with these callbacks:
 
 - `onAddRequested(std::function<void(const std::string&)>)`: receives a registered
   type name instead of constructing/attaching it during UI drawing.
@@ -113,7 +131,8 @@ draw callbacks and clear callbacks before app teardown.
 
 The inspector iterates `node->orderedComponents()`, resolves each component's
 `TypeInfo`, and delegates fields and actions to `ReflectionWidget`. Components
-without reflection metadata are still listed and removable. Removal is deferred
+with registered metadata remain visible even if they expose no editable
+properties. The inspector skips unregistered types. Removal is deferred
 until iteration has finished. `setNode(nullptr)` draws `No selection`.
 
 `onChanged()` fires once for an accepted property change or component removal.

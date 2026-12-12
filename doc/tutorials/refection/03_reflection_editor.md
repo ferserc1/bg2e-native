@@ -544,6 +544,11 @@ by display name, so the two menus need not have identical ordering.
 checks again for duplicates because the built-in window may have added the same
 component between the click and execution.
 
+Keep compatibility checks out of the list and the queued operation. Allow
+conflicting components to be added. Each component declares its own
+[compatibility issues](../../api/scene/ComponentIssues.md). The built-in
+inspector displays the warning and suggested solution in its section.
+
 Removal is also queued, rather than performed inside the `orderedComponents()`
 loop. Removing while iterating could invalidate the traversal. The component
 capture keeps it alive until the operation can check membership and remove it.

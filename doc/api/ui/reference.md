@@ -636,9 +636,14 @@ a visible label. Object and polymorphic object properties recurse safely.
 | Method | Description |
 |--------|-------------|
 | `void setNode(scene::Node*)` / `scene::Node* node() const` | Node to inspect (`nullptr` ⇒ "No selection"). |
-| `void draw()` | Collapsing header per component (display name from `TypeInfo`, fallback `typeName()`), reflected properties + actions, and a right-aligned **Remove** button per component (deferred until after iteration). |
+| `void draw()` | Searchable **Add Component** dialog and collapsible sections with issues, properties, actions and **Remove**. |
+| `void onAddRequested(std::function<void(const std::string&)>)` | Receives the selected type name for application-managed attachment. Keep compatibility checks out of this callback. |
 | `void onChanged(std::function<void()>)` | Fired on property change or component removal. |
 | `void onResourceChanged(ResourceChangedCallback)` | Called for a changed top-level Resource; accepts (`true`) or rolls back (`false`) before `onChanged`. |
+
+The editor allows incompatible components to be added. Each component
+[reports its own conflicts](../scene/ComponentIssues.md) during inspection.
+Its section shows the warning and a suggested solution.
 
 ### `ResourcePicker`
 

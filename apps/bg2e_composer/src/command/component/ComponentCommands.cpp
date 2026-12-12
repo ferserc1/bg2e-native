@@ -24,7 +24,6 @@
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
-#include <cstdio>
 #include <algorithm>
 #include <stdexcept>
 #include <typeinfo>
@@ -257,6 +256,8 @@ CommandResult EditMembership::execute() noexcept
         {
             return {CommandStatus::Rejected, "Replacement must retain the concrete component type"};
         }
+        // Enforce unique membership only. Distinct types may conflict and
+        // must still be attached so their own diagnostics can guide the user.
         _before.clear();
         for (const auto& component : node->orderedComponents())
         {
@@ -264,12 +265,6 @@ CommandResult EditMembership::execute() noexcept
             if (component != old && next && component->typeName() == next->typeName())
             {
                 return {CommandStatus::Rejected, "The component type is already attached"};
-            }
-            if (component != old && next && dynamic_cast<bg2e::scene::DrawableRenderComponent*>(component.get()) &&
-                dynamic_cast<bg2e::scene::DrawableRenderComponent*>(next.get()))
-            {
-                std::fprintf(stderr, "A node can own only one drawable; create a child Text/model node.\n");
-                return {CommandStatus::Rejected, "Create a child node for another drawable"};
             }
         }
         _after = _before;

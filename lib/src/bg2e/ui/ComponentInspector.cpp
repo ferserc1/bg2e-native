@@ -27,13 +27,14 @@
 #include <bg2e/ui/Text.hpp>
 #include <bg2e/ui/Group.hpp>
 #include <bg2e/ui/Button.hpp>
-#include <bg2e/ui/Value.hpp>
 
 #include <bg2e/app/MainLoop.hpp>
 
 #include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
+#include <string_view>
 #include <stdexcept>
 #include <memory>
 #include <any>
@@ -62,13 +63,24 @@ struct ComponentOption {
     std::string displayName;
 };
 
-std::vector<ComponentOption> availableComponents(const scene::Node& node)
+bool matchesFilter(std::string_view name, std::string_view filter)
+{
+    return filter.empty() || std::search(name.begin(), name.end(), filter.begin(), filter.end(),
+        [](unsigned char a, unsigned char b)
+        {
+            return std::tolower(a) == std::tolower(b);
+        }) != name.end();
+}
+
+std::vector<ComponentOption> availableComponents(const scene::Node& node, std::string_view filter)
 {
     const auto& reflectionRegistry = reflection::TypeRegistry::get();
     const auto& factoryRegistry = scene::ComponentFactoryRegistry::get();
     const auto& nodeComponents = node.orderedComponents();
     std::vector<ComponentOption> result;
 
+    // Keep incompatible types selectable. Only check registration, duplicate
+    // membership and the user's search here.
     for (const auto& typeName : reflectionRegistry.typeNames())
     {
         if (!factoryRegistry.contains(typeName))
@@ -89,8 +101,11 @@ std::vector<ComponentOption> availableComponents(const scene::Node& node)
         }
 
         const auto* typeInfo = reflectionRegistry.type(typeName);
-        result.push_back({typeName,
-                          typeInfo && !typeInfo->displayName.empty() ? typeInfo->displayName : typeName});
+        const auto& displayName = typeInfo && !typeInfo->displayName.empty() ? typeInfo->displayName : typeName;
+        if (matchesFilter(displayName, filter) || matchesFilter(typeName, filter))
+        {
+            result.push_back({typeName, displayName});
+        }
     }
 
     std::sort(result.begin(), result.end(), [](const ComponentOption& lhs, const ComponentOption& rhs)
@@ -141,9 +156,10 @@ ComponentInspector& ComponentInspector::operator=(const ComponentInspector& othe
         {
             throw std::logic_error("Settle the component interaction before assigning the inspector");
         }
+        _addComponentDialog.close();
         _node = other._node;
         _validationRoot = other._validationRoot;
-        _selectedComponentIndex = other._selectedComponentIndex;
+        _selectedComponentIndex = 0;
         _registryRevision = other._registryRevision;
         _onChanged = other._onChanged;
         _onResourceChanged = other._onResourceChanged;
@@ -167,6 +183,7 @@ void ComponentInspector::setNode(scene::Node* node)
         {
             throw std::logic_error("Settle the component interaction before rebinding");
         }
+        _addComponentDialog.close();
         _node = node;
         _selectedComponentIndex = 0;
         _issueFixFeedback = std::make_shared<std::string>();
@@ -176,6 +193,8 @@ void ComponentInspector::setNode(scene::Node* node)
 
 void ComponentInspector::cancelInteraction()
 {
+    // Opening a modal triggers focus loss and cancels property edits in Composer.
+    // The picker must survive that cancellation.
     if (_editSession)
     {
         _editSession->cancel();
@@ -242,6 +261,100 @@ void ComponentInspector::onActionRequested(ActionIntentHandler handler)
 }
 
 
+std::string ComponentInspector::drawComponentPicker()
+{
+    if (Button::button("Add Component"))
+    {
+        _componentFilter[0] = '\0';
+        _selectedComponentIndex = 0;
+        _addComponentDialog.setTitle("Add Component");
+        const auto em = ImGui::GetFontSize();
+        _addComponentDialog.setSize(static_cast<int>(28 * em), static_cast<int>(24 * em));
+        _addComponentDialog.open();
+    }
+
+    std::string requestedType;
+    _addComponentDialog.draw([&]()
+    {
+        const bool appearing = ImGui::IsWindowAppearing();
+        if (appearing || (!ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)))
+        {
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(-1.0f);
+        const bool edited = ImGui::InputTextWithHint("##filter", "Search components...",
+            _componentFilter, sizeof(_componentFilter));
+
+        const auto options = availableComponents(*_node, _componentFilter);
+        const auto revision = reflection::TypeRegistry::get().revision();
+        const bool reset = appearing || edited || revision != _registryRevision ||
+            _selectedComponentIndex >= options.size();
+        if (reset)
+        {
+            _registryRevision = revision;
+            _selectedComponentIndex = 0;
+        }
+
+        const auto previous = _selectedComponentIndex;
+        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) && _selectedComponentIndex > 0)
+        {
+            --_selectedComponentIndex;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow) && _selectedComponentIndex + 1 < options.size())
+        {
+            ++_selectedComponentIndex;
+        }
+
+        bool confirm = !appearing && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
+        if (ImGui::BeginListBox("##components", ImVec2(-1.0f, -ImGui::GetFrameHeightWithSpacing())))
+        {
+            if (options.empty())
+            {
+                ImGui::TextDisabled(_componentFilter[0] ? "No matching components" : "No components available");
+            }
+            constexpr auto flags = ImGuiSelectableFlags_NoAutoClosePopups | ImGuiSelectableFlags_AllowDoubleClick;
+            for (uint32_t index = 0; index < options.size(); ++index)
+            {
+                const auto& option = options[index];
+                const bool selected = index == _selectedComponentIndex;
+                ImGui::PushID(option.typeName.c_str());
+                if (ImGui::Selectable(option.displayName.c_str(), selected, flags))
+                {
+                    _selectedComponentIndex = index;
+                    confirm = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+                }
+                if (selected && (reset || previous != index))
+                {
+                    const float top = ImGui::GetWindowPos().y;
+                    if (reset || ImGui::GetItemRectMin().y < top)
+                    {
+                        ImGui::SetScrollHereY(0.0f);
+                    }
+                    else if (ImGui::GetItemRectMax().y > top + ImGui::GetWindowHeight())
+                    {
+                        ImGui::SetScrollHereY(1.0f);
+                    }
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndListBox();
+        }
+
+        const bool add = Button::button("Add", false, options.empty());
+        if (Button::button("Cancel", true))
+        {
+            _addComponentDialog.close();
+        }
+        else if ((add || confirm) && !options.empty())
+        {
+            requestedType = options[_selectedComponentIndex].typeName;
+            _addComponentDialog.close();
+        }
+    });
+    return requestedType;
+}
+
 void ComponentInspector::draw()
 {
     if (_editSession)
@@ -258,12 +371,6 @@ void ComponentInspector::draw()
             }
         }
     } scope{_editSession};
-    const auto revision = reflection::TypeRegistry::get().revision();
-    if (_registryRevision != revision)
-    {
-        _registryRevision = revision;
-        _selectedComponentIndex = 0;
-    }
     if (!_node)
     {
         Text::text("No selection");
@@ -274,48 +381,23 @@ void ComponentInspector::draw()
 
     Text::text(_node->name());
 
-    const auto componentOptions = availableComponents(*_node);
-    if (!componentOptions.empty())
+    const auto typeToAdd = drawComponentPicker();
+    if (!typeToAdd.empty())
     {
-        std::vector<std::string> componentNames;
-        componentNames.reserve(componentOptions.size());
-        for (const auto& option : componentOptions)
+        cancelInteraction();
+        if (interactionActive())
         {
-            componentNames.push_back(option.displayName);
+            return;
         }
-
-        if (_selectedComponentIndex >= componentOptions.size())
+        if (_onAddRequested)
         {
-            _selectedComponentIndex = 0;
+            _onAddRequested(typeToAdd);
         }
-
-        if (Button::button("Add Component", false))
+        else if (auto* component = scene::ComponentFactoryRegistry::get().createDefault(typeToAdd))
         {
-            cancelInteraction();
-            if (_editSession && _editSession->active())
-            {
-                return;
-            }
-            if (_onAddRequested)
-            {
-                _onAddRequested(componentOptions[_selectedComponentIndex].typeName);
-            }
-            else
-            {
-                auto* component = scene::ComponentFactoryRegistry::get().createDefault(
-                    componentOptions[_selectedComponentIndex].typeName);
-                if (component)
-                {
-                    _node->addComponent(component);
-                    changed = true;
-                }
-            }
+            _node->addComponent(component);
+            changed = true;
         }
-        Value::comboBox(componentNames, _selectedComponentIndex, "componentType", true, true);
-    }
-    else
-    {
-        Text::text("No components available");
     }
     Text::separator("Components");
 
@@ -324,6 +406,8 @@ void ComponentInspector::draw()
         Text::text(*_issueFixFeedback);
     }
     const auto validationRoot = _validationRoot.lock();
+    // Inspect current membership so each component's warning and help follow
+    // changes made through Add, Remove, undo or redo.
     const auto issues = scene::validateNodeComponents(*_node, validationRoot.get());
     std::function<std::unique_ptr<app::Command>()> pendingFix;
     std::shared_ptr<scene::Component> pendingRemove;

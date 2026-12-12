@@ -68,11 +68,18 @@ therefore defined by reflection metadata rather than a hard-coded component list
 ```
 <name text field>      Node::name()
 [ ] Enabled            Node::enabled()
+[Add Component]        searchable component picker
 > Transform             reflected properties and actions
 > Environment           reflected resource picker
 > Camera                reflected polymorphic projection
 > ...                   every registered component
 ```
+
+Neither `NodeEditor` nor [ComponentInspector](Reflection_Widgets.md#componentinspector)
+checks compatibility when adding a component. The component itself reports
+conflicts during inspection. Expand its section to read the warning and the
+suggested solution. For example, **Text** can be added alongside **Drawable**.
+The overlap warning appears under **Text**.
 
 Gotchas worth knowing:
 

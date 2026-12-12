@@ -122,7 +122,14 @@ nested CPU scopes must not be summed as whole-frame time. See
 
 ## Scene editing
 
-Model Properties on the left edits selected drawable submeshes/materials. Scene on the right contains the hierarchy and node inspector. There is no separate Environment Options panel. Select authored camera, light and Environment nodes to edit them. The registered Add Component dropdown and component Remove controls use the shared inspector. Chain controls edit model joints. Create Node and Create Primitive add children below the selected node or document root; cube, sphere and plane carry editable transforms.
+Model Properties on the left edits selected drawable submeshes/materials. Scene on the right contains the hierarchy and node inspector. There is no separate Environment Options panel. Select authored camera, light and Environment nodes to edit them. Chain controls edit model joints. Create Node and Create Primitive add children below the selected node or document root; cube, sphere and plane carry editable transforms.
+
+Choose **Add Component** and start typing to filter the list. Use the arrow
+keys and Enter or select a row and click **Add**. The editor allows incompatible
+components to be added. Each component detects its own conflicts and displays a
+warning and suggested solution in its section. For example, adding **Text** to
+a node with **Drawable** keeps both components. Expand **Text** to see the
+overlap warning. Move the text to a child node to resolve it.
 
 Shift-click extends selection in the hierarchy, viewport and submesh list. Structural actions use the primary node. Drag reparenting preserves the local transform. A removed Transform is not silently recreated by tools. Scene edits require at least one enabled camera and at most eight enabled authored lights. Only the active camera's authored orbit controller receives viewport input; static cameras still render. Framing and viewpoint analysis require supported controller/parent transforms and report unsupported cases. Floor/fill fixtures start disabled and are excluded from authored output.
 
@@ -134,8 +141,8 @@ Place a node at the desired capture point and add **Environment Capture** in the
 
 ## Text and font authoring
 
-Select the document root in **Window > Scene**, choose **Text Fonts** beside
-**Add Component**, then use **Font declarations > Add bundled Didact Gothic font**
+Select the document root in **Window > Scene**, choose **Add Component**,
+select **Text Fonts** and press Enter. Then use **Font declarations > Add bundled Didact Gothic font**
 below Components. It declares canonical Didact Gothic as `default` when free;
 additional rows use available fontN identifiers. Each row offers identifier,
 typed source path, **Choose font file...**, face index, availability, notice
