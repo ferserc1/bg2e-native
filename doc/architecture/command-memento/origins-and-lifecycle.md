@@ -36,3 +36,7 @@ the generic app core cannot infer a GPU fence.
 `recordSelection` defaults off. When enabled, future selection actions can be
 undone without dirtying authored scene state. Disabling it does not erase
 existing selection entries or change their policy snapshot.
+
+## Preview exclusions
+
+[Simulation](../physics.md#snapshot-and-restoration) owns runtime registrations, solved poses, suspension, platform targets, support contacts, preview transfers and captured input. These produce no document commands, dirty marks or save identities. Entry and exit retain the redo branch even for an already dirty document. Collider display preferences and viewport navigation also stay outside scene history. Opening a document establishes a new baseline.

@@ -93,5 +93,5 @@ analysis, recovery, and cleanup, then refresh the inventory. External
 writers are unsupported during review and execution.
 
 See the [library widgets](../ui/Library_Widgets.md) for UI integration and
-[Composer](../../apps/draw_composer.md#scene-volume-and-library-workspaces)
+[Composer](../../apps/draw_composer.md#scene-volume-library-and-simulation-workspaces)
 for the application workflow.

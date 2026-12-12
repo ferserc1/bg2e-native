@@ -1,0 +1,40 @@
+# CPU physics and Composer Simulation
+
+[API](../api/physics/index.md) · [Scene bindings](../api/scene/index.md#physics-components) · [Walkthrough](../apps/composer/simulation.md)
+
+## Backend boundary
+
+[World.cpp](../../lib/src/bg2e/physics/World.cpp) owns the Jolt adapter. Runtime initializes shared backend services. Each world owns its solver, scratch storage, registrations and clock interval. Immutable shapes can be shared. The CPU path has no graphics device or scene dependency. Public poses use double positions and float rotations. [Build precision](build_and_distribution.md#cpu-physics-distribution) selects backend position storage. Scene matrices, geometry and velocities remain float. Use local origins to keep float conversions small.
+
+A unit is a metre. Time is in seconds, mass in kilograms and angular velocity in radians per second. Collider Euler angles and inspector slope limits use degrees. Coordinates are right-handed. A character stands along local +Y.
+
+## Frames and contacts
+
+[SimulationSession](../../apps/bg2e_composer/src/SimulationSession.cpp) indexes enabled domains in tree order. Each has a separate world, gravity and contact set. Nested domains inherit placement and start a fresh ownership boundary. Translating or rotating a domain carries the entire simulation frame. No inertial forces arise from moving that frame. Keep the ancestry rigid.
+
+A direct child body supplies its local origin and orientation. [Collider resolution](../../lib/src/bg2e/scene/ColliderGeometry.cpp) folds inherited scale, child transforms, offset and rotation into each piece relative to that rigid frame. An unowned piece uses domain coordinates and becomes static unless consumed by a character. A body with several pieces has one center of mass and one contact material. Dynamic objects collide with static and moving bodies in their world. Static pairs need no solve. Coincident surfaces across domain boundaries never interact.
+
+## Scheduling
+
+1. Accumulate elapsed time per active domain at 60 Hz. Limit catch-up to eight ticks per frame. A positive suspension distance pauses beyond the configured radius from the domain origin and resumes at or below 95% of it. Measure from the preview camera to the domain origin. Discard paused time and resume with at most one fresh tick. The occupied visitor pins its nearest domain.
+2. On the caller, reconcile gravity, poses, shape revisions and kinematic targets before a solve. [SimulationBody](../../apps/bg2e_composer/src/SimulationBody.cpp) reuses unchanged pieces. It stages a replacement before retiring the old handle, preserving dynamic velocities and deriving fresh inertia. A failed preparation keeps the previous registration intact.
+3. [SimulationJobs](../../apps/bg2e_composer/src/SimulationJobs.hpp) distributes independent worlds over up to four lanes including the caller. Each lane runs serial `World::step()` calls with private solver jobs. Never read or edit a solving world. The barrier waits for completion even on failure.
+4. Publish solved origins back to preview nodes on the caller, retaining authored scale. Rendering sees the resulting preview. A new session rebuilds ownership after structural edits.
+
+## Character and platform stepping
+
+The application samples look and movement, rotates normalized planar intent by yaw and latches jump on a press. Kinematic targets establish velocity for one fixed step. Preview platform controls interpolate a two-metre displacement along local X or Y over two seconds. An unrenewed target stops on the next step.
+
+The virtual character refreshes contacts against prepared motion. Walkable support contributes point velocity. Takeoff carries that motion into flight once. The solver integrates gravity, handles steps and slopes and refreshes the support state for queries. A jump without support expires. Teleport clears intent and momentum and samples contacts again. The capsule belongs exclusively to this controller.
+
+## Transfers
+
+[DomainTransfer](../../apps/bg2e_composer/src/DomainTransfer.hpp) converts an origin with `inverse(destinationWorld) * sourceWorld * sourcePose`. Rotate both velocities by the relative rotation. Translation of a frame adds no velocity. Stage the destination registration and placement before releasing the source. Roll back failed placement. A transferred dynamic body starts awake even if asleep at departure because previous support contacts belong to the old world.
+
+A visitor keeps its feet in world space. Convert momentum separately from commanded walking, project heading onto the destination horizontal plane, stand along the new +Y and refresh support. Occupancy now pins the destination. An authored rigid body reparent uses a [separate command](command-memento/composer-scene-and-components.md#physics-edits).
+
+## Snapshot and restoration
+
+[SimulationLifecycle](../../apps/bg2e_composer/src/SimulationLifecycle.cpp) settles interactions at a frame boundary. The [evaluated snapshot](../../apps/bg2e_composer/src/EvaluatedSceneSnapshot.cpp) copies enabled state and appearance and leases resident geometry. The original stage remains the document. The preview gets an independent projection and just one camera, the visitor's eyes when present or the active camera otherwise. The deferred renderer selects the first camera it encounters. Invalid frames, unsupported components, projection failures and snapshot warnings reject entry before playback.
+
+Editor writers and [collider overlays](MainLoop_render_draw_gpu.md#collider-outlines) stay out of playback. Stop releases input, drains rendering, retires preview bindings and restores the original scene and camera. Simulation poses never enter save, export, undo or redo. See [workspace history](command-memento/composer-flow.md#workspace-history) and the [regression probe](../../tests/physics/world.cpp).

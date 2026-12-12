@@ -250,6 +250,11 @@ void EditorUi::drawSimulationTools()
     {
         return;
     }
+    if (session.visitor())
+    {
+        Text::text(delegate->_visitorCaptured ? "WASD to walk  |  Right click to release  |  Esc to stop" :
+            "Click the viewport to walk");
+    }
     Button::checkBox("Preview controls", &_showSimulationTools);
     if (!_showSimulationTools)
     {
@@ -288,11 +293,26 @@ void EditorUi::drawSimulationTools()
     {
         action = [index](SimulationSession& s) { s.moveDomain(index, 0, 15); };
     }
-    if (Button::button("Camera back 1 m"))
+    if (auto* visitor = session.visitor())
+    {
+        if (Button::button("Transfer visitor here", false, visitor->parent() == &domain))
+        {
+            action = [index](SimulationSession& s) { s.transfer(*s.visitor(), index); };
+        }
+        if (Button::button("Teleport up 1 m"))
+        {
+            action = [](SimulationSession& s)
+            {
+                const auto feet = glm::dvec3(s.visitor()->transform()->matrix()[3]);
+                s.teleportVisitor(feet + glm::dvec3(0, 1, 0));
+            };
+        }
+    }
+    else if (Button::button("Camera back 1 m"))
     {
         action = [](SimulationSession& s) { s.moveCamera(-1); };
     }
-    if (Button::button("Forward 1 m", true))
+    if (!session.visitor() && Button::button("Forward 1 m", true))
     {
         action = [](SimulationSession& s) { s.moveCamera(1); };
     }
@@ -321,13 +341,16 @@ void EditorUi::drawSimulationTools()
             };
         }
         using Rigid = bg2e::scene::RigidBodyComponent;
-        if (node->getComponent<Rigid>()->settings().mode == Rigid::Mode::Kinematic &&
-            Button::button("Move platform +2 m on X in 2 s"))
+        if (node->getComponent<Rigid>()->settings().mode == Rigid::Mode::Kinematic)
         {
-            action = [body](SimulationSession& s)
+            if (Button::button("Move platform +2 m on X in 2 s"))
             {
-                s.drivePlatform(*s.rigidOwners().at(body));
-            };
+                action = [body](SimulationSession& s) { s.drivePlatform(*s.rigidOwners().at(body)); };
+            }
+            if (Button::button("Raise platform +2 m in 2 s"))
+            {
+                action = [body](SimulationSession& s) { s.raisePlatform(*s.rigidOwners().at(body)); };
+            }
         }
     }
     if (!delegate->_previewMessage.empty())

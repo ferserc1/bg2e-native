@@ -223,6 +223,7 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
 {
     if (_simulation)
     {
+        visitorKey(keyEvent.key(), true);
         return;
     }
     // Capture modifiers before deferring input: they may have been released by
@@ -287,6 +288,7 @@ void AppDelegate::keyUp(const bg2e::app::KeyEvent& keyEvent)
 {
     if (_simulation)
     {
+        visitorKey(keyEvent.key(), false);
         return;
     }
     const auto key = keyEvent.key();
@@ -344,6 +346,18 @@ void AppDelegate::mouseMove(int x, int y)
 
 void AppDelegate::mouseButtonDown(int button, int x, int y)
 {
+    if (_simulation)
+    {
+        if (button == 0)
+        {
+            captureVisitor();
+        }
+        else if (button == 2)
+        {
+            releaseVisitor();
+        }
+        return;
+    }
     queueInput([this, button, x, y]
     {
         if (volumeSessionActive())

@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
 #include <bg2e/scene/Chain.hpp>
 #include <bg2e/scene/ChainJoint.hpp>

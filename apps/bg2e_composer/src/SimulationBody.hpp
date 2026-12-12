@@ -38,6 +38,7 @@ public:
     void publish();
     void transfer(bg2e::physics::World& destination, std::shared_ptr<bg2e::scene::Node> parent);
     void drivePlatform();
+    void drivePlatform(glm::vec3 travel);
     void advancePlatform();
 
     bg2e::scene::Node& owner() const

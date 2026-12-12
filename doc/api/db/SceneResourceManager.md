@@ -108,3 +108,7 @@ For the file references emitted by drawable components and BG2 materials, see th
 
 For a catalog and its sibling resource directory, see
 [LibraryResourceManager](Library.md#resource-analysis-and-cleanup).
+
+## Inline collision data
+
+The [physics components](DrawableSceneFormat.md#physics-components) and builder recipe add no file dependencies. Keep generated collision triangles in the JSON even for collider-only nodes. A manual mesh collider can use its node's drawable, whose model and textures follow the ordinary resource scan.

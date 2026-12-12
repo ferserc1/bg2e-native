@@ -282,10 +282,8 @@ void SimulationBody::transfer(bg2e::physics::World& destination, std::shared_ptr
     const auto candidate = destination.createBody(settings);
     try
     {
-        if (!state.active && settings.motion == bg2e::physics::Motion::Dynamic && settings.allowSleep)
-        {
-            destination.setAwake(candidate, false);
-        }
+        // The source contacts no longer exist. Keep the new dynamic body
+        // awake until the destination solver has evaluated its support.
         // Allocation, validation and cycle detection precede atomic placement.
         std::vector<Node::ChildList> lists;
         lists.reserve(2);
@@ -307,11 +305,16 @@ void SimulationBody::transfer(bg2e::physics::World& destination, std::shared_ptr
 
 void SimulationBody::drivePlatform()
 {
+    drivePlatform({2, 0, 0});
+}
+
+void SimulationBody::drivePlatform(glm::vec3 travel)
+{
     if (!_owner->getComponent<RigidBody>() || _settings.mode != RigidBody::Mode::Kinematic)
     {
         throw std::invalid_argument("Choose a kinematic platform");
     }
-    _travel = {2, 0, 0};
+    _travel = travel;
     _travelSeconds = 2;
 }
 

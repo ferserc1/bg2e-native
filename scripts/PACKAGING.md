@@ -289,3 +289,7 @@ This builds the normal Release folder and tarball, then creates
 Composer, assets and shaders share the image's `usr/bin` directory. Dependencies
 are collected on the build host. Target machines need a compatible architecture,
 glibc and C++ runtime, and a working Vulkan driver.
+
+## CPU physics
+
+The engine privately links static Jolt. Include `licenses/jolt/LICENSE` in distributed packages. Both shell and PowerShell standalone creation and library update scripts copy the license. The [build notes](../doc/architecture/build_and_distribution.md#cpu-physics-distribution) cover precision and symbol visibility.

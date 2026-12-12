@@ -68,3 +68,7 @@ instance states, reconciled by submesh index. Replay restores the same identity,
 native versions, original definitions, instance materials and selection. Failure
 before admission leaves the scene intact; failed compensation faults history as
 in other geometry commands. See [resource architecture](../drawable_caches_and_instances.md).
+
+## Volume publication
+
+[Volume](../../apps/composer/volume.md#output) keeps destination, collision choice and operand edits in private draft history. Apply or a successful changed save records one Scene operation. Replay restores recipe, generated component membership, collision surface, visual resource versions, instance appearance and export paths together. A failed save rolls back the proposed publication and leaves the draft available. Remove a generated collider by changing the builder destination. Manual collider edits use ordinary [component commands](composer-scene-and-components.md#physics-edits).

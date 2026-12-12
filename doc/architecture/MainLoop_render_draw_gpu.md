@@ -712,3 +712,11 @@ backend and presentation. The chooser destroys it before its temporary ImGui
 context and restores any previous context. `gpu::drawableSize` owns Vulkan/Metal
 pixel-size queries used by DrawGraphicsExecution. See
 [GPU native GUI/window bridges](../api/gpu/Gui_bridges.md) for ownership and limits.
+
+## Collider outlines
+
+Composer enables [GizmoAndSelectionRenderer](../api/manipulation/reference.md#collider-outlines) on the editing viewport. [DrawOverlays](../../lib/src/bg2e/manipulation/DrawOverlays.cpp) traverses enabled nodes independently of drawable submission and picking. The clip transform is `viewProjection * nodeWorld * colliderTransform`. The [shared transform](../../lib/src/bg2e/scene/ColliderTransform.hpp) supplies offset and rotation. The node matrix contributes inherited scale once.
+
+[ColliderOutline](../../lib/src/bg2e/manipulation/ColliderOutline.hpp) emits box edges, sphere circles, cylinder rings and sides, and capsule profiles. For hulls and meshes it outlines the local bounding box transformed into the scene. The box rotates with its owner. Bounds come from the baked surface or indexed CPU vertices with local submesh transforms. Mesh identity, geometry revision and submesh matrices govern reuse.
+
+Clip in homogeneous coordinates before perspective division. Expand each surviving segment in final output pixels so zoom and internal render scale preserve the requested width. [OverlayPass](../../lib/src/bg2e/draw/pipeline/OverlayPass.cpp) uses per-slot stroke storage and a lazily created pipeline after selection highlights and before handles. [Simulation](physics.md#snapshot-and-restoration) hides these strokes until the editor view returns.

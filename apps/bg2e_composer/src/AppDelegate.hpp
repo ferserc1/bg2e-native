@@ -83,7 +83,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     bool mouseInputCaptured() const override
     {
-        return (_volume && (_volume->gesture.active() || _volume->handleDrag)) || (_selection && _selection->sceneInputBlocked());
+        return _visitorCaptured || (_volume && (_volume->gesture.active() || _volume->handleDrag)) || (_selection && _selection->sceneInputBlocked());
     }
     void focusLost() override;
     void keyDown(const bg2e::app::KeyEvent& keyEvent) override;
@@ -562,6 +562,14 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::shared_ptr<workspaces::volume::PreviewOverlay> _volumeOverlay;
 
     bool workspaceTransitionIdle() const;
+    void captureVisitor();
+    void releaseVisitor();
+    void visitorKey(bg2e::app::KeyEvent::Key key, bool pressed);
+    void updateVisitor();
+    bool _visitorCaptured = false;
+    bool _jumpPending = false;
+    std::unordered_map<bg2e::app::KeyEvent::Key, bool> _visitorKeys;
+
     bool startSimulation();
     void stopSimulation();
     void releaseSimulation();

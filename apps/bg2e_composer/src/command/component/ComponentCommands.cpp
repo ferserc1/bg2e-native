@@ -16,6 +16,8 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "ComponentCommands.hpp"
 
@@ -174,6 +176,8 @@ EditMembership::EditMembership(std::shared_ptr<StageScene> stage,
         const auto* changed = original ? original.get() : replacement.get();
         const bool physicsEdit = dynamic_cast<const bg2e::scene::ColliderComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::RigidBodyComponent*>(changed) ||
+            dynamic_cast<const bg2e::scene::CharacterControllerComponent*>(changed) ||
+            dynamic_cast<const bg2e::scene::FirstPersonControllerComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::PhysicsDomainComponent*>(changed);
         for (const auto& component : owner->orderedComponents())
         {

@@ -22,7 +22,11 @@ bg2e_add_jolt()
 add_library(bg2e_physics OBJECT src/bg2e/physics/World.cpp)
 target_include_directories(bg2e_physics PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include" ${VULKAN_INCLUDE_PATH})
 target_link_libraries(bg2e_physics PRIVATE Jolt::Jolt)
-set_target_properties(bg2e_physics PROPERTIES POSITION_INDEPENDENT_CODE ON VISIBILITY_INLINES_HIDDEN ON)
+# Inline data from backend headers is instantiated in the adapter as well as Jolt.
+set_target_properties(bg2e_physics PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON)
 if(WIN32)
     # These objects are part of the engine DLL. Match common.hpp's export convention.
     target_compile_definitions(bg2e_physics PRIVATE _WINDLL)

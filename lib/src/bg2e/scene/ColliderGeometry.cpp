@@ -16,6 +16,8 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include "ColliderTransform.hpp"
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
@@ -274,6 +276,135 @@ RigidBodyComponent* ColliderComponent::bodyOwner() const
 bool ColliderComponent::usesMesh() const
 {
     return _settings.kind == Kind::ConvexHull || _settings.kind == Kind::TriangleMesh;
+}
+
+physics::CharacterSettings CharacterControllerComponent::configuration() const
+{
+    auto* root = ownerNode();
+    if (!root || !root->parent() || !root->parent()->getComponent<PhysicsDomainComponent>() ||
+        root->getComponent<PhysicsDomainComponent>())
+    {
+        throw std::invalid_argument("Place the character directly under a physics domain");
+    }
+    const auto frame = split(local(*root));
+    const glm::vec3 up(0, 1, 0);
+    if (glm::distance(frame.scale, glm::vec3(1)) > 1e-5f ||
+        glm::distance(frame.pose.orientation * up, up) > 1e-5f)
+    {
+        throw std::invalid_argument("Use only translation and yaw on the character root");
+    }
+    physics::CharacterSettings result;
+    result.maxSlopeDegrees = _settings.maxSlopeDegrees;
+    result.stepHeight = _settings.stepHeight;
+    result.jumpSpeed = _settings.jumpSpeed;
+    bool found = false;
+    const auto visit = [&](auto&& recurse, Node& node, glm::mat4 matrix) -> void
+    {
+        if (node.getComponent<RigidBodyComponent>())
+        {
+            throw std::invalid_argument("A character cannot also own a rigid body");
+        }
+        if (auto* collider = node.getComponent<ColliderComponent>())
+        {
+            const auto& settings = collider->settings();
+            if (found || settings.kind != Kind::Capsule)
+            {
+                throw std::invalid_argument("A character requires exactly one capsule and no other colliders");
+            }
+            for (auto* parent = &node; parent != root; parent = parent->parent())
+            {
+                if (parent->camera() && root->getComponent<FirstPersonControllerComponent>())
+                {
+                    throw std::invalid_argument("Keep the capsule outside the moving camera branch");
+                }
+            }
+            const auto part = split(matrix * detail::colliderTransform(settings));
+            result.capsule = std::get<physics::Capsule>(primitive(settings, part.scale));
+            if (glm::distance(part.pose.orientation * up, up) > 1e-5f ||
+                glm::distance(part.pose.position, glm::dvec3(0, result.capsule.height * 0.5, 0)) > 1e-4)
+            {
+                throw std::invalid_argument("Center the upright capsule half its height above the character feet");
+            }
+            found = true;
+        }
+        for (const auto& child : node.children())
+        {
+            if (!child->disabled() && !child->getComponent<PhysicsDomainComponent>())
+            {
+                recurse(recurse, *child, matrix * local(*child));
+            }
+        }
+    };
+    visit(visit, *root, glm::mat4(1));
+    if (!found)
+    {
+        throw std::invalid_argument("Missing enabled character capsule");
+    }
+    return result;
+}
+
+Node* FirstPersonControllerComponent::eyes() const
+{
+    auto* root = ownerNode();
+    if (!root || !root->getComponent<CharacterControllerComponent>())
+    {
+        throw std::invalid_argument("Add First Person Controller to a character root");
+    }
+    Node* camera = nullptr;
+    for (const auto& child : root->children())
+    {
+        if (!child->disabled() && child->camera())
+        {
+            if (camera || !child->camera()->projection() || child->getComponent<PhysicsDomainComponent>())
+            {
+                throw std::invalid_argument("Use one camera child with a projection inside the character domain");
+            }
+            camera = child.get();
+        }
+    }
+    if (!camera || !camera->transform() || !(local(*camera)[3].y > 0))
+    {
+        throw std::invalid_argument("Add a camera child at positive eye height");
+    }
+    if (std::abs(local(*camera)[3].x) > 1e-5f || std::abs(local(*camera)[3].z) > 1e-5f)
+    {
+        throw std::invalid_argument("Center the eyes above the character feet");
+    }
+    const auto frame = split(local(*camera));
+    if (glm::distance(frame.scale, glm::vec3(1)) > 1e-5f ||
+        glm::distance(frame.pose.orientation * glm::vec3(1, 0, 0), glm::vec3(1, 0, 0)) > 1e-5f)
+    {
+        throw std::invalid_argument("Use only translation and pitch on the eye camera");
+    }
+    return camera;
+}
+
+void CharacterControllerComponent::collectDependencyIssues(const ComponentValidationContext&,
+    std::vector<ComponentIssue>& issues) const
+{
+    try
+    {
+        configuration();
+    }
+    catch (const std::invalid_argument& error)
+    {
+        issues.push_back({"physics.character", ComponentIssueSeverity::Error, error.what(),
+            "Use a domain child with a capsule of height 1.8 m, radius 0.3 m and Y offset 0.9 m."});
+    }
+}
+
+void FirstPersonControllerComponent::collectDependencyIssues(const ComponentValidationContext&,
+    std::vector<ComponentIssue>& issues) const
+{
+    try
+    {
+        eyes();
+    }
+    catch (const std::invalid_argument& error)
+    {
+        issues.push_back({"physics.eyes", ComponentIssueSeverity::Error, error.what(),
+            "Place a camera directly below the character at eye height."});
+    }
 }
 
 glm::mat4 ColliderComponent::relativeMatrix() const

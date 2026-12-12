@@ -24,13 +24,15 @@ Open **Window > Settings > User Interface** and scroll to **Selection Outline**
 to set **Thickness** (1–8 output pixels) and **Color** (RGBA). Changes are
 saved for the next launch. **Load defaults** restores a 1 px amber outline.
 
-## Scene, Volume, and Library workspaces
+## Scene, Volume, Library and Simulation workspaces
 
 **Scene** edits the published document and its materials. **Volume** edits
 a private builder draft through the same viewport. Start with
-**Create Node > Create Volume** or open **Geometry Builder > Edit Volume** on a
+**Create Node > Volume** or open **Geometry Builder > Edit Volume** on a
 published owner. See the [Volume workflow](composer/volume.md) and
 [workspace architecture](../architecture/workspaces.md).
+
+**Simulation** runs a disposable copy. Use **Window > Workspace > Simulation** to enter and **Escape** to stop. See the [drop test, first-person controls and workshop fixture](composer/simulation.md). Configure [collider outlines](../api/ui/Settings_Windows.md#collider-outlines) in **Window > Settings > User Interface**. They disappear during playback.
 
 Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup.
 It resolves `<documents>` through `PlatformTools::documentsPath()`, which falls
@@ -94,7 +96,7 @@ workspace's default appearance and buttons. Scene starts with **Create Cube**,
 **Create Plane**, **Create Sphere**, and **Create Volume** on the left, followed
 by a separator and **Instance from selected owner**. The right side starts
 with **Model Properties**, **Scene**, and **Library Panel**, followed by a separator and
-**UV and Lightmap Baker...**. Volume defaults to **Cancel** and **Apply**.
+**UV and Lightmap Baker...**. Volume defaults to **Cancel** and **Apply**. Simulation offers **Stop Simulation**.
 When the window is too narrow to fit the active layout, **More Tools** exposes
 the remaining actions. See [toolbar customization](../api/ui/Toolbar_and_StatusBar.md#toolbar-customization).
 
@@ -194,7 +196,7 @@ Unregistered/untyped or malformed component entries warn and are skipped; subseq
 recoverable drawable resource failures, retains their references and reports an
 aggregate warning; unrelated component errors retain their existing contracts. Typed save omits skipped representations; [raw JSON IO](../api/db/SceneReferences.md) preserves them.
 
-Save/Save As uses the Name/Name.json layout and [complete resource IO](../api/db/DrawResourceIO.md), copying assigned image sources once per filename and exporting assigned GPU-only 2D images as PNG/HDR mip zero. Runtime placeholders are not saved; authored mip chains are not exported. Keep the document and resources together. Reference-only save does not export pixels. Export Selected Model(s) writes directly selected models and joints without descendants or node placement; each item commits separately, so earlier exports survive a later failure.
+File > Open selects the containing `Name` folder. Save/Save As uses the `Name/Name.json` layout and [complete resource IO](../api/db/DrawResourceIO.md), copying assigned image sources once per filename and exporting assigned GPU-only 2D images as PNG/HDR mip zero. Runtime placeholders are not saved; authored mip chains are not exported. Keep the document and resources together. Reference-only save does not export pixels. Export Selected Model(s) writes directly selected models and joints without descendants or node placement; each item commits separately, so earlier exports survive a later failure.
 
 ## Integrated scene baking
 

@@ -3,6 +3,8 @@
 For JSON fields and the BG2 dependency chain, see the
 [drawable scene format](../api/db/DrawableSceneFormat.md).
 
+- [Physics and Simulation](physics.md) covers fixed steps, transfer, preview ownership and restoration.
+
 - [Exclusive operations with progress in Composer](composer_blocking_operations.md) covers scene opening, environment export and GPU polling between presentations.
 
 - [Workspaces in Composer](workspaces.md), [shared catalog session](workspaces.md#shared-catalog-session), and [geometry builder architecture](geometry_builder.md).

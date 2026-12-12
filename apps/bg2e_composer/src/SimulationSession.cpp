@@ -16,8 +16,11 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include "SimulationSession.hpp"
 #include "SimulationJobs.hpp"
+#include "DomainTransfer.hpp"
 #include "EvaluatedSceneSnapshot.hpp"
 #include "command/SceneRetention.hpp"
 
@@ -35,10 +38,12 @@ namespace {
 
 using Node = bg2e::scene::Node;
 using DomainComponent = bg2e::scene::PhysicsDomainComponent;
+using Controller = bg2e::scene::CharacterControllerComponent;
+using FirstPerson = bg2e::scene::FirstPersonControllerComponent;
 using Collider = bg2e::scene::ColliderComponent;
 using RigidBody = bg2e::scene::RigidBodyComponent;
 
-void validateSource(Node& node)
+void validateSource(Node& node, Node*& eyes)
 {
     if (node.disabled())
     {
@@ -62,6 +67,18 @@ void validateSource(Node& node)
             throw std::invalid_argument(error);
         }
     }
+    if (auto* controller = node.getComponent<Controller>())
+    {
+        controller->configuration();
+    }
+    if (auto* input = node.getComponent<FirstPerson>())
+    {
+        if (eyes)
+        {
+            throw std::invalid_argument("Enable only one first-person visitor");
+        }
+        eyes = input->eyes();
+    }
     if (auto* body = node.getComponent<RigidBody>())
     {
         body->frame();
@@ -72,7 +89,7 @@ void validateSource(Node& node)
     }
     for (const auto& child : node.children())
     {
-        validateSource(*child);
+        validateSource(*child, eyes);
     }
 }
 
@@ -84,8 +101,11 @@ SimulationSession::SimulationSession(std::shared_ptr<Node> root) : authored(std:
     {
         throw std::invalid_argument("Simulation requires an active scene root");
     }
-    validateSource(*authored);
-    auto* camera = authored->scene()->mainCamera();
+    Node* visitorEyes = nullptr;
+    validateSource(*authored, visitorEyes);
+    // RendererDeferred takes the first camera in traversal order. Publish
+    // exactly one camera even when the editor camera precedes the visitor.
+    auto* camera = visitorEyes ? visitorEyes->camera() : authored->scene()->mainCamera();
     if (!camera || !camera->projection())
     {
         throw std::invalid_argument("Simulation requires an active camera");
@@ -124,7 +144,7 @@ SimulationSession::SimulationSession(std::shared_ptr<Node> root) : authored(std:
     // Traverse in authoring order, including nested domains. Only the local
     // gravity enters the solver. Domain-to-scene transport stays in the graph.
     const auto bind = [&](auto&& visit, Node& source, size_t domainIndex,
-                          SimulationBody* owner) -> void
+                          SimulationBody* owner, bool character) -> void
     {
         if (source.disabled())
         {
@@ -139,6 +159,23 @@ SimulationSession::SimulationSession(std::shared_ptr<Node> root) : authored(std:
             _domains.push_back({copy, std::make_unique<bg2e::physics::World>(_runtime, settings)});
             domainIndex = _domains.size() - 1;
             owner = nullptr;
+            character = false;
+        }
+        if (auto* controller = source.getComponent<Controller>())
+        {
+            character = true;
+            copy->addComponent(controller->clone());
+            if (!copy->transform())
+            {
+                copy->addComponent(new bg2e::scene::TransformComponent());
+            }
+            _characters.push_back({copy, domainIndex, controller->configuration()});
+            if (auto* input = source.getComponent<FirstPerson>())
+            {
+                copy->addComponent(input->clone());
+                _eyes = active->second.get();
+                setPlayer(copy);
+            }
         }
         auto* rigid = source.getComponent<RigidBody>();
         auto* collider = source.getComponent<Collider>();
@@ -150,7 +187,7 @@ SimulationSession::SimulationSession(std::shared_ptr<Node> root) : authored(std:
         // An ownerless collider creates a static object only for its own node.
         // Its children inherit the domain, never that static object.
         auto* target = owner;
-        if (rigid || (collider && !owner))
+        if (rigid || (collider && !owner && !character))
         {
             auto& current = _domains.at(domainIndex);
             auto entry = std::make_unique<SimulationBody>(*current.world, copy);
@@ -167,17 +204,25 @@ SimulationSession::SimulationSession(std::shared_ptr<Node> root) : authored(std:
         {
             auto piece = std::static_pointer_cast<Collider>(collider->clone());
             copy->addComponent(piece);
-            target->addPiece(std::move(piece));
+            if (!character)
+            {
+                target->addPiece(std::move(piece));
+            }
         }
         for (const auto& child : source.children())
         {
-            visit(visit, *child, domainIndex, owner);
+            visit(visit, *child, domainIndex, owner, character);
         }
     };
-    bind(bind, *authored, 0, nullptr);
+    bind(bind, *authored, 0, nullptr, false);
     for (const auto& body : _bodies)
     {
         body->prepare(_runtime);
+    }
+    for (auto& character : _characters)
+    {
+        const auto feet = glm::dvec3(character.node->transform()->matrix()[3]);
+        character.handle = world(character.domain).createCharacter(character.settings, feet);
     }
     _batch.reserve(_domains.size());
     _jobs = std::make_unique<SimulationJobs>(_domains.size());
@@ -197,6 +242,14 @@ void SimulationSession::setPlayer(std::weak_ptr<Node> player)
 
 void SimulationSession::transfer(const Node& owner, size_t destination)
 {
+    for (auto& character : _characters)
+    {
+        if (character.node.get() == &owner)
+        {
+            transferCharacter(character, destination);
+            return;
+        }
+    }
     auto* entry = _owners.at(&owner);
     auto& target = _domains.at(destination);
     auto source = std::ranges::find_if(_domains, [&](const Domain& domain)
@@ -220,6 +273,11 @@ void SimulationSession::drivePlatform(const Node& owner)
     _owners.at(&owner)->drivePlatform();
 }
 
+void SimulationSession::raisePlatform(const Node& owner)
+{
+    _owners.at(&owner)->drivePlatform({0, 2, 0});
+}
+
 void SimulationSession::moveDomain(size_t index, float offset, float yawDegrees)
 {
     auto& node = domainNode(index);
@@ -239,7 +297,7 @@ void SimulationSession::moveDomain(size_t index, float offset, float yawDegrees)
 void SimulationSession::moveCamera(float metres)
 {
     auto* camera = _scene->mainCamera()->ownerNode();
-    if (!std::isfinite(metres) || _owners.contains(camera) || camera->getComponent<DomainComponent>())
+    if (_eyes || !std::isfinite(metres) || _owners.contains(camera) || camera->getComponent<DomainComponent>())
     {
         throw std::invalid_argument("Move a separate preview camera");
     }
@@ -255,6 +313,110 @@ void SimulationSession::moveCamera(float metres)
     }
     matrix[3] -= matrix[2] * (metres / length);
     camera->transform()->setMatrix(matrix);
+}
+
+Node* SimulationSession::visitor() const
+{
+    return _eyes ? _eyes->parent() : nullptr;
+}
+
+void SimulationSession::visitorInput(glm::vec2 axes, glm::vec2 mouseDelta, bool jump)
+{
+    auto* root = visitor();
+    if (!root)
+    {
+        return;
+    }
+    _axes = axes / std::max(1.0f, glm::length(axes));
+    _jump |= jump;
+    const auto& input = root->getComponent<FirstPerson>()->settings();
+    const auto delta = glm::radians(input.sensitivity) * mouseDelta;
+    auto matrix = root->transform()->matrix();
+    const auto yaw = std::atan2(matrix[2].x, matrix[2].z) - delta.x;
+    root->transform()->setMatrix(glm::rotate(glm::translate(glm::mat4(1), glm::vec3(matrix[3])),
+        yaw, glm::vec3(0, 1, 0)));
+    const auto eye = _eyes->transform()->matrix();
+    const float limit = glm::radians(input.pitchLimit);
+    const auto pitch = std::clamp(std::atan2(eye[1].z, eye[1].y) - delta.y, -limit, limit);
+    _eyes->transform()->setMatrix(glm::rotate(glm::translate(glm::mat4(1), glm::vec3(eye[3])),
+        pitch, glm::vec3(1, 0, 0)));
+}
+
+void SimulationSession::clearVisitorInput()
+{
+    _axes = glm::vec2(0);
+    _jump = false;
+}
+
+void SimulationSession::prepareVisitor(Character& character)
+{
+    auto* node = character.node.get();
+    const auto speed = node->getComponent<FirstPerson>()->settings().speed;
+    character.command = glm::mat3(node->transform()->matrix()) * glm::vec3(_axes.x, 0, _axes.y) * speed;
+    world(character.domain).setCharacterIntent(character.handle,
+        {{character.command.x, character.command.z}, std::exchange(_jump, false)});
+}
+
+void SimulationSession::publishCharacter(Character& character)
+{
+    auto* transform = character.node->transform();
+    auto matrix = transform->matrix();
+    matrix[3] = glm::vec4(glm::vec3(world(character.domain).characterState(character.handle).feet), 1);
+    transform->setMatrix(matrix);
+}
+
+void SimulationSession::teleportVisitor(glm::dvec3 feet)
+{
+    for (auto& character : _characters)
+    {
+        if (character.node.get() == visitor())
+        {
+            world(character.domain).teleportCharacter(character.handle, feet);
+            clearVisitorInput();
+            character.command = glm::vec3(0);
+            publishCharacter(character);
+            return;
+        }
+    }
+    throw std::invalid_argument("No first-person visitor");
+}
+
+void SimulationSession::transferCharacter(Character& character, size_t destination)
+{
+    auto& source = _domains.at(character.domain);
+    auto& target = _domains.at(destination);
+    if (&source == &target)
+    {
+        throw std::invalid_argument("Choose a different destination domain");
+    }
+    const DomainTransfer frame(*source.node, *target.node);
+    const auto state = source.world->characterState(character.handle);
+    auto* transform = character.node->transform();
+    const auto pose = frame.convert({state.feet, glm::quat_cast(glm::mat3(transform->matrix()))});
+    // Project the heading onto the new domain's horizontal plane.
+    const auto back = pose.orientation * glm::vec3(0, 0, 1);
+    const auto right = pose.orientation * glm::vec3(1, 0, 0);
+    const auto yaw = std::abs(back.y) < 0.99999f ? std::atan2(back.x, back.z) : std::atan2(-right.z, right.x);
+    const auto local = DomainTransfer::matrix({pose.position, glm::angleAxis(yaw, glm::vec3(0, 1, 0))}, glm::vec3(1));
+    std::vector<Node::ChildList> lists{{source.node, source.node->children()}, {target.node, target.node->children()}};
+    std::erase(lists[0].children, character.node);
+    lists[1].children.push_back(character.node);
+    const auto handle = target.world->createCharacter(character.settings, pose.position,
+        frame.rotation * (state.velocity - character.command));
+    try
+    {
+        Node::setChildLists(std::move(lists));
+    }
+    catch (...)
+    {
+        target.world->destroyCharacter(handle);
+        throw;
+    }
+    source.world->destroyCharacter(character.handle);
+    character.domain = destination;
+    character.handle = handle;
+    character.command = glm::vec3(0);
+    transform->setMatrix(local);
 }
 
 void SimulationSession::advance(float seconds)
@@ -327,7 +489,21 @@ void SimulationSession::advance(float seconds)
         {
             break;
         }
+        for (auto& character : _characters)
+        {
+            if (_domains[character.domain].due && character.node.get() == visitor())
+            {
+                prepareVisitor(character);
+            }
+        }
         _jobs->solve(_batch);
+        for (auto& character : _characters)
+        {
+            if (_domains[character.domain].due)
+            {
+                publishCharacter(character);
+            }
+        }
         for (auto& domain : _domains)
         {
             if (domain.due)

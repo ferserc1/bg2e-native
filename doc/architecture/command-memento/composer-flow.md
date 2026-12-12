@@ -58,7 +58,7 @@ do not dirty the document.
 
 Shared Undo and Redo route to the active draft while Volume is open.
 That draft history remains private to Composer. Entering Volume
-settles existing interactions and discards incompatible Scene history
+settles existing interactions and preserves both Scene history stacks
 at the successful switch. Apply publishes once and returns to Scene.
 A complete Save starts a new draft baseline, and Cancel discards the
 current draft.
@@ -71,6 +71,8 @@ applying materials. Catalog field edits, imports into the catalog, and resource
 cleanup persist directly to the catalog and its resource directory.
 
 See [Composer workspace transitions](../workspaces.md#coordinate-transitions-at-the-application-boundary).
+
+[Simulation](../physics.md) also preserves both stacks. Playback never dispatches scene edits. Stop discards the evaluated snapshot and returns to the original document identity. See [physics edits](composer-scene-and-components.md#physics-edits).
 
 ## Exact modules
 

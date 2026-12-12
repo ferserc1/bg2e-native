@@ -16,6 +16,8 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/physics/all.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
@@ -35,6 +37,7 @@
 #include <SimulationSession.hpp>
 #include <DomainTransfer.hpp>
 #include <command/scene/NodeCommands.hpp>
+#include <command/scene/TransformInteraction.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -244,6 +247,22 @@ void domainSession(bool saved)
     const auto identity = history.documentState();
     const auto baseline = history.savedState();
 
+    const auto previewFrame = [&](float scale)
+    {
+        auto interaction = std::make_unique<command::scene::TransformInteraction>(root,
+            [&] { return doc.root == root && doc.generation == context.generation; }, [] {});
+        check(doc.commands->beginCpuInteraction(std::move(interaction)).accepted(),
+            "Could not start a domain transform");
+        root->transform()->setScale(scale);
+        check(history.updateTransaction({}).accepted() &&
+            !doc.commands->settleWorkspaceHistory(command::WorkspaceHistory::Preserve).accepted(),
+            "Simulation admitted a live preview");
+    };
+    previewFrame(2);
+    check(history.cancelTransaction().accepted() && root->transform()->matrix() == glm::mat4(1) &&
+        history.documentState() == identity && history.savedState() == baseline &&
+        history.undoCount() == 1 && history.redoCount() == 1, "Preview cancellation lost the redo branch");
+
     for (int i = 0; i < 2; ++i)
     {
         check(doc.commands->settleWorkspaceHistory(command::WorkspaceHistory::Preserve).accepted(),
@@ -308,6 +327,21 @@ void domainSession(bool saved)
         history.undoCount() == 1 && history.redoCount() == 1 && doc.dirty == !saved,
         "Simulation changed document or history identity");
     check(history.redo().accepted() && child->name() == "Redo", "Redo lost after simulation");
+    previewFrame(1.5f);
+    root->transform()->setScale(2);
+    check(history.updateTransaction({}).accepted() && history.commitTransaction().accepted() &&
+        history.undoCount() == 3, "Domain transform was not committed once");
+    const auto invalidState = history.documentState();
+    rejects([&]
+    {
+        SimulationSession failed(root);
+    });
+    check(history.documentState() == invalidState && history.savedState() == baseline &&
+        history.undo().accepted() && root->transform()->matrix() == glm::mat4(1) &&
+        history.redo().accepted() && root->transform()->matrix()[0].x == 2 &&
+        history.undo().accepted(), "Rejected entry broke transform replay");
+    SimulationSession recovered(root);
+    check(recovered.domainCount() == 2, "Corrected domain could not start simulation");
 }
 
 using Node = bg2e::scene::Node;
@@ -647,6 +681,20 @@ void domainTransfer()
             "Transport induced inertia or lost the destination owner index");
         session.transfer(*copy, 0);
         check(source.contains(session.body(*copy)) && !destination.contains(transferred), "Return transfer failed");
+
+        // Force sleep explicitly so this regression does not depend on the
+        // solver's settling time. The destination has no supporting floor.
+        source.setAwake(session.body(*copy), false);
+        check(!source.state(session.body(*copy)).active, "Transfer source did not sleep");
+        destination.setGravity({0, -9.8f, 0});
+        const auto start = copy->worldPosition();
+        session.transfer(*copy, 1);
+        const auto falling = session.body(*copy);
+        check(destination.state(falling).active && glm::distance(start, copy->worldPosition()) < 1e-4f,
+            "Sleeping body did not wake at the same world position after transfer");
+        session.advance(destination.stepSeconds());
+        check(destination.state(falling).linearVelocity.y < 0 && copy->worldPosition().y < start.y,
+            "Transferred body ignored destination gravity");
     }
     check(box->parent() == fixture.root.get() && box->transform()->matrix() == glm::mat4(1) &&
         rigid->settings() == settings, "Transfer changed the authored scene");
@@ -672,6 +720,171 @@ void domainTransfer()
         check(!implicit->transform() && implicit->getComponent<RigidBody>()->settings() == settings,
             "Reparent undo changed implicit transform or initial velocities");
     }
+}
+
+void locomotion(const Runtime& runtime)
+{
+    World world(runtime);
+    BodySettings floor{runtime.createShape(Box{{20, 1, 10}})};
+    floor.pose.position.y = -0.5;
+    world.createBody(floor);
+    const auto actor = world.createCharacter({}, {0, 2, 0});
+    const auto state = [&] { return world.characterState(actor); };
+    const auto ticks = [&](int count)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            world.step();
+        }
+    };
+    world.setCharacterIntent(actor, {{0, 0}, true});
+    ticks(1);
+    check(state().velocity.y < 0 && !state().grounded, "Air jump accepted");
+    ticks(80);
+    check(state().grounded && std::abs(state().feet.y) < 0.03, "Character failed to settle at its feet");
+    world.setCharacterIntent(actor, {{0, 0}, true});
+    world.setCharacterIntent(actor, {{0, 0}, false});
+    ticks(6);
+    check(state().feet.y > 0.3 && !state().grounded, "Supported jump failed");
+    const auto rising = state().velocity.y;
+    world.setCharacterIntent(actor, {{0, 0}, true});
+    ticks(1);
+    check(state().velocity.y < rising, "Second jump fired in flight");
+    ticks(100);
+    check(state().grounded, "Consumed edge fired again at landing");
+
+    BodySettings step{runtime.createShape(Box{{3, 0.18f, 4}})};
+    step.pose.position = {2.5, 0.09, 0};
+    world.createBody(step);
+    world.setCharacterIntent(actor, {{2, 0}, false});
+    ticks(65);
+    check(state().feet.x > 1.6 && std::abs(state().feet.y - 0.18) < 0.04, "Failed to climb a low step");
+    world.setCharacterIntent(actor, {{-2, 0}, false});
+    ticks(65);
+    check(state().feet.x < 0.6 && std::abs(state().feet.y) < 0.04, "Failed to descend a step");
+
+    BodySettings slope{runtime.createShape(Box{{8, 0.2f, 4}})};
+    slope.pose.position = {-5, 4, 0};
+    slope.pose.orientation = glm::angleAxis(glm::radians(60.0f), glm::vec3(0, 0, 1));
+    world.createBody(slope);
+    // Capsule bottom sphere center is 0.32 m above the feet including padding.
+    world.teleportCharacter(actor, {-5, 4.52, 0});
+    check(!state().grounded && glm::length(state().velocity) == 0, "Teleport retained stale motion or support");
+    world.setCharacterIntent(actor, {{0, 0}, true});
+    ticks(18);
+    check(!state().grounded && state().feet.y < 4.5 && state().feet.x < -5.01, "Steep slope supported a jump");
+    world.teleportCharacter(actor, {0, 0, 0});
+    check(state().grounded, "Teleport did not reacquire support");
+    world.destroyCharacter(actor);
+    rejects([&] { state(); });
+}
+
+void characterPlatform(const Runtime& runtime)
+{
+    World world(runtime);
+    BodySettings platform{runtime.createShape(Box{{6, 1, 6}}), Motion::Kinematic};
+    platform.pose.position.y = -0.5;
+    const auto body = world.createBody(platform);
+    const auto actor = world.createCharacter({}, {0, 0, 0});
+    const auto tick = [&]
+    {
+        platform.pose.position += glm::dvec3(1, 0.5, 0) * double(world.stepSeconds());
+        world.setKinematicTarget(body, platform.pose);
+        world.step();
+    };
+    for (int i = 0; i < 30; ++i)
+    {
+        tick();
+    }
+    const auto ride = world.characterState(actor);
+    check(ride.grounded && glm::distance(ride.feet, glm::dvec3(0.5, 0.25, 0)) < 0.06 &&
+        std::abs(ride.supportVelocity.x - 1) < 0.02, "Moving support did not carry character");
+    world.setCharacterIntent(actor, {{0, 0}, true});
+    tick();
+    const auto launch = world.characterState(actor);
+    check(launch.velocity.y > 5.2f && launch.velocity.y < 5.5f, "Jump missed upward platform velocity");
+    for (int i = 0; i < 12; ++i)
+    {
+        world.step();
+    }
+    const auto air = world.characterState(actor);
+    check(!air.grounded && std::abs(air.velocity.x - 1) < 0.02 &&
+        std::abs(air.feet.x - launch.feet.x - 0.2) < 0.02, "Support velocity lost or added twice");
+}
+
+void visitorSession()
+{
+    using Controller = bg2e::scene::CharacterControllerComponent;
+    using Input = bg2e::scene::FirstPersonControllerComponent;
+    Fixture fixture;
+    auto root = childOf(*fixture.root, "Visitor", {0, 2, 0});
+    auto controller = std::make_shared<Controller>();
+    auto input = std::make_shared<Input>();
+    input->setSettings({3, 1, 80, Input::JumpKey::J});
+    root->addComponent(controller);
+    root->addComponent(input);
+    rejects([&] { controller->configuration(); });
+    rejects([&] { input->eyes(); });
+    auto piece = childOf(*root, "Capsule", {0, 0.9f, 0});
+    auto collider = std::make_shared<Collider>();
+    piece->addComponent(collider);
+    rejects([&] { controller->configuration(); });
+    Collider::Settings capsule;
+    capsule.kind = Collider::Kind::Capsule;
+    capsule.height = 1.8f;
+    capsule.radius = 0.3f;
+    collider->setSettings(capsule);
+    auto eyes = childOf(*root, "Eyes", {0, 1.6f, 0});
+    eyes->addComponent(new bg2e::scene::CameraComponent());
+    eyes->camera()->setProjection(new bg2e::math::PerspectiveProjection());
+    auto other = childOf(*fixture.root, "Other", {5, 0, 0});
+    other->addComponent(new Domain());
+    other->transform()->setMatrix(glm::rotate(other->transform()->matrix(), glm::radians(90.0f), glm::vec3(0, 1, 0)));
+    auto destinationFloor = childOf(*other, "Landing", {0, -0.5f, 0});
+    destinationFloor->addComponent(new Collider());
+    check(bg2e_composer::command::supportedComponent(*controller) &&
+        bg2e_composer::command::supportedComponent(*input) &&
+        bg2e::reflection::TypeRegistry::get().type(input->typeName()) &&
+        bg2e::reflection::TypeRegistry::get().type(controller->typeName()), "Visitor authoring adapter missing");
+    using namespace bg2e::json;
+    auto data = JSON(JsonObject{{"scene", JSON(JsonList{fixture.root->serializeReferences({})})}});
+    auto scene = bg2e::scene::Scene::deserialize(JsonParser(data->serialize()).parse(), {});
+    auto loaded = scene->rootNode()->children().at(0)->children().at(0);
+    check(loaded->getComponent<Controller>() && loaded->getComponent<Input>() &&
+        loaded->getComponent<Input>()->settings().jumpKey == Input::JumpKey::J &&
+        loaded->getComponent<Controller>()->configuration().capsule.height == 1.8f, "Lost visitor settings");
+    {
+        bg2e_composer::SimulationSession session(fixture.root);
+        auto* visitor = session.visitor();
+        auto* camera = session.preview->scene()->mainCamera()->ownerNode();
+        check(visitor && visitor != root.get() && !session.preview->camera() && camera->parent() == visitor, "Visitor camera not isolated");
+        const auto dt = session.world(0).stepSeconds();
+        session.visitorInput({1, -1}, {90, -120}, false);
+        check(camera->transform()->matrix()[1].z > 0.98f && visitor->transform()->matrix()[2].x < -0.99f,
+            "Look did not apply before the first tick");
+        session.advance(4 * dt);
+        const auto before = visitor->worldPosition();
+        check(std::abs(before.x - 0.14142f) < 0.005f && std::abs(before.z - 0.14142f) < 0.005f &&
+            before.y < 2 && visitor->transform()->matrix()[2].x < -0.99f, "Diagonal speed or look sampling failed");
+        session.clearVisitorInput();
+        session.transfer(*visitor, 1);
+        check(glm::distance(before, visitor->worldPosition()) < 1e-4f, "Visitor transfer changed position");
+        session.advance(dt);
+        check(visitor->worldPosition().y < before.y - 0.01f &&
+            std::abs(visitor->worldPosition().x - before.x) < 1e-4f, "Transfer lost falling velocity or retained input");
+        session.teleportVisitor({0, 3, 0});
+        check(visitor->transform()->translation().y == 3, "Visitor teleport failed");
+        session.teleportVisitor({0, 0, 0});
+        session.visitorInput({0, 0}, {0, 0}, true);
+        session.advance(0);
+        session.visitorInput({0, 0}, {0, 0}, false);
+        session.advance(4 * dt);
+        check(visitor->transform()->translation().y > 0.2f, "Jump edge lost before the next domain tick");
+    }
+    check(fixture.scene.mainCamera() == fixture.root->camera() && root->transform()->translation().y == 2 &&
+        eyes->transform()->matrix()[1].z == 0, "Preview modified authored camera or feet");
+    root->addComponent(new RigidBody());
+    rejects([&] { controller->configuration(); });
 }
 
 void movingPlatform()
@@ -982,6 +1195,9 @@ int main()
         domainScheduling();
         domainTransfer();
         movingPlatform();
+        locomotion(runtime);
+        characterPlatform(runtime);
+        visitorSession();
         std::cout << "Physics probe passed with " << (runtime.usesDoublePositions() ? "double" : "float")
                   << " positions\n";
         return 0;

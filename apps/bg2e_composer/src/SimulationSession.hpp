@@ -64,11 +64,16 @@ public:
     // Only the session thread may call these between synchronous steps.
     void setPlayer(std::weak_ptr<bg2e::scene::Node> player);
     void transfer(const bg2e::scene::Node& owner, size_t destination);
+    void raisePlatform(const bg2e::scene::Node& owner);
     void drivePlatform(const bg2e::scene::Node& owner);
     void moveDomain(size_t index, float offset, float yawDegrees);
     void moveCamera(float metres);
 
     bg2e::physics::BodyHandle body(const bg2e::scene::Node& owner) const;
+    bg2e::scene::Node* visitor() const;
+    void visitorInput(glm::vec2 axes, glm::vec2 mouseDelta, bool jump);
+    void clearVisitorInput();
+    void teleportVisitor(glm::dvec3 feet);
     void advance(float seconds);
 
 private:
@@ -80,6 +85,23 @@ private:
         bool paused = false;
         bool due = false;
     };
+
+    struct Character {
+        std::shared_ptr<bg2e::scene::Node> node;
+        size_t domain;
+        bg2e::physics::CharacterSettings settings;
+        bg2e::physics::CharacterHandle handle{};
+        glm::vec3 command{0};
+    };
+
+    void prepareVisitor(Character& character);
+    void publishCharacter(Character& character);
+    void transferCharacter(Character& character, size_t destination);
+
+    std::vector<Character> _characters;
+    bg2e::scene::Node* _eyes = nullptr;
+    glm::vec2 _axes{0};
+    bool _jump = false;
 
     bg2e::physics::Runtime _runtime;
     std::shared_ptr<bg2e::scene::Scene> _scene;

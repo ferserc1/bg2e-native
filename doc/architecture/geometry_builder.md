@@ -1,13 +1,17 @@
 # Geometry builder architecture
 
-The builder converts an ordered recipe into a conventional drawable. The confirmed scene retains both the authored recipe and the baked output. In Composer, Volume edits a private copy until Apply or a successful Save.
+The builder converts an ordered recipe into a drawable, a collider or both. The confirmed scene retains both the authored recipe and the baked output. In Composer, Volume edits a private copy until Apply or a successful Save.
 
 | Layer | Responsibility |
 | --- | --- |
 | `bg2e::geobuild` | Validate recipes, evaluate solid booleans through the private Manifold adapter, derive logical surfaces, track assignments and bake vertices. The CPU API also provides snapshot-based picking and anchored dimensions. |
-| `bg2e::scene::GeometryBuilderComponent` | Store confirmed authored data and coordinate publication to the node's drawable owner at a graphics update boundary. |
+| `bg2e::scene::GeometryBuilderComponent` | Store confirmed authored data and coordinate publication of generated components, including graphics retirement for visual changes. |
 | `bg2e::draw` and `bg2e::db` | Render, stage scene save and export ordinary BG2 geometry and packaged textures. Instances share geometry while retaining independent appearance. |
 | Composer's `workspaces::volume` | Own draft history, revision-scoped viewport interactions, object occlusion, selection and pastel previews. `AppDelegate` coordinates session and document state. |
+
+## Output ownership
+
+[GeometryBuilderComponent](../api/scene/GeometryBuilderComponent.md) tracks each generated output separately. The evaluated surface supplies immutable local points and triangles for a collision output. Regrouping materials can reuse that surface. The [scene codec](../api/db/DrawableSceneFormat.md#geometry-builder) persists it inline, so a collider-only publication needs no model file. The solver builds a static mesh or convex hull during [preview preparation](physics.md#scheduling). A drawable uses the existing resource path. Empty results remove generated outputs while retaining the recipe and manual components.
 
 ## Build a wall and assign its fronts
 
@@ -126,6 +130,6 @@ Baked vertices stay owner-local. World-space UV projection places separate copla
 
 Composer never adds the draft overlays and operand gizmos to the authored graph. Its geometry tool can cycle hits on overlapping operands, including cutters. **Surface Materials** picks the nearest visible region in the current evaluated revision and uses transient fills and outlines. Material slots are authored through the selection; actual material attributes are edited on the published drawable in Scene.
 
-Apply evaluates and publishes the draft, then returns to Scene. Save and Save As use the staged scene writer and establish a fresh cancel and undo baseline after a successful write. A failed changed-draft save restores the previous recipe, drawable and instance appearance and retains the draft. The baked drawable remains usable in a consumer that skips an unregistered builder component. The [industrial interoperability probe](../../tests/geobuild/interoperability/README.md) exercises that path with native C++ and the TypeScript reader.
+Apply evaluates and publishes the draft, then returns to Scene. Save and Save As use the staged scene writer and establish a fresh cancel and undo baseline after a successful write. A failed changed-draft save restores the previous recipe, generated outputs and instance appearance and retains the draft. The baked drawable remains usable in a consumer that skips an unregistered builder component. The [industrial interoperability probe](../../tests/geobuild/interoperability/README.md) exercises that path with native C++ and the TypeScript reader.
 
 See the [SDK reference](../api/geobuild/index.md), [workspace architecture](workspaces.md) and [Composer workflow](../apps/composer/volume.md).

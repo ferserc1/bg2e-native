@@ -73,3 +73,9 @@ system dependencies. Windows resolves non-system DLL imports/compiler runtimes;
 macOS retains bundle runtime rules. Application packaging disables examples/tests,
 so draw_offscreen_application is not included by those default scripts. None of
 these source rules establishes successful installation, relocation or execution.
+
+## CPU physics distribution
+
+[Private build wiring](../../lib/cmake/jolt.cmake) builds vendored Jolt 5.3.0 statically and compiles the `bg2e_physics` object adapter with the same precision configuration. [The engine](../../lib/CMakeLists.txt) links the implementation privately. `BG2E_PHYSICS_DOUBLE_PRECISION` defaults to OFF. Changing it requires reconfiguration and rebuilding the backend and adapter. Query the linked choice with [Runtime::usesDoublePositions](../api/physics/World.md). Public position types stay double.
+
+The backend and adapter hide internal C++ symbols on macOS and Linux. Public declarations retain default visibility there and use the engine export convention on Windows. SDK clients include `bg2e/physics/all.hpp` and link bg2e. No separate Jolt shared library or JPH headers are required. Distribution installs the [MIT license](../../lib/third_party/jolt/LICENSE) under `licenses/jolt/LICENSE`. See [packaging](../../scripts/PACKAGING.md).

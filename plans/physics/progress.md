@@ -1,6 +1,6 @@
 # Physics implementation progress
 
-Current state — [step 06](step_06.md) is validated. [Step 07](step_07.md) remains planned.
+Current state — [step 08](step_08.md) is validated. [Step 09](step_09.md) awaits programmer confirmation of the [fresh-document walkthrough](../../doc/apps/composer/simulation.md#build-a-drop-test).
 
 | Steps | Status | Programmer validation |
 | --- | --- | --- |
@@ -10,7 +10,9 @@ Current state — [step 06](step_06.md) is validated. [Step 07](step_07.md) rema
 | 04 | Validated | The programmer reported all tests and Composer checks passing. |
 | 05 | Validated | The programmer reported all tests and Composer checks passing. |
 | 06 | Validated | The programmer confirmed the tests and the Volume editing follow-up, including Center All and manual collider guidance. |
-| 07–09 | Planned | Pending |
+| 07 | Validated | The programmer reported passing tests and successful Composer checks. |
+| 08 | Validated | The programmer confirmed everything works after the sleeping table and fixture folder corrections. No separate platform matrix was supplied. |
+| 09 | Awaiting programmer validation | Documentation and source checks complete. Fresh-document walkthrough pending. |
 
 ## 2026-12-12 — Step 01
 
@@ -159,3 +161,109 @@ The programmer reported 9/10 tests passing. geobuild_volume_publication aborted 
 VolumeTools and VolumeSession now offer Center All alongside Duplicate and Remove. VolumePublication uses the current evaluated local bounds after boolean operations and translates every operand in one draft edit. The node transform remains unchanged. Empty previews cannot be centered. GeometryBuilderPublication now explains how to resolve a conflict with a manually added Collider without replacing it.
 
 The programmer confirmed the follow-up works correctly. Step 06 is complete. Step 07 has not started.
+
+## 2026-12-12 — Step 07
+
+- physics/all.hpp and World.cpp add world-owned character handles, device-independent planar intent, jump edges, state queries and teleportation. Jolt CharacterVirtual remains private. The world refreshes contacts after preparing kinematic velocities, integrates gravity, uses walkable support for takeoff and retains platform motion in flight. ExtendedUpdate handles steps and slopes. Feet and up are domain-local.
+- CharacterControllerComponent.hpp, FirstPersonControllerComponent.hpp, scene/all.hpp, PhysicsComponents.cpp, ColliderGeometry.cpp and SceneResourceManager.cpp add editable settings, cloning, persistence and placement diagnostics. Composer SceneRetention, ComponentCommands and TransformInteractions use the existing history and preview paths. Use a node composition with one enabled first-person visitor. Other characters can run without input. The capsule must be centered above the feet and independent of camera pitch.
+- SimulationSession consumes the capsule without creating a duplicate static collider. Only the visitor camera is cloned when active because RendererDeferred chooses the first camera in traversal order. Transfers stage a new controller, rotate motion independently of input, project heading onto the destination horizontal plane, refresh support and preserve local +Y. SimulationBody and EditorUi add a rising platform, visitor transfer and teleport controls. AppDelegate, SimulationLifecycle and TransformInteractions reuse routed input and SDL relative motion. No public input API change.
+- Extended the registered physics_world probe in tests/physics/world.cpp. locomotion covers falling, jump gating, edge consumption, steps, a steep slope and teleport. characterPlatform checks horizontal and vertical support velocity and takeoff. visitorSession covers invalid composition, registration, persistence, isolated camera selection, diagonal speed, pitch, multi-tick look, transfer, input clearing, teleport, queued jump and authored poses.
+- No CMake edits or new targets. Regenerate the tests-enabled Xcode project to include both new headers in the engine file list. No new compilation units. Source review and whitespace checks only. The programmer runs configuration, builds, tests and interactive checks. Resolve any failures here before starting step 08.
+
+```sh
+cmake -S . -B build-tests -G Xcode -DBG2E_BUILD_TESTS=ON
+cmake --build build-tests --config Debug --target bg2e bg2e_composer physics_world app_workspace_transition draw_composer_schema scene_component_issues db_scene_resources
+ctest --test-dir build-tests -C Debug -L '^physics$' --output-on-failure
+ctest --test-dir build-tests -C Debug -R '^physics_world$' --output-on-failure
+ctest --test-dir build-tests -C Debug -R '^(app_workspace_transition|draw_composer_schema|scene_component_issues|db_scene_resources)$' --output-on-failure
+```
+
+1. In Scene create a floor with its top at Y = 0. Under Physics Domain add a direct child named Visitor at Y = 0.05, with unit scale and yaw only. Add Character Controller, First Person Controller and a Capsule Collider with radius 0.3 m, height 1.8 m and offset (0, 0.9, 0). Add a Camera child at (0, 1.6, 0) with a perspective projection. Check diagnostics for a second collider or a rigid body, then undo. Change the jump key, undo and redo, save and reopen.
+2. Enter Simulation and click the viewport. Walk diagonally through a doorway with WASD while looking up. Check normalized speed, pitch limits and steps of 0.18 m in both directions. Try a steep ramp. Jump with Space, E or J as configured. Holding the key must not repeat jumps. Switch focus while holding W and recapture with the key released.
+3. Right-click to release the mouse. In Preview controls move or raise a kinematic platform under the visitor, recapture and jump during ascent. Check carry, landing and stepping off without reparenting. Teleport up and transfer to a second yawed domain with a floor. Expect continuous position on transfer and support from the new floor only.
+4. Stop with Escape or the toolbar. Check cursor, camera, transforms, authored settings, save identity and redo history. Repeat entry to check for stale input.
+
+The programmer confirmed passing tests and successful Composer checks. A separate Composer crash matches the [previously documented MetalFX temporal scaling exception](../deep-debug-tools/plan.md#motivating-incident-intermittent-metalfx-crash). The report does not establish a root cause or implicate physics. Step 08 is next.
+
+## 2026-12-12 — Step 08
+
+### Integrated acceptance
+
+- Extended the registered CPU probe in tests/physics/world.cpp. The Composer transform transaction now checks refusal to enter with an active preview, cancellation with a redo branch, one commit for multiple updates, failed entry with a scaled domain, undo/redo and recovery on both clean and dirty documents.
+- Added [ComposerFixture.hpp](../../tests/physics/ComposerFixture.hpp) to the existing geobuild_volume_publication GPU probe. It builds and saves a disposable scene through Volume publication and scene IO, then uses StageScene load, tool preparation and document adoption. It exercises the reflected speed property with EditProperty, an aborted bench publication, failed entry and two SimulationSession runs per document. It checks selection, component identity, camera, authored transforms, resource handles, collision data, dirty/save state, history, redo and replacement. It checks elevator carry, jump, landing, compound contact with the scaled floor and transfer to the lower deck. The offscreen probe does not exercise actual mouse routing, toolbar events or displayed pixels.
+- No new executable or test registration. physics_world remains CPU-only under physics. geobuild_volume_publication keeps its GPU lock and wall fixture. The explicit export mode bypasses the unrelated wall test, creates a fresh directory, writes Name/Name.json and its model resources and runs the same fixture checks. An ordinary CTest run cleans up successful scratch outputs.
+- The programmer confirmed step 07 on macOS and reported the separate MetalFX exception. The first Debug regression run is recorded below. Keep the MetalFX investigation separate.
+
+### Step 01 follow-up and approval
+
+The existing macOS Debug libbg2e.dylib and the local Composer bundle had no Jolt dynamic dependency. However, nm exposed JPH::CharacterID::sNextID, JPH::DVec3::cTrue and its guard variable. The programmer explicitly approved visibility changes in lib/cmake/jolt.cmake and, if necessary, lib/CMakeLists.txt. Only the former needed editing. The adapter now uses hidden C++ visibility like the static backend. The public declarations in physics/all.hpp explicitly retain default visibility on GCC/Clang outside Windows. Windows keeps BG2E_API. No signature or input contract changes. Confirm the result after rebuilding.
+
+No JPH references or Jolt includes were found under lib/include/bg2e. The static dependency, private engine linkage, Distribution license install and standalone license copies were checked in source. All three packaging scripts install Distribution. The macOS and Linux packaging scripts and both standalone shell scripts passed bash -n. PowerShell was unavailable. No packages were built. Verify standalone and packaged loads on macOS, Linux and Windows when available, including licenses/jolt/LICENSE and absence of a separate Jolt runtime. The agent listed registrations with CTest -N and checked whitespace. No configuration, compilation, test execution or interactive validation by the agent.
+
+### Programmer checks
+
+Regenerate for the adapter visibility flag. Run from the repository root in the existing Xcode build. Repeat with config=Release for the optimized comparison. The physics filter lists only physics_world. The regression filter lists 12 entries including the automatic wall setup and cleanup.
+
+```sh
+cmake -S . -B build-tests -G Xcode -DBG2E_BUILD_TESTS=ON
+config=Debug
+cmake --build build-tests --config "$config" --target bg2e bg2e_composer physics_world app_command_memento app_workspace_transition draw_composer_document draw_composer_schema db_scene_resources scene_component_issues geobuild_interoperability geobuild_volume_publication geobuild_volume_preview manipulation_dual_mode ui_workspace_toolbar
+ctest --test-dir build-tests -C "$config" -N -L '^physics$'
+ctest --test-dir build-tests -C "$config" -L '^physics$' --output-on-failure
+ctest --test-dir build-tests -C "$config" -R '^(app_command_memento|app_workspace_transition|draw_composer_document|draw_composer_schema|db_scene_resources|scene_component_issues|geobuild_volume_publication|geobuild_volume_preview|manipulation_dual_mode|ui_workspace_toolbar)$' --output-on-failure
+```
+
+For a narrow rerun use `ctest --test-dir build-tests -C Debug -R '^(physics_world|geobuild_volume_publication)$' --output-on-failure`. Inspect the rebuilt engine. Expect no Jolt dependency and only the public createCharacter match in the symbol check.
+
+```sh
+engine="bin/macos/$config/libbg2e.dylib"
+otool -L "$engine" | grep -i jolt
+nm -gU "$engine" | c++filt | grep -E 'JPH::|physics::World::createCharacter'
+```
+
+### Disposable Composer walkthrough
+
+```sh
+fixture="$(mktemp -d)/workshop"
+"bin/macos/$config/geobuild_volume_publication.app/Contents/MacOS/geobuild_volume_publication" --physics-fixture "$fixture"
+echo "$fixture"
+"bin/macos/$config/bg2e_composer.app/Contents/MacOS/bg2e_composer" --backend metal
+```
+
+1. In File → Open, select the printed workshop folder containing workshop.json. Keep its model files together. Check the two yawed domains Workshop and Lower deck. Inspect Scaled floor (Drawable + Collider triangle mesh), Elevator (kinematic convex hull), Table (five boxes), Split bench (separate notched visual and solid proxy) and Visitor. The visitor starts just above the elevator facing the table and bench.
+2. Select Visitor. Change Walk speed, cancel the preview, then commit a drag. Check one undo/redo. Save As in a separate disposable directory, reopen and check the value and volume outputs. Change speed again and undo to leave a clean document with redo. Note selection, camera, transforms and save status.
+3. In UI Settings compare Collider Outlines at 1 and 8 pixels at different zoom levels and render scales. Check the legs, scaled floor and solid bench proxy. Enter Window → Workspace → Simulation. Expect first-person view with no outlines or gizmos. Open Preview controls, choose Elevator and press Raise platform +2 m in 2 s. Click the viewport and jump with Space during ascent. Expect upward carry, one jump, then landing with feet at local Y ≈ 2.2 m. Walk off with W and approach the bench. Its recess should be blocked by the proxy.
+4. Right-click to release. Choose Table and Lower deck, transfer the table and watch it fall from the same world pose onto the lower floor. Stop with Escape. Check that the editor camera, selection, outlines, parentage, transforms, settings, save status and redo all return. Redo the speed change, make a second change and undo that change. Repeat with this dirty document and its redo branch.
+5. Scale Workshop to 2. Expect entry rejection with the document intact. Undo and retry. Stop and open the original fixture again. Expect a clean baseline with no prior history. Repeat the overlay and stop checks with `--backend vulkan` where supported. Restore preferences. Record configuration, platform, backend, results and any failure before step 09.
+
+### Step 05 transfer correction during step 08
+
+The programmer reported 11/12 Debug regression entries passing on macOS with Metal on an Apple M4 Max. geobuild_volume_publication aborted on the fixture assertion "Table missed lower deck". The blocked save is an intentional negative case. The saved workshop.json confirms a dynamic table allowed to sleep, enabled destination gravity, no distance suspension and a static landing mesh. SimulationBody::transfer deactivated the new body when its source was asleep, even though its supporting contacts had been discarded. Leave the destination dynamic body active on creation. Preserve pose, velocities, sleep eligibility and rollback.
+
+Extended physics_world domainTransfer to force sleep before transfer and check activation and falling on the following tick. ComposerFixture now checks activation and reports actual height, velocity and activity if landing fails. The GPU probe reports standard exceptions as test failures. The original height tolerance and 120-tick check are unchanged. The rebuilt Debug engine now exposes World::createCharacter and no JPH symbols in nm -gU. Source and whitespace checks only for the correction. No further CMake regeneration. Awaiting programmer rerun and interactive validation.
+
+```sh
+cmake --build build-tests --config Debug --target bg2e_composer physics_world geobuild_volume_publication
+ctest --test-dir build-tests -C Debug -R '^(physics_world|geobuild_volume_publication)$' --output-on-failure
+```
+
+### Step 08 folder opening correction
+
+The programmer reported a missing scene when opening the generated fixture in Composer. File → Open selects a directory and resolves Name/Name.json. The probe saved physics/workshop.json and previously tested only the explicit file. The generator now derives the JSON name from the selected directory and exercises folder resolution in StageScene::load and adopt. No changes to Composer or its file format. A copy of the existing workshop.json and its nine models was verified under build-tests/workshop for immediate manual testing. No regeneration required. Rebuild geobuild_volume_publication and rerun its existing CTest entry for the generator change. Interactive opening and runtime results remain pending.
+
+## 2026-12-12 — Step 09
+
+The programmer reported success after the step 08 fixes. This supersedes the pending fixture and transfer checks above. The earlier macOS Debug report identified Metal on an M4 Max. No separate Release, Vulkan comparison, Linux, Windows, double-precision or standalone package results were reported for final acceptance.
+
+- Added the [physics API](../../doc/api/physics/index.md), five [scene component references](../../doc/api/scene/index.md#physics-components), [architecture](../../doc/architecture/physics.md) and [Composer walkthrough](../../doc/apps/composer/simulation.md). Updated navigation, Volume, schema and resources, overlays, settings, workspace history, command replay, build and packaging notes. Input routing uses the existing API.
+- Reviewed public signatures, scene field spelling, action and inspector labels, test registrations and fixture paths against source. Checked Markdown links and whitespace. The pre-existing M08-05 lightmap evidence link in scripts/PACKAGING.md has no local target. All new local references resolve.
+- Documentation only. No API or CMake changes, additional approvals, regeneration, builds, new tests or automated reruns required. No runtime execution by the agent. Existing targets are `bg2e_composer`, `physics_world` and `geobuild_volume_publication`. The GPU test uses the `geobuild_interoperability` setup and `geobuild_interoperability_cleanup` cleanup.
+
+Optional existing checks in the configured Debug tree
+
+```sh
+ctest --test-dir build-tests -C Debug -L '^physics$' --output-on-failure
+ctest --test-dir build-tests -C Debug -R '^(physics_world|geobuild_volume_publication)$' --output-on-failure
+```
+
+Next action for the programmer is to follow the walkthrough from New Scene through edit, save, undo, Simulation, Stop and folder reopen. Verify the cube settles, the original view, selection, pose, redo and save identity return on Stop and the saved outputs reopen. Check visitor controls with the documented hierarchy. Report discrepancies with platform, configuration and backend. Keep step 09 pending until the programmer confirms the walkthrough.

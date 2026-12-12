@@ -3,6 +3,8 @@
 Production scene rendering uses draw over Vulkan or Metal; GPU provides the
 low-level backend abstraction. Root `<bg2e/all.hpp>` exports the current modules.
 
+- [Physics](physics/index.md) covers CPU worlds, collision geometry, rigid bodies and virtual characters.
+
 - [Plugins](plugin/index.md): native SDK/ABI contracts, component registration, automatic discovery and programmer-owned unloading.
 - [Base](base/index.md): CPU data, platform services, dynamic libraries, timers and profiling.
 - [Draw](draw/index.md): lifecycle, renderer, resources, effects and settings.

@@ -16,6 +16,8 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
@@ -35,6 +37,7 @@ namespace {
 using Collider = ColliderComponent;
 using Body = RigidBodyComponent;
 constexpr std::array kinds{"Box", "Sphere", "Capsule", "Cylinder", "ConvexHull", "TriangleMesh"};
+constexpr std::array jumpKeys{"Space", "E", "J"};
 constexpr std::array modes{"Dynamic", "Kinematic"};
 
 bool finiteVector(const glm::vec3& value)
@@ -168,6 +171,29 @@ auto field(reflection::TypeInfoBuilder<ComponentType>& type, const char* key, Va
         });
 }
 
+reflection::TypeRegistration<CharacterControllerComponent> characterControllerRegistration(
+    [](reflection::TypeInfoBuilder<CharacterControllerComponent>& type)
+    {
+        using S = CharacterControllerComponent::Settings;
+        type.displayName("Character Controller");
+        field(type, "maxSlopeDegrees", &S::maxSlopeDegrees).displayName("Maximum slope (degrees)").step(0.01);
+        field(type, "stepHeight", &S::stepHeight).displayName("Step height (m)").step(0.01);
+        field(type, "jumpSpeed", &S::jumpSpeed).displayName("Jump speed (m/s)").step(0.01);
+    });
+
+reflection::TypeRegistration<FirstPersonControllerComponent> firstPersonControllerRegistration(
+    [](reflection::TypeInfoBuilder<FirstPersonControllerComponent>& type)
+    {
+        using S = FirstPersonControllerComponent::Settings;
+        type.displayName("First Person Controller");
+        field(type, "speed", &S::speed).displayName("Walk speed (m/s)").step(0.01);
+        field(type, "sensitivity", &S::sensitivity).displayName("Mouse degrees per count").step(0.01);
+        field(type, "pitchLimit", &S::pitchLimit).displayName("Pitch limit (degrees)").step(0.01);
+        using Key = FirstPersonControllerComponent::JumpKey;
+        field(type, "jumpKey", &S::jumpKey).displayName("Jump key")
+            .enumValue("Space", Key::Space).enumValue("E", Key::E).enumValue("J", Key::J);
+    });
+
 reflection::TypeRegistration<Collider> colliderRegistration([](reflection::TypeInfoBuilder<Collider>& type)
 {
     using S = Collider::Settings;
@@ -207,6 +233,108 @@ reflection::TypeRegistration<Body> bodyRegistration([](reflection::TypeInfoBuild
 });
 
 }
+
+void CharacterControllerComponent::setSettings(const Settings& value)
+{
+    if (!(value.maxSlopeDegrees > 0 && value.maxSlopeDegrees < 90) ||
+        !std::isfinite(value.stepHeight) || value.stepHeight < 0 ||
+        !std::isfinite(value.jumpSpeed) || value.jumpSpeed < 0)
+    {
+        throw std::invalid_argument("Invalid Character Controller settings");
+    }
+    _settings = value;
+}
+
+std::shared_ptr<Component> CharacterControllerComponent::clone() const
+{
+    auto copy = std::make_shared<CharacterControllerComponent>(*this);
+    copy->_owner = nullptr;
+    return copy;
+}
+
+void CharacterControllerComponent::deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path&)
+{
+    json::ObjectReader reader(data);
+    if (!reader.isValid())
+    {
+        throw std::invalid_argument("Invalid CharacterController object");
+    }
+    Settings value;
+    value.maxSlopeDegrees = read(reader, "maxSlopeDegrees", reader.getNumber("maxSlopeDegrees"), value.maxSlopeDegrees);
+    value.stepHeight = read(reader, "stepHeight", reader.getNumber("stepHeight"), value.stepHeight);
+    value.jumpSpeed = read(reader, "jumpSpeed", reader.getNumber("jumpSpeed"), value.jumpSpeed);
+    setSettings(value);
+    deserializeCommon(data);
+}
+
+std::shared_ptr<json::JsonNode> CharacterControllerComponent::serialize(const std::filesystem::path& base)
+{
+    auto data = Component::serialize(base);
+    auto& obj = data->objectValue();
+    obj["maxSlopeDegrees"] = json::JSON(_settings.maxSlopeDegrees);
+    obj["stepHeight"] = json::JSON(_settings.stepHeight);
+    obj["jumpSpeed"] = json::JSON(_settings.jumpSpeed);
+    return data;
+}
+
+std::shared_ptr<json::JsonNode> CharacterControllerComponent::serializeReferences(const std::filesystem::path& base)
+{
+    return serialize(base);
+}
+
+BG2E_SCENE_REGISTER_COMPONENT(CharacterControllerComponent);
+
+void FirstPersonControllerComponent::setSettings(const Settings& value)
+{
+    if (!positive(value.speed) || !positive(value.sensitivity) ||
+        !(value.pitchLimit > 0 && value.pitchLimit < 90) ||
+        static_cast<size_t>(value.jumpKey) >= jumpKeys.size())
+    {
+        throw std::invalid_argument("Invalid First Person Controller settings");
+    }
+    _settings = value;
+}
+
+std::shared_ptr<Component> FirstPersonControllerComponent::clone() const
+{
+    auto copy = std::make_shared<FirstPersonControllerComponent>(*this);
+    copy->_owner = nullptr;
+    return copy;
+}
+
+void FirstPersonControllerComponent::deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path&)
+{
+    json::ObjectReader reader(data);
+    if (!reader.isValid())
+    {
+        throw std::invalid_argument("Invalid FirstPersonController object");
+    }
+    Settings value;
+    value.speed = read(reader, "speed", reader.getNumber("speed"), value.speed);
+    value.sensitivity = read(reader, "sensitivity", reader.getNumber("sensitivity"), value.sensitivity);
+    value.pitchLimit = read(reader, "pitchLimit", reader.getNumber("pitchLimit"), value.pitchLimit);
+    value.jumpKey = choice<JumpKey>(reader, "jumpKey", jumpKeys);
+    setSettings(value);
+    deserializeCommon(data);
+}
+
+std::shared_ptr<json::JsonNode> FirstPersonControllerComponent::serialize(const std::filesystem::path& base)
+{
+    auto data = Component::serialize(base);
+    auto& obj = data->objectValue();
+    obj["speed"] = json::JSON(_settings.speed);
+    obj["sensitivity"] = json::JSON(_settings.sensitivity);
+    obj["pitchLimit"] = json::JSON(_settings.pitchLimit);
+    obj["jumpKey"] = json::JSON(jumpKeys[static_cast<size_t>(_settings.jumpKey)]);
+    return data;
+}
+
+std::shared_ptr<json::JsonNode> FirstPersonControllerComponent::serializeReferences(const std::filesystem::path& base)
+{
+    return serialize(base);
+}
+
+BG2E_SCENE_REGISTER_COMPONENT(FirstPersonControllerComponent);
 
 void ColliderComponent::setSettings(const Settings& value)
 {

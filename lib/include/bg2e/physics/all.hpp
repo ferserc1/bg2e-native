@@ -26,6 +26,11 @@
 #include <variant>
 #include <vector>
 
+// The adapter builds with hidden visibility. Export the public contract only.
+#if !defined(_WIN32) && (defined(__GNUC__) || defined(__clang__))
+#pragma GCC visibility push(default)
+#endif
+
 namespace bg2e::physics {
 
 // Right-handed domain coordinates in metres. Scene transforms remain float.
@@ -137,6 +142,30 @@ class BodyHandle {
     std::uint32_t _slot = 0;
 };
 
+struct CharacterSettings {
+    Capsule capsule{0.3f, 1.8f};
+    float maxSlopeDegrees = 45;
+    float stepHeight = 0.3f;
+    float jumpSpeed = 5;
+};
+
+struct CharacterIntent {
+    glm::vec2 velocity{0}; // Domain X and Z in m/s.
+    bool jump = false; // One edge, consumed by the next step.
+};
+
+struct CharacterState {
+    glm::dvec3 feet{0};
+    glm::vec3 velocity{0};
+    glm::vec3 supportVelocity{0};
+    bool grounded = false; // Walkable contact only.
+};
+
+class CharacterHandle {
+    friend class World;
+    std::uint64_t _token = 0;
+};
+
 struct WorldSettings {
     glm::vec3 gravity{0, -9.8f, 0};
     float stepSeconds = 1.0f / 60;
@@ -167,6 +196,16 @@ public:
     // The target drives one fixed step. Its velocity is readable until the
     // next target or, if not renewed, the start of the following step.
     void setKinematicTarget(BodyHandle body, const Pose& nextPose);
+
+    // World-owned virtual characters stay upright along domain +Y.
+    CharacterHandle createCharacter(const CharacterSettings& settings, glm::dvec3 feet,
+        glm::vec3 velocity = glm::vec3(0));
+    void destroyCharacter(CharacterHandle character);
+    CharacterState characterState(CharacterHandle character) const;
+    // Planar velocity persists. Jump requests latch until the next solve or teleport.
+    void setCharacterIntent(CharacterHandle character, CharacterIntent intent);
+    void teleportCharacter(CharacterHandle character, glm::dvec3 feet);
+
     void step();
 
 private:
@@ -175,3 +214,7 @@ private:
 };
 
 }
+
+#if !defined(_WIN32) && (defined(__GNUC__) || defined(__clang__))
+#pragma GCC visibility pop
+#endif

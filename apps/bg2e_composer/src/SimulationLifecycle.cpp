@@ -19,9 +19,87 @@
 #include "AppDelegate.hpp"
 
 #include <bg2e/app/MessageBox.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
+#include <SDL2/SDL.h>
+#include <utility>
 #include <bg2e/draw/FrameContext.hpp>
 
 namespace bg2e_composer {
+
+void AppDelegate::captureVisitor()
+{
+    if (_visitorCaptured || !_simulation->visitor())
+    {
+        return;
+    }
+    if (SDL_SetRelativeMouseMode(SDL_TRUE) != 0)
+    {
+        _previewMessage = SDL_GetError();
+        return;
+    }
+    SDL_GetRelativeMouseState(nullptr, nullptr);
+    _visitorCaptured = true;
+}
+
+void AppDelegate::releaseVisitor()
+{
+    if (_visitorCaptured)
+    {
+        SDL_SetRelativeMouseMode(SDL_FALSE);
+        _visitorCaptured = false;
+        _visitorKeys.clear();
+        _jumpPending = false;
+        _simulation->clearVisitorInput();
+    }
+}
+
+void AppDelegate::visitorKey(bg2e::app::KeyEvent::Key key, bool pressed)
+{
+    using Key = bg2e::app::KeyEvent;
+    using Input = bg2e::scene::FirstPersonControllerComponent;
+    if (!_visitorCaptured)
+    {
+        return;
+    }
+    if (key == Key::KeyEscape)
+    {
+        releaseVisitor();
+        return;
+    }
+    const auto binding = _simulation->visitor()->getComponent<Input>()->settings().jumpKey;
+    const auto jump = binding == Input::JumpKey::Space ? Key::KeySpace :
+        binding == Input::JumpKey::E ? Key::KeyE : Key::KeyJ;
+    if (key == jump && pressed && !_visitorKeys[key])
+    {
+        _jumpPending = true;
+    }
+    _visitorKeys[key] = pressed;
+}
+
+void AppDelegate::updateVisitor()
+{
+    if (!_visitorCaptured)
+    {
+        return;
+    }
+    using Key = bg2e::app::KeyEvent;
+    // A UI widget can consume key-up after the viewport received key-down.
+    const auto* keyboard = SDL_GetKeyboardState(nullptr);
+    for (auto& [key, pressed] : _visitorKeys)
+    {
+        if (key == Key::KeySpace || (key >= Key::KeyA && key <= Key::KeyZ))
+        {
+            const SDL_Keycode code = key == Key::KeySpace ? static_cast<SDL_Keycode>(SDLK_SPACE) :
+                static_cast<SDL_Keycode>(key - Key::KeyA + SDLK_a);
+            pressed = pressed && keyboard[SDL_GetScancodeFromKey(code)];
+        }
+    }
+    int dx, dy;
+    SDL_GetRelativeMouseState(&dx, &dy);
+    const glm::vec2 axes(_visitorKeys[Key::KeyD] - _visitorKeys[Key::KeyA],
+        _visitorKeys[Key::KeyS] - _visitorKeys[Key::KeyW]);
+    _simulation->visitorInput(axes, glm::vec2(dx, dy), std::exchange(_jumpPending, false));
+}
 
 bool AppDelegate::startSimulation()
 {
@@ -72,6 +150,7 @@ void AppDelegate::update(const bg2e::draw::FrameContext& frame)
     }
     try
     {
+        updateVisitor();
         _simulation->advance(frame.sceneDeltaSeconds);
         DefaultRenderLoopDelegate::update(frame);
     }
@@ -113,6 +192,7 @@ void AppDelegate::releaseSimulation()
 {
     if (_simulation)
     {
+        releaseVisitor();
         auto preview = _simulation->preview;
         _previewAction = {};
         _previewMessage.clear();

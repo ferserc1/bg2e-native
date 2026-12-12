@@ -7,6 +7,8 @@ Construct tools with the draw Engine owning the target resources; native product
 overloads, PickSelectionVisitor and temporary mode discriminators are removed.
 PickKind remains a neutral public enum in PickKind.hpp.
 
+See [collider outlines](reference.md#collider-outlines) for independent editing strokes.
+
 ## Main types
 
 | Type | Header | Purpose |

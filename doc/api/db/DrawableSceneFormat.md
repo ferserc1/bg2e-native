@@ -56,6 +56,9 @@ The version 1 component object uses `type: "GeometryBuilderComponent"`,
 
 | Field | Representation |
 | --- | --- |
+| `destination` | `drawable`, `collider` or `both`. Older definitions without this field use drawable output. |
+| `collision` | Required with `destination`. Either `triangleMesh` or `convexHull`. |
+| `emptyOutput` | True when the builder owns neither generated component. |
 | `nextPrimitiveId`, `nextGroupId` | Decimal strings for the next identities. The value `"18446744073709551616"` indicates an exhausted counter. |
 | `primitives` | Ordered objects with decimal string `id`, `name`, `kind`, `operation`, affine `transform` and `tessellation`. Kinds are `cube`, `cylinder`, `sphere`. The first operation is `seed`; subsequent operations are `union`, `subtract` or `intersect`. Tessellation is an empty object for cubes, has a decimal string `radialSegments` for cylinders and also `latitudeSegments` for spheres. |
 | `groups` | Ordered objects with decimal string `id` and `name`. Default material membership is implicit. |
@@ -68,6 +71,20 @@ topology and local coordinates. Revision-local face indices and editor
 preview colors are absent from the file. The native reader retains
 unsupported or malformed authored definitions for round-tripping and
 reports a recipe diagnostic while keeping available baked geometry.
+
+### Physics components
+
+[Scene components](../scene/index.md#physics-components) serialize authored properties with their common attributes. Vectors are numeric triples. Type and enum spelling is case sensitive.
+
+| `type` | Fields |
+| --- | --- |
+| `PhysicsDomain` | `gravity`, `suspensionDistance` in metres (zero disables suspension) |
+| `Collider` | `kind` (`Box`, `Sphere`, `Capsule`, `Cylinder`, `ConvexHull` or `TriangleMesh`), `size`, `radius`, `height`, `offset`, `rotation` in degrees, `friction`, `restitution` and optional `bakedSurface` |
+| `RigidBody` | `mode` (`Dynamic` or `Kinematic`), `useDensity`, `mass`, `density`, `friction`, `restitution`, `linearDamping`, `angularDamping`, `allowSleep`, `linearVelocity`, `angularVelocity` |
+| `CharacterController` | `maxSlopeDegrees`, `stepHeight`, `jumpSpeed` |
+| `FirstPersonController` | `speed`, `sensitivity`, `pitchLimit`, `jumpKey` (`Space`, `E` or `J`) |
+
+A generated `bakedSurface` stores `version` 1 and two strings. `positions` concatenates eight hexadecimal digits per binary32 coordinate bit pattern. `triangles` uses the same width per unsigned 32-bit vertex index. Each triple occupies 24 digits. The surface stays local to the node. Runtime handles, contact data and preview poses are transient. See the [codec](../../../lib/src/bg2e/scene/PhysicsComponents.cpp).
 
 ### Drawable instance
 

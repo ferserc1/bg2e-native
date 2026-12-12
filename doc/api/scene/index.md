@@ -13,10 +13,20 @@ Custom schema factories construct detached instances with the registered typeNam
 
 Applications own dirty state, history/bake invalidation and document/job identities. Queue mutations at stopped boundaries and validate membership when they execute. Graph primitives do not supply Composer's camera restrictions, worker services or batch transactions. See [safe updates](../../safe_update_scene.md) and [Composer](../../apps/draw_composer.md).
 
+## Physics components
+
+These registered components support detached cloning, reference serialization and dependency diagnostics. Use `collectDependencyIssues` to check placement after assembling the tree. The four components with nested `Settings` expose `const Settings& settings() const` and `void setSettings(const Settings& settings)`. Copy the settings, edit the copy and submit it together. Invalid values raise `std::invalid_argument`. See the [implementation](../../../lib/src/bg2e/scene/PhysicsComponents.cpp), [schema](../db/DrawableSceneFormat.md#physics-components) and [CPU runtime](../physics/index.md).
+
+- [PhysicsDomainComponent](PhysicsDomainComponent.md) establishes the local frame.
+- [ColliderComponent](ColliderComponent.md) supplies a collision piece.
+- [RigidBodyComponent](RigidBodyComponent.md) groups pieces and specifies motion.
+- [CharacterControllerComponent](CharacterControllerComponent.md) resolves the walking capsule.
+- [FirstPersonControllerComponent](FirstPersonControllerComponent.md) configures visitor input and eye placement.
+
 ## Geometry builders and captured camera input
 
 - [GeometryBuilderComponent](GeometryBuilderComponent.md) documents recipe ownership,
-  component placement and replacement of the baked drawable.
+  component placement and publication of drawable and collider outputs.
 - [OrbitCameraComponent capture](OrbitCameraComponent.md) documents input forwarding
   for tools that arbitrate pointer gestures.
 

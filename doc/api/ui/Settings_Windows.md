@@ -65,6 +65,15 @@ restores and saves both values.
 
 ---
 
+## Collider outlines
+
+```cpp
+void enableColliderSettings(app::Preferences& preferences,
+    std::function<void(int thickness, const glm::vec4& color)> onChanged);
+```
+
+[UISettingsWindow](../../../lib/include/bg2e/ui/UISettingsWindow.hpp) exposes **Collider Outlines** when enabled. Composer connects the callback to the [overlay](../manipulation/reference.md#collider-outlines) and persists `colliderThickness` and `colliderColor` independently of selection. **Load defaults** restores 1 pixel and opaque cyan. Changes affect application preferences only. [Simulation](../../apps/composer/simulation.md) temporarily hides the strokes without changing these values.
+
 ## Toolbar preferences
 
 UI Settings edits the [session-owned toolbar configuration](UserInterface.md#icons-and-toolbar-defaults),

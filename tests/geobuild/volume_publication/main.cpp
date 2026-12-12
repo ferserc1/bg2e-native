@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "../../physics/ComposerFixture.hpp"
 #include <workspaces/volume/VolumePublication.hpp>
 #include <command/Dispatcher.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
@@ -27,6 +28,7 @@
 
 #include <array>
 #include <fstream>
+#include <iostream>
 #include <limits>
 #include <source_location>
 #include <stdexcept>
@@ -336,7 +338,13 @@ class Probe final : public app::DrawOffscreenApplicationDelegate {
 
     void init(draw::Engine* engine, gpu::OffscreenSurface*) override
     {
+        if (_source == "--physics-fixture")
+        {
+            physics_fixture::run(*engine, _scratch);
+            return;
+        }
         checkPublication(*engine, _source, _scratch);
+        physics_fixture::run(*engine, _scratch / "physics");
     }
 
     void render(const draw::FrameContext&) override
@@ -356,8 +364,17 @@ class Probe final : public app::DrawOffscreenApplicationDelegate {
 
 int main(int argc, char** argv)
 {
-    require(argc == 3);
-    bg2e::app::OffscreenApplication application;
-    application.init(0, nullptr, "bg2e.geobuild.volume-publication", std::make_shared<Probe>(argv[1], argv[2]));
-    return application.run();
+    try
+    {
+        require(argc == 3);
+        bg2e::app::OffscreenApplication application;
+        application.init(0, nullptr, "bg2e.geobuild.volume-publication",
+            std::make_shared<Probe>(argv[1], fs::absolute(argv[2]).lexically_normal()));
+        return application.run();
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "Volume publication probe failed: " << error.what() << '\n';
+        return 1;
+    }
 }

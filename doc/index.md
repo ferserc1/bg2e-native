@@ -7,6 +7,8 @@ Draw is the production scene renderer over Vulkan or Metal. Start with the
 [API index](api/index.md), [draw tutorials](tutorials/draw/index.md) and
 [applications](apps/index.md). GPU tutorials cover lower-level resources.
 
+- [CPU physics](api/physics/index.md), [simulation architecture](architecture/physics.md) and [Composer walkthrough](apps/composer/simulation.md)
+
 - [Plugin tutorials](tutorials/plugins/index.md): [automatic component plugins](tutorials/plugins/plugin.md) and the [raw dynamic-library example](tutorials/plugins/dynamic_library.md)
 - [Editable Hello World text](tutorials/text/README.md): beginner walkthrough, complete windowed source, font resources and directional glyph shadows.
 - [Architecture](architecture/index.md) and [window configuration](window_api.md)

@@ -16,6 +16,8 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "AppDelegate.hpp"
 #include "command/scene/TransformInteraction.hpp"
@@ -89,6 +91,7 @@ void AppDelegate::initializeTransformInteractions()
                 if (type != typeid(TransformComponent) && type != typeid(DrawableComponent) &&
                     type != typeid(DrawableInstanceComponent) && type != typeid(GeometryBuilderComponent) &&
                     type != typeid(ColliderComponent) && type != typeid(RigidBodyComponent) &&
+                    type != typeid(CharacterControllerComponent) && type != typeid(FirstPersonControllerComponent) &&
                     type != typeid(PhysicsDomainComponent) &&
                     type != typeid(TextComponent) && type != typeid(TextFontComponent) &&
                     type != typeid(CameraComponent) && type != typeid(LightComponent) &&
@@ -215,6 +218,7 @@ void AppDelegate::initializeTransformInteractions()
 
 void AppDelegate::focusLost()
 {
+    releaseVisitor();
     // A letter released after focus returns must not activate a stale tool.
     _transformKeys.clear();
     _spaceNavigation = false;

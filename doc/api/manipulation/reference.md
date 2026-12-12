@@ -110,6 +110,12 @@ identity, submesh count and pick identifiers. Replacement invalidates stale item
 GizmoComponent::transformDrawable() returns its instance-owned draw resource;
 cleanupDrawResources releases resources before device teardown.
 
+### Collider outlines
+
+`GizmoAndSelectionRenderer::setCollidersEnabled(bool)` opts into strokes for enabled colliders. The default is off. `setColliderThickness(int)` clamps to 1–8 output pixels, initially 1. `setColliderColor(const glm::vec4&)` requires finite RGBA channels in [0, 1], initially cyan (0, 1, 1, 1). Read back with `getColliderThickness()` and `getColliderColor()`. Zero alpha skips drawing.
+
+The overlay includes collider-only nodes independently of selection and gizmo visibility. Hull and mesh strokes show oriented local bounds. The strokes have no pick IDs. See the [draw path](../../architecture/MainLoop_render_draw_gpu.md#collider-outlines) and [preferences](../ui/Settings_Windows.md#collider-outlines).
+
 ### Selection highlight modes
 
 The default mesh overlay draws wireframe edges with per-submesh colors derived

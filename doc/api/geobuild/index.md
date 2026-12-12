@@ -47,3 +47,5 @@ direction scale. Adjacent triangles use the same projected endpoints
 when testing their shared edge.
 
 See the [geometry builder architecture and examples](../../architecture/geometry_builder.md), [scene publication](../scene/GeometryBuilderComponent.md) and [linear snapping](../manipulation/reference.md#linear-snapping).
+
+For drawable, collider or dual publication from one evaluated surface, see [GeometryBuilderComponent](../scene/GeometryBuilderComponent.md) and [Volume output](../../apps/composer/volume.md#output).

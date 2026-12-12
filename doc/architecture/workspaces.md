@@ -1,8 +1,8 @@
 # Workspace architecture in Composer
 
 Composer uses one application, document, and viewport across **Scene**,
-**Volume**, and **Library**. Scene edits the document, Volume edits a private
-geometry draft, and Library edits the active external catalog. Each workspace
+**Volume**, **Library** and **Simulation**. Scene edits the document, Volume edits a private
+geometry draft, Library edits the active external catalog and Simulation plays an isolated snapshot. Each workspace
 projects its own tools and actions over the shared engine, renderer, and camera.
 
 | Owner | Responsibility |
@@ -11,7 +11,7 @@ projects its own tools and actions over the shared engine, renderer, and camera.
 | `bg2e::ui::WorkspaceCollection` | Register borrowed layouts and immutable actions, select the active slot and project its toolbar, menus and shortcuts. |
 | `bg2e_composer::EditorUi` | Own the collection and workspace layouts. Coordinate focus and draw the active workspace. |
 | `bg2e_composer::actions` | Define Composer actions by menu and register them in display order before configuring the workspace toolbars. |
-| `bg2e_composer::workspaces` | Define Scene at `Workspace0`, Volume at `Workspace1`, and Library at `Workspace2`. Own action masks and per-workspace toolbar preference filenames. |
+| `bg2e_composer::workspaces` | Define Scene at `Workspace0`, Volume at `Workspace1`, Library at `Workspace2` and Simulation at `Workspace3`. Own action masks and per-workspace toolbar preference filenames. |
 | `bg2e_composer::workspaces::scene` | Implement `SceneWorkspace`, inspectors, import UI, material editing and resource tools. |
 | `bg2e_composer::workspaces::library` | Own the Library editor layout and coordinate access to the active catalog session shared with the Scene browser. |
 | `bg2e_composer::workspaces::common` | Implement shared settings windows and the persistent snapping preferences consumed by Scene and Volume. |
@@ -62,17 +62,17 @@ void configureEditor(bg2e::ui::WorkspaceCollection& workspaces,
 
 Composer's [action registry](../../apps/bg2e_composer/src/actions/ActionRegistry.cpp)
 calls the definitions in `File.cpp`, `Edit.cpp`, `View.cpp`, `CreateNode.cpp`,
-`Volume.cpp`, and `Window.cpp` in menu order. Each file defines menu paths,
+`Volume.cpp`, `Simulation.cpp` and `Window.cpp` in menu order. Each file defines menu paths,
 workspace masks and callbacks that delegate to the application or the owner
-of the UI. **Window** is the final menu in all three workspaces and **About**
+of the UI. **Window** is the final menu in all four workspaces and **About**
 is its final entry.
 
 Save, Save As, Undo, and Redo share definitions across Scene and Volume.
-The workspace selector is available in Scene and Library. Volume Apply and
+The workspace selector is available in Scene, Library and Simulation. Volume Apply and
 Cancel are also the default Volume toolbar actions. `Shortcuts.cpp` registers
 **Cancel Current Edit**, the Geometry Builder `Esc` action. The toolbars
 persist to `composer-scene-tools.toolbar`, `composer-volume-tools.toolbar`,
-and `composer-library-tools.toolbar`. Switching slots preserves these layouts.
+`composer-library-tools.toolbar` and `composer-simulation-tools.toolbar`. Switching slots preserves these layouts.
 
 ## Shared catalog session
 
@@ -96,8 +96,8 @@ transform editing is disabled in Library.
 
 1. A Scene create or edit command queues Volume entry against the current document
    generation. The transition checks that document commands and background
-   writers are idle, settles active interactions and clears incompatible
-   workspace history at the transition boundary.
+   writers are idle, settles active interactions and preserves both Scene
+   history stacks through `WorkspaceHistory::Preserve`.
 2. Volume captures the owner, drawable revision, selection and orbit state.
    A new builder's node remains detached during drafting. Existing output
    stays in the scene while the editor substitutes a transient preview for
@@ -116,3 +116,7 @@ coordinates document, camera, resources and history through
 The [geometry builder architecture](geometry_builder.md) describes the
 publication boundary and the [Composer guide](../apps/composer/volume.md)
 covers the corresponding controls.
+
+## Simulation transitions
+
+`workspace.simulation` requests `SimulationSlot`. [SimulationLifecycle](../../apps/bg2e_composer/src/SimulationLifecycle.cpp) validates a candidate at a stopped boundary and installs its camera, scene and preview controls together. `simulation.stop` is the default toolbar action. Escape requests Scene. Both transitions preserve document history. See [snapshot and restoration](physics.md#snapshot-and-restoration) and the [action definition](../../apps/bg2e_composer/src/actions/Simulation.cpp).

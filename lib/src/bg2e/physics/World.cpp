@@ -24,6 +24,8 @@
 #include <Jolt/Core/JobSystemSingleThreaded.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <map>
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
@@ -315,6 +317,68 @@ struct World::Impl {
     JPH::TempAllocatorMalloc scratch;
     JPH::PhysicsSystem system;
 
+    struct Character {
+        JPH::Ref<JPH::CharacterVirtual> controller;
+        CharacterSettings settings;
+        CharacterIntent intent;
+        glm::vec3 momentum{0}; // Excludes the replaceable planar command.
+
+        bool grounded() const
+        {
+            return controller->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+        }
+    };
+    std::map<std::uint64_t, Character> characters;
+
+    Character& character(std::uint64_t token)
+    {
+        auto it = characters.find(token);
+        require(it != characters.end(), "Invalid character handle");
+        return it->second;
+    }
+
+    void refresh(Character& entry)
+    {
+        entry.controller->RefreshContacts(system.GetDefaultBroadPhaseLayerFilter(moving),
+            system.GetDefaultLayerFilter(moving), {}, {}, scratch);
+    }
+
+    void walk(Character& entry)
+    {
+        auto& controller = *entry.controller;
+        // Bodies may have been replaced or retargeted since the last contact.
+        refresh(entry);
+        controller.UpdateGroundVelocity();
+        const auto ground = fromVector(controller.GetGroundVelocity());
+        const bool jump = std::exchange(entry.intent.jump, false);
+        if (entry.grounded() && entry.momentum.y <= ground.y + 0.1f)
+        {
+            entry.momentum = ground;
+            if (jump)
+            {
+                entry.momentum.y += entry.settings.jumpSpeed;
+            }
+        }
+        // ExtendedUpdate applies weight to other bodies. Integrate our own
+        // acceleration here, retaining support motion through flight.
+        entry.momentum += fromVector(system.GetGravity()) * duration;
+        const auto planar = entry.intent.velocity;
+        controller.SetLinearVelocity(vectorOf(entry.momentum + glm::vec3(planar.x, 0, planar.y)));
+        JPH::CharacterVirtual::ExtendedUpdateSettings update;
+        update.mWalkStairsStepUp = JPH::Vec3::sAxisY() * entry.settings.stepHeight;
+        update.mStickToFloorStepDown = -update.mWalkStairsStepUp;
+        const auto start = controller.GetPosition();
+        controller.ExtendedUpdate(duration, system.GetGravity(), update,
+            system.GetDefaultBroadPhaseLayerFilter(moving), system.GetDefaultLayerFilter(moving),
+            {}, {}, scratch);
+        if (entry.momentum.y > 0 && !entry.grounded())
+        {
+            // A ceiling can stop ascent before the ballistic apex.
+            const float rise = float(controller.GetPosition().GetY() - start.GetY());
+            entry.momentum.y = std::min(entry.momentum.y, std::max(0.0f, rise / duration));
+        }
+    }
+
     explicit Impl(const WorldSettings& settings)
         : duration(settings.stepSeconds), slots(settings.maxBodies)
     {
@@ -546,6 +610,69 @@ void World::setKinematicTarget(BodyHandle handle, const Pose& nextPose)
     bodies.MoveKinematic(slot.id, position, rotation, stepSeconds());
 }
 
+CharacterHandle World::createCharacter(const CharacterSettings& settings, glm::dvec3 feet, glm::vec3 velocity)
+{
+    require(settings.maxSlopeDegrees > 0 && settings.maxSlopeDegrees < 90 &&
+        std::isfinite(settings.stepHeight) && settings.stepHeight >= 0 &&
+        std::isfinite(settings.jumpSpeed) && settings.jumpSpeed >= 0, "Invalid character settings");
+    requireFinite(velocity);
+    auto shape = build(settings.capsule);
+    if (shape.HasError())
+    {
+        throw std::invalid_argument(shape.GetError().c_str());
+    }
+    JPH::CharacterVirtualSettings config;
+    config.mShape = shape.Get();
+    config.mShapeOffset = JPH::Vec3::sAxisY() * (settings.capsule.height * 0.5f);
+    config.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -settings.capsule.radius);
+    config.mMaxSlopeAngle = glm::radians(settings.maxSlopeDegrees);
+    Impl::Character entry;
+    entry.settings = settings;
+    entry.momentum = velocity;
+    entry.controller = new JPH::CharacterVirtual(&config, positionOf(feet), JPH::Quat::sIdentity(), &_impl->system);
+    entry.controller->SetLinearVelocity(vectorOf(velocity));
+    _impl->refresh(entry);
+    static std::atomic<std::uint64_t> nextToken{1};
+    CharacterHandle handle;
+    handle._token = nextToken.fetch_add(1, std::memory_order_relaxed);
+    _impl->characters.emplace(handle._token, std::move(entry));
+    return handle;
+}
+
+void World::destroyCharacter(CharacterHandle handle)
+{
+    require(_impl->characters.erase(handle._token) == 1, "Invalid character handle");
+}
+
+CharacterState World::characterState(CharacterHandle handle) const
+{
+    const auto& entry = _impl->character(handle._token);
+    const auto& controller = *entry.controller;
+    const auto feet = controller.GetPosition();
+    const auto support = entry.grounded() ? fromVector(controller.GetGroundVelocity()) : glm::vec3(0);
+    auto velocity = fromVector(controller.GetLinearVelocity());
+    velocity.y = entry.momentum.y;
+    return {{feet.GetX(), feet.GetY(), feet.GetZ()}, velocity, support, entry.grounded()};
+}
+
+void World::setCharacterIntent(CharacterHandle handle, CharacterIntent intent)
+{
+    require(std::isfinite(intent.velocity.x) && std::isfinite(intent.velocity.y), "Invalid character intent");
+    auto& pending = _impl->character(handle._token).intent;
+    pending.velocity = intent.velocity;
+    pending.jump |= intent.jump;
+}
+
+void World::teleportCharacter(CharacterHandle handle, glm::dvec3 feet)
+{
+    auto& entry = _impl->character(handle._token);
+    entry.controller->SetPosition(positionOf(feet));
+    entry.controller->SetLinearVelocity(JPH::Vec3::sZero());
+    entry.intent = {};
+    entry.momentum = glm::vec3(0);
+    _impl->refresh(entry);
+}
+
 void World::step()
 {
     // Keep the solved velocity available for support queries and transfers
@@ -562,6 +689,10 @@ void World::step()
         slot.targeted = false;
         return true;
     });
+    for (auto& [token, entry] : _impl->characters)
+    {
+        _impl->walk(entry);
+    }
     auto error = _impl->system.Update(stepSeconds(), 1, &_impl->scratch, &_impl->jobs);
     if (error != JPH::EPhysicsUpdateError::None)
     {
@@ -580,6 +711,16 @@ void World::step()
             message += " contact constraints";
         }
         throw std::runtime_error(message);
+    }
+    // Query support at the solved platform position, including immediately
+    // after a landing or a step off the edge.
+    for (auto& [token, entry] : _impl->characters)
+    {
+        _impl->refresh(entry);
+        if (entry.grounded())
+        {
+            entry.momentum = fromVector(entry.controller->GetGroundVelocity());
+        }
     }
 }
 
