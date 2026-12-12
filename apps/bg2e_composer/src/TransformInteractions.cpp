@@ -24,6 +24,9 @@
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/TextFontComponent.hpp>
 #include <utility>
@@ -77,6 +80,7 @@ void AppDelegate::initializeTransformInteractions()
             // adapter. Exact types prevent an overriding subclass slipping in.
             // Geometry recipes, instances, text and fonts do not write the node
             // transform; they use the ordinary authored matrix transaction.
+            // Physics writes poses only on the isolated simulation copy.
             for (const auto& entry : node->components())
             {
                 using namespace bg2e::scene;
@@ -84,6 +88,8 @@ void AppDelegate::initializeTransformInteractions()
                 const auto& type = typeid(*component);
                 if (type != typeid(TransformComponent) && type != typeid(DrawableComponent) &&
                     type != typeid(DrawableInstanceComponent) && type != typeid(GeometryBuilderComponent) &&
+                    type != typeid(ColliderComponent) && type != typeid(RigidBodyComponent) &&
+                    type != typeid(PhysicsDomainComponent) &&
                     type != typeid(TextComponent) && type != typeid(TextFontComponent) &&
                     type != typeid(CameraComponent) && type != typeid(LightComponent) &&
                     type != typeid(EnvironmentCaptureComponent) && type != typeid(EnvironmentComponent) && type != typeid(OrbitCameraComponent) &&
@@ -259,7 +265,7 @@ void AppDelegate::synchronizeSceneTransformGizmo()
 {
     using bg2e::manipulation::GizmoComponent;
     auto* node = _selection ? _selection->selectedNode() : nullptr;
-    const bool showTransform = _sceneTransformMode && !_volume && node && node->transform() && _stage &&
+    const bool showTransform = _sceneTransformMode && !_simulation && !_volume && node && node->transform() && _stage &&
         (_stage->contains(node) || node == _stage->fillLightNode().get());
     GizmoComponent::setCurrentTransform(showTransform ? node : nullptr);
     if (showTransform)

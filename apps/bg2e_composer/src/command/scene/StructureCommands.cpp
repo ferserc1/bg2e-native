@@ -75,6 +75,11 @@ CommandMemory EditNodes::memory() const
 {
     CommandMemory result;
     result.localBytes = sizeof(*this) + 16384;
+    if (_operation == NodeEdit::Reparent)
+    {
+        result.localBytes += _targets.size() * (sizeof(AuthoredTransfer) +
+            sizeof(bg2e::scene::TransformComponent) + 64);
+    }
     if (auto stage = _stage.lock())
     {
         result.localBytes += 4 * stage->editingStateBytes();
@@ -117,8 +122,9 @@ CommandMemory EditNodes::memory() const
     return result;
 }
 
-void EditNodes::publish(const std::vector<Placement>& placements)
+void EditNodes::publish(bool forward, bool& published)
 {
+    const auto& placements = forward ? _after : _before;
     std::vector<Node::ChildList> lists;
     auto stage = _stage.lock();
     for (const auto& placement : placements)
@@ -141,6 +147,13 @@ void EditNodes::publish(const std::vector<Placement>& placements)
         lists.push_back(std::move(list));
     }
     Node::setChildLists(std::move(lists));
+    // The placement is now visible. A failed component write must run the
+    // same rollback as a failed graph or camera refresh.
+    published = true;
+    for (const auto& transfer : _transfers)
+    {
+        transfer.apply(forward);
+    }
 }
 
 CommandResult EditNodes::execute() noexcept
@@ -164,6 +177,11 @@ CommandResult EditNodes::execute() noexcept
             _replaced->node->parent() != destination.get()))
         {
             return {CommandStatus::Rejected, "Reimport target or parent changed"};
+        }
+        _transfers.clear();
+        if (_operation == NodeEdit::Reparent)
+        {
+            _transfers.reserve(_targets.size());
         }
         std::vector<std::shared_ptr<Node>> parents;
         const auto remember = [&](const std::shared_ptr<Node>& parent)
@@ -203,6 +221,12 @@ CommandResult EditNodes::execute() noexcept
             }
             if (_operation == NodeEdit::Reparent)
             {
+                if (node->parent() != destination.get() && node->getComponent<bg2e::scene::RigidBodyComponent>() &&
+                    node->parent()->getComponent<bg2e::scene::PhysicsDomainComponent>() &&
+                    destination->getComponent<bg2e::scene::PhysicsDomainComponent>())
+                {
+                    _transfers.emplace_back(node, *destination);
+                }
                 for (auto* ancestor = destination.get(); ancestor; ancestor = ancestor->parent())
                 {
                     if (ancestor == node.get())
@@ -264,8 +288,7 @@ CommandResult EditNodes::execute() noexcept
         }
         _beforeState = stage->editingState();
         _beforeSelection = selection->captureSelection();
-        publish(_after);
-        published = true;
+        publish(true, published);
         stage->validateEditingGraph(false);
         stage->refreshCamera(true);
         _afterState = stage->editingState();
@@ -289,7 +312,7 @@ CommandResult EditNodes::execute() noexcept
         {
             try
             {
-                publish(_before);
+                publish(false, published);
                 stage->restoreEditingState(_beforeState);
                 selection->restoreSelection(_beforeSelection, [stage](auto* node)
                 {
@@ -316,8 +339,7 @@ CommandResult EditNodes::restore(bool forward) noexcept
     bool published = false;
     try
     {
-        publish(forward ? _after : _before);
-        published = true;
+        publish(forward, published);
         stage->validateEditingGraph(false);
         stage->restoreEditingState(forward ? _afterState : _beforeState);
         selection->restoreSelection(forward ? _afterSelection : _beforeSelection,
@@ -333,7 +355,7 @@ CommandResult EditNodes::restore(bool forward) noexcept
         {
             try
             {
-                publish(forward ? _before : _after);
+                publish(!forward, published);
                 stage->restoreEditingState(forward ? _beforeState : _afterState);
                 selection->restoreSelection(forward ? _beforeSelection : _afterSelection,
                     [stage](auto* node)

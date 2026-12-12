@@ -70,7 +70,7 @@ struct GeneratedImageSource {
 
 void AppDelegate::render(const bg2e::draw::FrameContext& frame)
 {
-    if (commandFaulted())
+    if (commandFaulted() || !_simulationError.empty())
     {
         return; // Do not record against an unrecovered scene/extraction.
     }

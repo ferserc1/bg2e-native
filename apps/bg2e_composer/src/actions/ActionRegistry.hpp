@@ -38,6 +38,7 @@ class ActionRegistry {
     void registerView();
     void registerCreateNode();
     void registerVolume();
+    void registerSimulation();
     void registerWindow();
     void registerShortcuts();
 

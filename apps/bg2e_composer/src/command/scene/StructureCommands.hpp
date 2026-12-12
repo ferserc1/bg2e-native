@@ -19,6 +19,7 @@
 #pragma once
 
 #include "../../StageScene.hpp"
+#include "../../DomainTransfer.hpp"
 #include <bg2e/manipulation/SelectionManager.hpp>
 
 namespace bg2e_composer::command::scene {
@@ -51,13 +52,14 @@ class EditNodes final : public bg2e::app::Command {
     std::vector<std::shared_ptr<command::SceneRetention>> _targets;
     std::shared_ptr<command::SceneRetention> _replaced;
     std::vector<Placement> _before, _after;
+    std::vector<AuthoredTransfer> _transfers;
     StageScene::EditingState _beforeState, _afterState;
     bg2e::manipulation::SelectionState _beforeSelection, _afterSelection;
     bool _captured = false;
     bool _selectInserted = false;
     bg2e::app::CommandInfo _info;
 
-    void publish(const std::vector<Placement>& placements);
+    void publish(bool forward, bool& published);
     bg2e::app::CommandResult restore(bool forward) noexcept;
 };
 

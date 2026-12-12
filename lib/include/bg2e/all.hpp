@@ -27,6 +27,7 @@
 #include <bg2e/gpu/all.hpp>
 #include <bg2e/json/all.hpp>
 #include <bg2e/lib/all.hpp>
+#include <bg2e/physics/all.hpp>
 #include <bg2e/plugin/all.hpp>
 #include <bg2e/manipulation/all.hpp>
 #include <bg2e/scene/all.hpp>

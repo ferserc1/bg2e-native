@@ -65,6 +65,13 @@ void SettingsWindows::init(bg2e::ui::UserInterface& session)
             active->setOutlineAppearance(thickness, color);
         }
     });
+    _uiSettings.enableColliderSettings(preferences, [owner = _delegate](int thickness, const glm::vec4& color)
+    {
+        if (auto active = owner.lock())
+        {
+            active->setColliderAppearance(thickness, color);
+        }
+    });
     _uiSettings.close();
 }
 

@@ -17,6 +17,8 @@
  */
 
 #include <workspaces/volume/VolumePublication.hpp>
+#include <command/Dispatcher.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
 
 #include <bg2e/app/OffscreenApplication.hpp>
 #include <bg2e/db/scene.hpp>
@@ -28,6 +30,7 @@
 #include <limits>
 #include <source_location>
 #include <stdexcept>
+#include <string_view>
 
 namespace {
 
@@ -45,15 +48,15 @@ void require(bool condition, std::source_location where = std::source_location::
     }
 }
 
-std::shared_ptr<Node> findBuilder(Node& node)
+std::shared_ptr<Node> findBuilder(Node& node, std::string_view name = {})
 {
-    if (node.getComponent<GeometryBuilderComponent>())
+    if ((name.empty() || node.name() == name) && node.getComponent<GeometryBuilderComponent>())
     {
         return node.shared_from_this();
     }
     for (const auto& child : node.children())
     {
-        if (auto found = findBuilder(*child))
+        if (auto found = findBuilder(*child, name))
         {
             return found;
         }
@@ -205,6 +208,26 @@ void checkPublication(draw::Engine& engine, const fs::path& source, const fs::pa
     require(rejected && target->drawable() == owner);
     require(instance->clearResource().ok());
     root.removeChild(instanceNode);
+
+    auto manual = std::make_shared<ColliderComponent>();
+    target->addComponent(manual);
+    auto conflicting = confirmed;
+    conflicting.destination = GeometryBuilderComponent::Destination::Both;
+    const auto priorRevision = handle.geometryRevision();
+    rejected = false;
+    try
+    {
+        publishDraft(root, target, false, conflicting, engine, {}, onFault);
+    }
+    catch (const std::runtime_error& error)
+    {
+        rejected = std::string_view(error.what()).find("Remove the existing Collider") != std::string_view::npos;
+    }
+    require(rejected && target->getComponent<ColliderComponent>() == manual.get() &&
+        builder->destination() == GeometryBuilderComponent::Destination::Drawable &&
+        builder->outputOwner() == owner && handle.geometryRevision() == priorRevision);
+    target->removeComponent(manual);
+
     require(!publishDraft(root, target, false, empty, engine, [] { return false; }, onFault));
     require(target->drawable() == owner && owner->resourceHandle() == handle);
     require(publishDraft(root, target, false, empty, engine, {}, onFault));
@@ -219,6 +242,84 @@ void checkPublication(draw::Engine& engine, const fs::path& source, const fs::pa
         newNode->getComponent<GeometryBuilderComponent>()->recipe().operands().empty());
     require(publishDraft(root, newNode, true, empty, engine, {}, onFault));
     require(newNode->parent() == &root && !newNode->drawable() && !recoveryFault);
+
+    using Destination = GeometryBuilderComponent::Destination;
+    using Collision = GeometryBuilderComponent::Collision;
+    bg2e_composer::command::Dispatcher ledger(1, true, {}, {}, {});
+    auto* generated = newNode->getComponent<GeometryBuilderComponent>();
+    Draft both = cube;
+    both.destination = Destination::Both;
+    both.collision = Collision::ConvexHull;
+    const auto dualPath = scratch / "dual" / "dual.json";
+    require(publishDraft(root, newNode, false, both, engine, [&]
+    {
+        db::SceneSaveReport report;
+        return db::saveScene(&root, engine, dualPath, nullptr, report) && report.warnings.empty();
+    }, onFault, {}, &ledger));
+    const auto savedState = ledger.history().documentState();
+    require(!ledger.history().dirty());
+    const auto dualScene = db::loadScene(dualPath);
+    require(dualScene && dualScene->rootNode());
+    // Deserialization wraps the saved root. The fixture also contains another builder.
+    const auto reopenedVolume = findBuilder(*dualScene->rootNode(), newNode->name());
+    require(reopenedVolume != nullptr);
+    const auto* dual = reopenedVolume->getComponent<GeometryBuilderComponent>();
+    require(dual->destination() == Destination::Both);
+    require(dual->collision() == Collision::ConvexHull);
+    require(dual->outputOwner() != nullptr);
+    require(dual->colliderOutput() && dual->colliderOutput()->bakedSurface());
+    auto* visual = generated->outputOwner();
+    auto* physical = generated->colliderOutput();
+    require(visual && physical && physical->bakedSurface());
+    const auto savedResource = visual->resourcePath();
+    const auto resource = visual->resourceHandle();
+    const auto baked = physical->bakedSurface();
+    require(dual->colliderOutput()->bakedSurface()->vertices == baked->vertices);
+    require(dual->colliderOutput()->bakedSurface()->triangles == baked->triangles);
+    const auto revision = resource.geometryRevision();
+    Draft only = both;
+    only.destination = Destination::Collider;
+    auto reference = std::make_shared<DrawableInstanceComponent>();
+    auto consumer = std::make_shared<Node>("Protected consumer");
+    consumer->addComponent(reference);
+    root.addChild(consumer);
+    require(reference->setResource(*resource.context(), resource).ok());
+    reference->loadResources(engine);
+    rejected = false;
+    try
+    {
+        publishDraft(root, newNode, false, only, engine, {}, onFault, {}, &ledger);
+    }
+    catch (const std::runtime_error&)
+    {
+        rejected = true;
+    }
+    require(rejected && generated->outputOwner() == visual && generated->colliderOutput() == physical &&
+        generated->destination() == Destination::Both && resource.geometryRevision() == revision);
+    require(reference->clearResource().ok());
+    root.removeChild(consumer);
+    require(!publishDraft(root, newNode, false, only, engine, [] { return false; }, onFault, {}, &ledger));
+    require(ledger.history().documentState() == savedState && !ledger.history().dirty() &&
+        generated->outputOwner() == visual && generated->colliderOutput() == physical);
+    require(publishDraft(root, newNode, false, only, engine, {}, onFault, {}, &ledger));
+    require(ledger.history().dirty());
+    require(!newNode->drawable() && generated->colliderOutput()->bakedSurface() == baked);
+    require(ledger.history().undo().accepted() && generated->outputOwner() == visual &&
+        generated->outputOwner()->resourceHandle() == resource && generated->colliderOutput() == physical);
+    require(visual->resourcePath() == savedResource && !ledger.history().dirty());
+    require(ledger.history().undo().accepted() && !newNode->drawable() && !newNode->getComponent<ColliderComponent>());
+    require(ledger.history().redo().accepted() && generated->outputOwner() == visual &&
+        generated->colliderOutput()->bakedSurface() == baked);
+    require(ledger.history().redo().accepted() && !newNode->drawable() &&
+        generated->destination() == Destination::Collider && !recoveryFault);
+
+    const auto inserted = std::make_shared<Node>("Collision sibling");
+    inserted->addComponent(std::make_shared<GeometryBuilderComponent>());
+    require(publishDraft(root, inserted, true, only, engine, {}, onFault, {}, &ledger));
+    const auto* sibling = inserted->getComponent<ColliderComponent>();
+    require(sibling && !inserted->drawable() && ledger.history().undo().accepted() && !inserted->parent());
+    require(ledger.history().redo().accepted() && inserted->parent() == &root &&
+        inserted->getComponent<ColliderComponent>() == sibling);
 }
 
 class Probe final : public app::DrawOffscreenApplicationDelegate {

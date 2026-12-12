@@ -149,6 +149,8 @@ Copy-Item "$RepoRoot\cmake\FindSDL2.cmake" "$TargetPath\cmake\" -Force
 Copy-Item "$RepoRoot\cmake\standalone_utils.cmake" "$TargetPath\cmake\" -Force
 Copy-Item "$RepoRoot\cmake\plugins.cmake" "$TargetPath\cmake\" -Force
 Copy-Item "$RepoRoot\cmake\PLUGINS.md" "$TargetPath\cmake\" -Force
+New-Item -ItemType Directory -Path "$TargetPath\licenses\jolt" -Force | Out-Null
+Copy-Item "$RepoRoot\lib\third_party\jolt\LICENSE" "$TargetPath\licenses\jolt\" -Force
 New-Item -ItemType Directory -Path "$TargetPath\doc\api\plugin" -Force | Out-Null
 Copy-Item "$RepoRoot\doc\api\plugin\unloading.md" "$TargetPath\doc\api\plugin\" -Force
 Copy-Item "$RepoRoot\cmake\stage_engine_runtime.cmake" "$TargetPath\cmake\" -Force

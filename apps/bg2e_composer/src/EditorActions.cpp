@@ -476,4 +476,18 @@ void AppDelegate::setOutlineAppearance(int thickness, const glm::vec4& color)
     enqueueCpuValueUpdate(rendererGeneration(), [apply](auto&) { apply(); }, apply);
 }
 
+void AppDelegate::setColliderAppearance(int thickness, const glm::vec4& color)
+{
+    const auto apply = [weak = weak_from_this(), thickness, color]
+    {
+        if (auto owner = weak.lock())
+        {
+            owner->_overlay->setColliderThickness(thickness);
+            owner->_overlay->setColliderColor(color);
+        }
+    };
+    // Composer owns this overlay across renderer generations.
+    enqueueCpuValueUpdate(rendererGeneration(), [apply](auto&) { apply(); }, apply);
+}
+
 }

@@ -58,14 +58,16 @@ void ActionRegistry::registerWindow()
                 return ui && ui->_workspaces.activeSlot() == slot;
             },
             .path = "Window|Workspace",
-            .workspaceMask = workspaces::CatalogSlots
+            .workspaceMask = workspaces::CatalogSlots | workspaces::SimulationSlot
         };
     };
     _workspaces.registerActions({
         workspaceAction("workspace.scene", "Scene", "Switch to Scene",
             "Switch to the workspace for editing and rendering scenes.", workspaces::SceneSlot),
         workspaceAction("workspace.library", "Library", "Switch to Library",
-            "Switch to the workspace for browsing and editing asset libraries.", workspaces::LibrarySlot)
+            "Switch to the workspace for browsing and editing asset libraries.", workspaces::LibrarySlot),
+        workspaceAction("workspace.simulation", "Simulation", "Switch to Simulation",
+            "Run an isolated preview of the current scene.", workspaces::SimulationSlot)
     }, MenuSeparator::AfterSubmenu);
 
     _workspaces.registerActions({

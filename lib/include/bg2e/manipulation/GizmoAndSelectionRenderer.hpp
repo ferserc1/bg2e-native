@@ -85,6 +85,21 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
         return _outlineThickness;
     }
 
+    void setCollidersEnabled(bool enabled)
+    {
+        _collidersEnabled = enabled;
+    }
+    void setColliderColor(const glm::vec4& color);
+    glm::vec4 getColliderColor() const
+    {
+        return _colliderColor;
+    }
+    void setColliderThickness(int pixels);
+    int getColliderThickness() const
+    {
+        return _colliderThickness;
+    }
+
   protected:
     draw::Engine* _drawEngine = nullptr;
     float _lineIntensity = 0.8f;
@@ -125,6 +140,11 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
     std::shared_ptr<draw::Drawable::DrawMesh> lineMesh(const std::shared_ptr<draw::Drawable::DrawMesh>& source) const;
 
     std::shared_ptr<draw::pipeline::MeshOverlayPass> _graphics;
+    struct ColliderCache;
+    std::shared_ptr<ColliderCache> _colliderCache;
+    bool _collidersEnabled = false;
+    glm::vec4 _colliderColor{0, 1, 1, 1};
+    int _colliderThickness = 1;
     bool _outlineEnabled = false;
     int _outlineThickness = 1;
     glm::vec4 _outlineColor{1.0f, 0.65f, 0.15f, 1.0f};

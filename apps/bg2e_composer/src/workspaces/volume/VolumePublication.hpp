@@ -22,16 +22,22 @@
 
 #include <functional>
 
+namespace bg2e_composer::command { class Dispatcher; }
 namespace bg2e::draw { class Engine; }
 namespace bg2e::scene { class Node; }
 
 namespace bg2e_composer::workspaces::volume {
+
+// Translate every operand by the center offset of the evaluated local result.
+bool centerRecipe(bg2e::geobuild::Recipe& recipe, const bg2e::geobuild::EvaluatedGeometry& geometry);
 
 bool sameGeometry(const bg2e::geobuild::Recipe& a, const bg2e::geobuild::Recipe& b);
 
 // Runs at a stopped graphics boundary. A failed save restores the published output.
 bool publishDraft(bg2e::scene::Node& root, const std::shared_ptr<bg2e::scene::Node>& target,
     bool newNode, const Draft& draft, bg2e::draw::Engine& engine, const std::function<bool()>& save,
-    const std::function<void()>& reportRecoveryFailure);
+    const std::function<void()>& reportRecoveryFailure,
+    std::shared_ptr<const bg2e::geobuild::LogicalRegions> confirmed = {},
+    command::Dispatcher* dispatcher = nullptr);
 
 }

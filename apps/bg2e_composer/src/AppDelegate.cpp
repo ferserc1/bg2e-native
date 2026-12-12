@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <exception>
 #include <iterator>
+#include <utility>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 
 namespace bg2e_composer {
@@ -47,6 +48,7 @@ AppDelegate::AppDelegate(std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRe
       _snappingPreferences(bg2e::app::PreferencesStore::instance().preferences("draw.bg2e_composer.snapping")),
       _volumeOverlay(std::move(volumeOverlay))
 {
+    _overlay->setCollidersEnabled(true);
     setContinuousRendering(true);
 }
 
@@ -113,7 +115,7 @@ glm::ivec2 AppDelegate::inputPosition(int x, int y) const
 
 void AppDelegate::queueInput(std::function<void()> event)
 {
-    if (_imports.busy() || sceneLoading() || commandFaulted())
+    if (_simulation || _imports.busy() || sceneLoading() || commandFaulted())
     {
         return;
     }
@@ -219,6 +221,10 @@ void AppDelegate::reconcileTransformKeys()
 
 void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
 {
+    if (_simulation)
+    {
+        return;
+    }
     // Capture modifiers before deferring input: they may have been released by
     // the time the graphics queue runs. Editor shortcuts must not also fly the
     // camera (notably Ctrl/Cmd+S followed by its queued key-up after saving).
@@ -279,6 +285,10 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
 
 void AppDelegate::keyUp(const bg2e::app::KeyEvent& keyEvent)
 {
+    if (_simulation)
+    {
+        return;
+    }
     const auto key = keyEvent.key();
     if (const auto press = _transformKeys.find(key); press != _transformKeys.end())
     {
@@ -626,7 +636,7 @@ void AppDelegate::openDocument(const std::filesystem::path& path)
 
 void AppDelegate::fileDropped(const std::filesystem::path& path)
 {
-    if (_libraryWorkspaceActive)
+    if (_simulation || _libraryWorkspaceActive)
     {
         return;
     }
@@ -776,11 +786,29 @@ void AppDelegate::prepareFrame()
             flag = false;
         }
     } reset{_preparing};
+    if (_simulation && (!_simulationError.empty() || commandFaulted() ||
+        (_pendingIo && _pendingIo->kind != PendingIo::Kind::Save && _pendingIo->kind != PendingIo::Kind::Export)))
+    {
+        stopSimulation();
+    }
+    if (_simulation && _previewAction)
+    {
+        auto action = std::exchange(_previewAction, {});
+        try
+        {
+            action(*_simulation);
+            _previewMessage.clear();
+        }
+        catch (const std::exception& error)
+        {
+            _previewMessage = error.what();
+        }
+    }
     if (_volume && !volumeSessionActive())
     {
         endVolumeSession();
     }
-    if (!commandFaulted())
+    if (!_simulation && !commandFaulted())
     {
         sampleNavigation(true);
     }
@@ -812,7 +840,19 @@ void AppDelegate::prepareFrame()
     {
         document()->commands->pump();
     }
-    DefaultRenderLoopDelegate::prepareFrame();
+    try
+    {
+        DefaultRenderLoopDelegate::prepareFrame();
+    }
+    catch (const std::exception& error)
+    {
+        if (!_simulation)
+        {
+            throw;
+        }
+        _simulationError = error.what();
+        stopSimulation();
+    }
     if (_exportInProgress || commandFaulted())
     {
         return;
@@ -849,7 +889,7 @@ void AppDelegate::prepareFrame()
             }
         }
     }
-    if (_selection && _stage)
+    if (!_simulation && _selection && _stage)
     {
         _selection->refreshSelection();
         if (_selection->selectedNode() && !_stage->contains(_selection->selectedNode()))
@@ -969,6 +1009,7 @@ void AppDelegate::cleanup()
             error = std::current_exception();
         }
     }
+    releaseSimulation();
     if (_stage)
     {
         try

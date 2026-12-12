@@ -52,6 +52,10 @@ class Dispatcher {
     bg2e::app::CommandResult submit(std::unique_ptr<bg2e::app::Command> command,
         Boundary boundary, Effects effects, std::function<bool()> valid, Completion completion = {},
         bg2e::app::CommandOrigin origin = bg2e::app::CommandOrigin::Editor);
+    // Volume prepares its retained publication at a stopped renderer boundary.
+    // The initial adoption already has its effects. Replay uses normal effects.
+    bg2e::app::CommandAdmission preparePublication(std::unique_ptr<bg2e::app::Command> command);
+
     // CPU-only supervised interactions begin at the input/graphics boundary.
     // The transaction owns validation, effects and recovery; it retains no native
     // resources. Pending commands prevent unreserved admission. A reservation

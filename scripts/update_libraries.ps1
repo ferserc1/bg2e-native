@@ -143,6 +143,8 @@ foreach ($Tree in @('draw', 'bake')) {
 Copy-Item "$ResolvedRepoRoot\cmake\standalone_utils.cmake" "$ResolvedTargetPath\cmake\standalone_utils.cmake" -Force
 Copy-Item "$ResolvedRepoRoot\cmake\plugins.cmake" "$ResolvedTargetPath\cmake\" -Force
 Copy-Item "$ResolvedRepoRoot\cmake\PLUGINS.md" "$ResolvedTargetPath\cmake\" -Force
+New-Item -ItemType Directory -Path "$ResolvedTargetPath\licenses\jolt" -Force | Out-Null
+Copy-Item "$ResolvedRepoRoot\lib\third_party\jolt\LICENSE" "$ResolvedTargetPath\licenses\jolt\" -Force
 New-Item -ItemType Directory -Path "$ResolvedTargetPath\doc\api\plugin" -Force | Out-Null
 Copy-Item "$ResolvedRepoRoot\doc\api\plugin\unloading.md" "$ResolvedTargetPath\doc\api\plugin\" -Force
 Copy-Item "$ResolvedRepoRoot\cmake\stage_engine_runtime.cmake" "$ResolvedTargetPath\cmake\" -Force

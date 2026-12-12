@@ -24,6 +24,11 @@
 #include <bg2e/geobuild/DrawableAssembly.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
+#include <limits>
+#include <cmath>
 
 #include <algorithm>
 #include <stdexcept>
@@ -60,8 +65,80 @@ void findInstances(Node& node, const draw::DrawableResourceHandle& handle,
     }
 }
 
+using Placement = std::vector<std::shared_ptr<Component>>;
+
+bool movingOwner(Node* node)
+{
+    for (; node && !node->getComponent<PhysicsDomainComponent>(); node = node->parent())
+    {
+        if (node->getComponent<RigidBodyComponent>())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool sameSurface(const physics::TriangleMesh& baked, const geobuild::SurfaceVertices& surface)
+{
+    if (baked.vertices.size() != surface.vertices.size() || baked.triangles.size() != surface.indices.size() / 3)
+    {
+        return false;
+    }
+    for (size_t i = 0; i < baked.vertices.size(); ++i)
+    {
+        if (baked.vertices[i] != surface.vertices[i].position)
+        {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < surface.indices.size(); ++i)
+    {
+        if (baked.triangles[i / 3][i % 3] != surface.indices[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::shared_ptr<const physics::TriangleMesh> bakeCollision(const geobuild::SurfaceVertices& surface)
+{
+    if (surface.vertices.size() > std::numeric_limits<uint32_t>::max())
+    {
+        throw std::invalid_argument("Collision surface exceeds the vertex capacity");
+    }
+    auto mesh = std::make_shared<physics::TriangleMesh>();
+    mesh->vertices.reserve(surface.vertices.size());
+    mesh->triangles.reserve(surface.indices.size() / 3);
+    for (const auto& vertex : surface.vertices)
+    {
+        mesh->vertices.push_back(vertex.position);
+    }
+    for (size_t i = 0; i < surface.indices.size(); i += 3)
+    {
+        glm::uvec3 triangle;
+        for (int j = 0; j < 3; ++j)
+        {
+            if (surface.indices[i + j] >= mesh->vertices.size())
+            {
+                throw std::invalid_argument("Collision surface index out of range");
+            }
+            triangle[j] = static_cast<uint32_t>(surface.indices[i + j]);
+        }
+        const auto& v = mesh->vertices;
+        const auto n = glm::cross(v[triangle.y] - v[triangle.x], v[triangle.z] - v[triangle.x]);
+        if (!std::isfinite(glm::dot(n, n)) || !(glm::dot(n, n) > 0))
+        {
+            throw std::invalid_argument("Degenerate collision surface");
+        }
+        mesh->triangles.push_back(triangle);
+    }
+    return mesh;
+}
+
 Diagnostic installFirstOwner(Node& node, DrawableComponent* placeholder, std::shared_ptr<draw::Drawable> resource,
-    draw::Engine& engine)
+    draw::Engine& engine, Placement placement)
 {
     auto cache = node.drawableCacheContext();
     if (!cache || !cache->active())
@@ -74,7 +151,6 @@ Diagnostic installFirstOwner(Node& node, DrawableComponent* placeholder, std::sh
     }
 
     auto candidate = std::make_shared<DrawableComponent>();
-    auto placement = node.orderedComponents();
     if (placeholder)
     {
         const auto original = std::ranges::find_if(placement, [placeholder](const auto& component)
@@ -124,6 +200,13 @@ Diagnostic installFirstOwner(Node& node, DrawableComponent* placeholder, std::sh
 
 draw::DrawableCacheDiagnostic GeometryBuilderComponent::publish(geobuild::Recipe recipe,
     const geobuild::SurfaceVertices& surface, const geobuild::SurfaceGroups& groups, draw::Engine& engine)
+{
+    return publish(std::move(recipe), surface, groups, Destination::Drawable, Collision::TriangleMesh, &engine);
+}
+
+draw::DrawableCacheDiagnostic GeometryBuilderComponent::publish(geobuild::Recipe recipe,
+    const geobuild::SurfaceVertices& surface, const geobuild::SurfaceGroups& groups,
+    Destination destination, Collision collision, draw::Engine* graphics)
 try
 {
     if (!_owner)
@@ -131,25 +214,107 @@ try
         return {Code::InvalidArgument, "Geometry publication requires an attached builder"};
     }
 
-    auto output = geobuild::assembleDrawable(surface, groups);
+    if ((destination != Destination::Drawable && destination != Destination::Collider && destination != Destination::Both) ||
+        (collision != Collision::TriangleMesh && collision != Collision::ConvexHull) ||
+        !surface.revision || surface.revision.get() != &groups.revision() || surface.indices.size() % 3 ||
+        surface.indices.size() / 3 != surface.revision->triangleRegions.size())
+    {
+        return {Code::InvalidArgument, "Invalid destination or inconsistent surface revision"};
+    }
+    const bool visual = destination != Destination::Collider && !surface.indices.empty();
+    const bool physical = destination != Destination::Drawable && !surface.indices.empty();
+    auto* owner = _ownsDrawable ? _owner->drawable() : nullptr;
+    auto* current = _owner->getComponent<ColliderComponent>();
+    const auto* generated = colliderOutput();
+    if (physical && current && !generated)
+    {
+        return {Code::InUse, "This node already has a Collider. Remove the existing Collider from the node "
+            "before generating one from the volume."};
+    }
+    if (visual && !owner && _owner->drawableRender())
+    {
+        return {Code::InUse, "A requested output belongs to another component"};
+    }
+    if (physical && collision == Collision::TriangleMesh && movingOwner(_owner))
+    {
+        return {Code::InvalidArgument, "Moving bodies require a convex hull"};
+    }
+
+    auto placement = _owner->orderedComponents();
+    const auto original = placement;
+    if (physical)
+    {
+        const auto kind = collision == Collision::TriangleMesh ? ColliderComponent::Kind::TriangleMesh :
+            ColliderComponent::Kind::ConvexHull;
+        const bool reuse = generated && sameSurface(*generated->bakedSurface(), surface);
+        if (!reuse || generated->settings().kind != kind)
+        {
+            auto baked = reuse ? generated->bakedSurface() : bakeCollision(surface);
+            // Validate the requested collision representation before any cache
+            // operation. Only portable triangles survive the authoring boundary.
+            physics::Runtime runtime;
+            if (collision == Collision::ConvexHull)
+            {
+                runtime.createShape(physics::ConvexHull{baked->vertices});
+            }
+            else
+            {
+                runtime.createShape(*baked);
+            }
+            auto candidate = generated ? std::static_pointer_cast<ColliderComponent>(generated->clone()) :
+                std::make_shared<ColliderComponent>();
+            candidate->_settings.kind = kind;
+            candidate->_bakedSurface = std::move(baked);
+            if (generated)
+            {
+                auto slot = std::ranges::find_if(placement, [current](const auto& item)
+                {
+                    return item.get() == current;
+                });
+                *slot = candidate;
+            }
+            else
+            {
+                placement.push_back(candidate);
+            }
+        }
+    }
+    else if (generated)
+    {
+        std::erase_if(placement, [generated](const auto& item) { return item.get() == generated; });
+    }
+
+    auto output = visual ? geobuild::assembleDrawable(surface, groups) : geobuild::DrawableAssembly{};
     auto savedGroups = groups.save(recipe);
     // Once the owner changes, committing the authored definition cannot fail.
     static_assert(std::is_nothrow_move_assignable_v<geobuild::Recipe>);
     static_assert(std::is_nothrow_move_assignable_v<geobuild::SavedSurfaceGroups>);
     const auto commitDefinition = [&]() noexcept
     {
+        _destination = destination;
+        _collision = collision;
+        _ownsDrawable = visual;
+        _ownsCollider = physical;
         _recipe = std::move(recipe);
         _groups = std::move(savedGroups);
         _recipeDiagnostic.clear();
         _unusableRepresentation.reset();
     };
 
-    auto* owner = _owner->drawable();
     if (!owner && !output.drawable)
     {
+        if (placement != original)
+        {
+            _owner->setComponentsOrdered(placement);
+        }
         commitDefinition();
         return {};
     }
+    if (!graphics)
+    {
+        return {Code::InvalidArgument, "Changing the Drawable requires a draw engine"};
+    }
+    auto& engine = *graphics;
 
     const auto previous = owner ? owner->drawable() : nullptr;
     const auto handle = owner ? owner->resourceHandle() : draw::DrawableResourceHandle{};
@@ -165,10 +330,11 @@ try
     {
         findInstances(*_owner->sceneRoot(), handle, owner->resourcePath(), cache.get(), instances, pendingReference);
     }
-    const auto count = cache ? cache->queryUsage(handle).sceneInstances : 0;
-    if (!output.drawable && (count != 0 || !instances.empty() || pendingReference))
+    const auto usage = cache ? cache->queryUsage(handle) : draw::DrawableUsage{};
+    const auto count = usage.sceneInstances;
+    if (!output.drawable && (count != 0 || !instances.empty() || pendingReference || usage.jobs || usage.frames))
     {
-        return {Code::InUse, "Cannot remove the Drawable while instances reference its geometry"};
+        return {Code::InUse, "Cannot remove the Drawable while instances or live jobs reference its geometry"};
     }
     if (output.drawable && (pendingReference || count != instances.size()))
     {
@@ -183,7 +349,6 @@ try
     gpu::Device::ResourceUpdateScope boundary(*device);
     if (!output.drawable)
     {
-        auto placement = _owner->orderedComponents();
         std::erase_if(placement, [owner](const auto& component) { return component.get() == owner; });
         _owner->setComponentsOrdered(placement);
         commitDefinition();
@@ -220,7 +385,7 @@ try
 
     if (!previous)
     {
-        const auto assigned = installFirstOwner(*_owner, owner, std::move(output.drawable), engine);
+        const auto assigned = installFirstOwner(*_owner, owner, std::move(output.drawable), engine, std::move(placement));
         if (!assigned.ok())
         {
             return assigned;
@@ -234,9 +399,19 @@ try
         {
             prepared.push_back(instance->cloneForResourceReplacement(next));
         }
+        // The retained owner must keep its identity for instances. Only the
+        // generated collider membership changes, with no user attach hooks.
+        if (placement != original)
+        {
+            _owner->setComponentsOrdered(placement);
+        }
         const auto assigned = owner->setDrawable(std::move(output.drawable));
         if (!assigned.ok())
         {
+            if (placement != original)
+            {
+                _owner->setComponentsOrdered(original);
+            }
             return assigned;
         }
         // The cache advanced exactly one revision. All appearance definitions,

@@ -23,6 +23,9 @@
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <cstdio>
 #include <algorithm>
@@ -162,9 +165,20 @@ EditMembership::EditMembership(std::shared_ptr<StageScene> stage,
 {
     if (auto owner = _node.lock())
     {
+        if (auto* builder = owner->getComponent<bg2e::scene::GeometryBuilderComponent>();
+            builder && original && original.get() == builder->colliderOutput())
+        {
+            throw std::invalid_argument("Change the generated collider destination in Volume");
+        }
+        // Physics membership leaves an existing builder and its drawable intact.
+        const auto* changed = original ? original.get() : replacement.get();
+        const bool physicsEdit = dynamic_cast<const bg2e::scene::ColliderComponent*>(changed) ||
+            dynamic_cast<const bg2e::scene::RigidBodyComponent*>(changed) ||
+            dynamic_cast<const bg2e::scene::PhysicsDomainComponent*>(changed);
         for (const auto& component : owner->orderedComponents())
         {
-            if (!supportedComponent(*component))
+            if (!supportedComponent(*component) &&
+                !(physicsEdit && dynamic_cast<bg2e::scene::GeometryBuilderComponent*>(component.get())))
             {
                 throw std::invalid_argument("Custom component membership requires a restoration adapter");
             }

@@ -17,15 +17,19 @@
  */
 
 #include "VolumePublication.hpp"
+#include "../../command/Dispatcher.hpp"
+#include "../../command/SceneRetention.hpp"
 
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/draw/MaterialBase.hpp>
 #include <bg2e/geobuild/SurfaceVertices.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/Node.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <stdexcept>
 
@@ -101,7 +105,7 @@ SurfaceVertices reuseBakedSurface(std::shared_ptr<const LogicalRegions> regions,
 }
 
 struct InstanceAppearance {
-    scene::DrawableInstanceComponent* component;
+    std::weak_ptr<scene::Component> component;
     std::vector<draw::Drawable::SubmeshAttributes> slots;
     std::filesystem::path path;
     std::vector<glm::mat4> exportBasis;
@@ -116,7 +120,8 @@ void captureInstances(scene::Node& node, const draw::DrawableCacheEntryInfo& inf
         {
             throw std::runtime_error("Resolve instance materials before saving the volume draft");
         }
-        auto& snapshot = snapshots.emplace_back(instance);
+        auto& snapshot = snapshots.emplace_back();
+        snapshot.component = instance->weak_from_this();
         snapshot.path = instance->resourcePath();
         for (uint32_t slot = 0; slot < instance->submeshesCount(); ++slot)
         {
@@ -145,21 +150,22 @@ void captureInstances(scene::Node& node, const draw::DrawableCacheEntryInfo& inf
 
 class PublicationSnapshot {
   public:
-    PublicationSnapshot(scene::Node& target, scene::GeometryBuilderComponent& builder, bool saving)
+    PublicationSnapshot(scene::Node& target, scene::GeometryBuilderComponent& builder, bool retain)
         : _target(target), _builder(builder)
     {
-        if (!saving)
+        if (retain)
         {
-            return;
+            _retained = std::make_shared<command::SceneRetention>(target.shared_from_this());
         }
         _components = target.orderedComponents();
         _otherComponents = _components;
         std::erase_if(_otherComponents, [&](const auto& component)
         {
-            return component.get() == &builder || component.get() == target.drawable();
+            return component.get() == &builder || component.get() == builder.outputOwner() ||
+                component.get() == builder.colliderOutput();
         });
         _definition = builder.serializeReferences({});
-        if (auto* owner = target.drawable())
+        if (auto* owner = target.drawable(); owner && owner == builder.outputOwner())
         {
             _owner = owner;
             _drawable = owner->drawable();
@@ -182,9 +188,67 @@ class PublicationSnapshot {
         }
     }
 
-    void restore(draw::Engine& engine)
+    size_t bytes() const
     {
-        const auto* current = _target.drawable();
+        size_t total = _retained->bytes + _definition->serialize().size() * 16 + 65536;
+        for (const auto& saved : _instances)
+        {
+            total += saved.slots.size() * 65536 + saved.path.native().size() * sizeof(std::filesystem::path::value_type);
+        }
+        return total;
+    }
+
+    // Save and Save As can resolve new export paths after command admission.
+    // Remember them while this version is still installed.
+    void capturePaths()
+    {
+        const auto cache = _handle.context();
+        if (!_owner || !cache)
+        {
+            return;
+        }
+        const auto info = cache->inspect(_handle);
+        if (!info)
+        {
+            throw std::runtime_error("Volume output is no longer available");
+        }
+        _path = _owner->resourcePath();
+        _exportPath = info->exportPath;
+        for (auto& saved : _instances)
+        {
+            auto instance = std::dynamic_pointer_cast<scene::DrawableInstanceComponent>(saved.component.lock());
+            if (!instance || instance->resourceHandle() != _handle)
+            {
+                throw std::runtime_error("A volume instance changed its geometry source");
+            }
+            saved.path = instance->resourcePath();
+            const auto entry = std::ranges::find(info->publishedExports, saved.path, &draw::DrawableExportPublication::path);
+            if (entry != info->publishedExports.end())
+            {
+                saved.exportBasis = entry->submeshTransforms;
+            }
+        }
+    }
+
+    bool removable() const
+    {
+        const auto cache = _handle.context();
+        if (!cache)
+        {
+            return true;
+        }
+        const auto usage = cache->queryUsage(_handle);
+        return !usage.sceneInstances && !usage.jobs && !usage.frames;
+    }
+
+    const scene::DrawableComponent* owner() const
+    {
+        return _owner;
+    }
+
+    void restore(draw::Engine& engine, bool rollback = false)
+    {
+        const auto* current = _builder.outputOwner();
         const auto added = current && current != _owner ? current->resourceHandle() : draw::DrawableResourceHandle{};
         if (_owner && _owner->drawable() != _drawable)
         {
@@ -203,7 +267,8 @@ class PublicationSnapshot {
         _target.setComponentsOrdered(_components);
         if (_owner)
         {
-            _owner->swapResourcePath(_path);
+            auto path = _path;
+            _owner->swapResourcePath(path);
             if (const auto cache = _handle.context())
             {
                 check(cache->setExportPath(_handle, _exportPath).diagnostic);
@@ -211,7 +276,12 @@ class PublicationSnapshot {
         }
         for (const auto& saved : _instances)
         {
-            auto& instance = *saved.component;
+            auto component = std::dynamic_pointer_cast<scene::DrawableInstanceComponent>(saved.component.lock());
+            if (!component || component->resourceHandle() != _handle)
+            {
+                throw std::runtime_error("A retained volume instance changed its geometry source");
+            }
+            auto& instance = *component;
             instance.prepareResources(engine);
             if (!instance.resourcesLoaded() || instance.submeshesCount() != saved.slots.size())
             {
@@ -236,13 +306,14 @@ class PublicationSnapshot {
                 instance.recordExportPublication(saved.path, saved.exportBasis);
             }
         }
-        if (const auto cache = added.context())
+        if (const auto cache = added.context(); rollback && cache && cache->queryUsage(added).unused())
         {
             check(cache->unload(added).diagnostic);
         }
     }
 
   private:
+    std::shared_ptr<command::SceneRetention> _retained;
     scene::Node& _target;
     scene::GeometryBuilderComponent& _builder;
     std::vector<std::shared_ptr<scene::Component>> _components, _otherComponents;
@@ -255,6 +326,150 @@ class PublicationSnapshot {
     std::vector<InstanceAppearance> _instances;
 };
 
+// The preview is already staged at the stopped renderer boundary. Adopt it
+// once, then replay retained versions without evaluating the recipe again.
+class PublishVolume final : public app::Command {
+public:
+    PublishVolume(scene::Node& root, std::shared_ptr<scene::Node> target, bool inserted, draw::Engine& engine,
+        std::shared_ptr<PublicationSnapshot> before, std::shared_ptr<PublicationSnapshot> after)
+        : _root(root.weak_from_this()), _target(std::move(target)), _inserted(inserted), _engine(engine),
+          _before(std::move(before)), _after(std::move(after)), _beforeBytes(_before->bytes()), _afterBytes(_after->bytes())
+    {
+    }
+
+    const app::CommandInfo& info() const noexcept override
+    {
+        return _info;
+    }
+
+    app::CommandMemory memory() const override
+    {
+        return {sizeof(*this), {{_before, _beforeBytes}, {_after, _afterBytes}}};
+    }
+
+    app::CommandResult execute() noexcept override
+    {
+        return {app::CommandStatus::Applied, {}};
+    }
+
+    app::CommandResult undo() noexcept override
+    {
+        return restore(false);
+    }
+
+    app::CommandResult redo() noexcept override
+    {
+        return restore(true);
+    }
+
+private:
+    app::CommandResult restore(bool forward) noexcept
+    {
+        using Status = app::CommandStatus;
+        auto root = _root.lock();
+        const auto& from = forward ? _before : _after;
+        const auto& to = forward ? _after : _before;
+        if (!root || !_engine.device() || (_inserted && (forward ? _target->parent() != nullptr :
+            _target->parent() != root.get())))
+        {
+            return {Status::Rejected, "Volume target is unavailable"};
+        }
+        if (from->owner() && from->owner() != to->owner() && !from->removable())
+        {
+            return {Status::Rejected, "Volume output is still in use"};
+        }
+        try
+        {
+            gpu::Device::ResourceUpdateScope boundary(*_engine.device());
+            if (_inserted)
+            {
+                // Keep the entire detached branch alive, including cache identities.
+                scene::Node::ChildList list{root, root->children()};
+                if (forward)
+                {
+                    list.children.push_back(_target);
+                }
+                else
+                {
+                    std::erase(list.children, _target);
+                }
+                scene::Node::setChildLists({std::move(list)});
+            }
+            else
+            {
+                from->capturePaths();
+                try
+                {
+                    to->restore(_engine);
+                }
+                catch (...)
+                {
+                    try
+                    {
+                        from->restore(_engine);
+                    }
+                    catch (...)
+                    {
+                        return {Status::Faulted, "Volume replay recovery failed"};
+                    }
+                    throw;
+                }
+            }
+            return {Status::Applied, {}};
+        }
+        catch (...)
+        {
+            return {Status::Failed, "Could not restore the Volume publication"};
+        }
+    }
+
+    app::CommandInfo _info{"Apply Volume", "geometry.volume"};
+    std::weak_ptr<scene::Node> _root;
+    std::shared_ptr<scene::Node> _target;
+    bool _inserted;
+    draw::Engine& _engine;
+    std::shared_ptr<PublicationSnapshot> _before, _after;
+    size_t _beforeBytes, _afterBytes;
+};
+
+}
+
+bool centerRecipe(Recipe& recipe, const EvaluatedGeometry& geometry)
+{
+    if (geometry.indices.empty())
+    {
+        return false;
+    }
+
+    auto minimum = geometry.positions.at(geometry.indices.front());
+    auto maximum = minimum;
+    for (const auto index : geometry.indices)
+    {
+        const auto& position = geometry.positions.at(index);
+        minimum = glm::min(minimum, position);
+        maximum = glm::max(maximum, position);
+    }
+    const auto center = (minimum + maximum) * 0.5;
+    // Ignore residual rounding from the float operand matrices on repeated clicks.
+    const auto tolerance = (maximum - minimum) * double(std::numeric_limits<float>::epsilon());
+    if (glm::all(glm::lessThanEqual(glm::abs(center), tolerance)))
+    {
+        return false;
+    }
+
+    auto operands = recipe.operands();
+    for (auto& operand : operands)
+    {
+        auto& translation = operand.primitive.localTransform[3];
+        translation = glm::vec4(glm::dvec3(translation) - center, 1.0f);
+    }
+    auto centered = Recipe::restore(std::move(operands), recipe.lastIssuedId());
+    if (!centered)
+    {
+        return false;
+    }
+    recipe = std::move(*centered);
+    return true;
 }
 
 bool sameGeometry(const bg2e::geobuild::Recipe& a, const bg2e::geobuild::Recipe& b)
@@ -270,19 +485,23 @@ bool sameGeometry(const bg2e::geobuild::Recipe& a, const bg2e::geobuild::Recipe&
 
 bool publishDraft(bg2e::scene::Node& root, const std::shared_ptr<bg2e::scene::Node>& target,
     bool newNode, const Draft& draft, bg2e::draw::Engine& engine, const std::function<bool()>& save,
-    const std::function<void()>& reportRecoveryFailure)
+    const std::function<void()>& reportRecoveryFailure, std::shared_ptr<const LogicalRegions> regions,
+    command::Dispatcher* dispatcher)
 {
     auto* builder = target->getComponent<scene::GeometryBuilderComponent>();
     if (!builder || !engine.device())
     {
         throw std::runtime_error("Volume publication requires a builder and initialized draw device");
     }
-    const auto result = evaluate(draft.recipe);
-    if (const auto* failure = std::get_if<EvaluationError>(&result))
+    if (!regions)
     {
-        throw std::runtime_error("Operand " + std::to_string(failure->operandId) + ": " + failure->message);
+        const auto result = evaluate(draft.recipe);
+        if (const auto* failure = std::get_if<EvaluationError>(&result))
+        {
+            throw std::runtime_error("Operand " + std::to_string(failure->operandId) + ": " + failure->message);
+        }
+        regions = extractLogicalRegions(std::get<std::shared_ptr<const EvaluatedGeometry>>(result));
     }
-    const auto regions = extractLogicalRegions(std::get<std::shared_ptr<const EvaluatedGeometry>>(result));
     const auto groups = SurfaceGroups::restore(regions, draft.recipe, draft.groups);
     const auto* owner = builder->outputOwner();
     const auto drawable = owner ? owner->drawable() : nullptr;
@@ -292,16 +511,20 @@ bool publishDraft(bg2e::scene::Node& root, const std::shared_ptr<bg2e::scene::No
         bakeSurfaceVertices(regions, world);
 
     gpu::Device::ResourceUpdateScope boundary(*engine.device());
-    PublicationSnapshot snapshot(*target, *builder, static_cast<bool>(save));
+    std::shared_ptr<PublicationSnapshot> snapshot;
+    if (save || dispatcher)
+    {
+        snapshot = std::make_shared<PublicationSnapshot>(*target, *builder, dispatcher != nullptr);
+    }
     bool attached = false;
     bool published = false;
     const auto rollback = [&]
     {
         try
         {
-            if (published && save)
+            if (published && snapshot)
             {
-                snapshot.restore(engine);
+                snapshot->restore(engine, true);
             }
             if (attached)
             {
@@ -322,9 +545,33 @@ bool publishDraft(bg2e::scene::Node& root, const std::shared_ptr<bg2e::scene::No
             root.addChild(target);
             attached = true;
         }
-        check(builder->publish(draft.recipe, surface, groups, engine));
+        check(builder->publish(draft.recipe, surface, groups, draft.destination, draft.collision, &engine));
         published = true;
+        app::CommandAdmission admission;
+        if (dispatcher)
+        {
+            auto after = std::make_shared<PublicationSnapshot>(*target, *builder, true);
+            admission = dispatcher->preparePublication(std::make_unique<PublishVolume>(
+                root, target, newNode, engine, snapshot, std::move(after)));
+            if (!admission.reservation)
+            {
+                throw std::runtime_error(std::string(admission.result.message));
+            }
+        }
         saved = !save || save();
+        if (saved && dispatcher)
+        {
+            auto& history = dispatcher->history();
+            const auto result = history.execute(std::move(admission.reservation));
+            if (!result.accepted())
+            {
+                throw std::runtime_error(std::string(result.message));
+            }
+            if (save && !history.markSaved().accepted())
+            {
+                reportRecoveryFailure();
+            }
+        }
     }
     catch (...)
     {

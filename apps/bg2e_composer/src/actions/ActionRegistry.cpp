@@ -32,6 +32,7 @@ void ActionRegistry::registerActions()
     registerView();
     registerCreateNode();
     registerVolume();
+    registerSimulation();
     registerWindow();
     registerShortcuts();
 }

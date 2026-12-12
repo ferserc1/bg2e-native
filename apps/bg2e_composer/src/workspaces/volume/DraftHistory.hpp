@@ -19,6 +19,7 @@
 #pragma once
 
 #include <bg2e/geobuild/Groups.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
 
 #include <utility>
 
@@ -28,6 +29,9 @@ struct Draft {
     bg2e::geobuild::Recipe recipe;
     bg2e::geobuild::SavedSurfaceGroups groups;
     std::optional<bg2e::geobuild::PrimitiveId> activeOperand;
+    using Builder = bg2e::scene::GeometryBuilderComponent;
+    Builder::Destination destination = Builder::Destination::Drawable;
+    Builder::Collision collision = Builder::Collision::TriangleMesh;
 };
 
 class DraftHistory {

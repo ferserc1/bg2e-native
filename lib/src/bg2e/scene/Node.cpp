@@ -331,6 +331,14 @@ void Node::addComponentImpl(std::shared_ptr<Component> comp, bool restoring)
     }
 
     comp->willAddToNode(this);
+    if (!restoring)
+    {
+        if (auto* builder = dynamic_cast<GeometryBuilderComponent*>(comp.get()))
+        {
+            // A fresh attachment cannot claim a Drawable added later by the user.
+            builder->_ownsDrawable = false;
+        }
+    }
     auto plainPtr = comp.get();
     _components[BG2E_SCENE_COMP_CLASS_NAME(plainPtr)] = comp;
     _componentsOrderDirty = true;

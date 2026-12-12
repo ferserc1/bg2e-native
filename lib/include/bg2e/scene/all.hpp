@@ -42,6 +42,9 @@
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/NodeVisitor.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/ResizeViewportVisitor.hpp>

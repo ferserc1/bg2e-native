@@ -239,6 +239,33 @@ void EditorUi::drawVolumeTools()
         }
     } finish{session};
 
+    using Builder = scene::GeometryBuilderComponent;
+    const auto* outputDraft = delegate->volumeDraft();
+    auto outputIndex = static_cast<uint32_t>(outputDraft->destination);
+    if (ui::Value::comboBox("Output", {"Drawable", "Collider", "Drawable + Collider"}, outputIndex))
+    {
+        session.cancel();
+        delegate->editVolumeDraft([outputIndex](auto& next)
+        {
+            next.destination = static_cast<Builder::Destination>(outputIndex);
+            return true;
+        });
+        return;
+    }
+    if (outputDraft->destination != Builder::Destination::Drawable)
+    {
+        auto collision = static_cast<uint32_t>(outputDraft->collision);
+        if (ui::Value::comboBox("Collision", {"Triangle mesh (static)", "Convex hull"}, collision))
+        {
+            session.cancel();
+            delegate->editVolumeDraft([collision](auto& next)
+            {
+                next.collision = static_cast<Builder::Collision>(collision);
+                return true;
+            });
+            return;
+        }
+    }
     const bool material = delegate->volumeMaterialTool();
     const bool groupsAvailable = delegate->volumeGroupsAvailable();
     if (ui::Button::button("Geometric Editing", false, !material || !groupsAvailable))
@@ -383,6 +410,12 @@ void EditorUi::drawVolumeTools()
     if (ui::Button::button("Remove", true))
     {
         editVolumePrimitive(false);
+        return;
+    }
+    if (ui::Button::button("Center All", true, !groupsAvailable || !delegate->volumePrimitiveEditAvailable()))
+    {
+        session.cancel();
+        delegate->centerVolume();
         return;
     }
     if (operation)

@@ -207,6 +207,25 @@ Dispatcher::~Dispatcher()
     _retirement->drain();
 }
 
+bg2e::app::CommandAdmission Dispatcher::preparePublication(std::unique_ptr<bg2e::app::Command> command)
+{
+    if (pending() || _cpuInteractionReserved || _history->transactionActive())
+    {
+        return {{bg2e::app::CommandStatus::Rejected, "Volume requires a settled document"}, {}};
+    }
+    auto replay = [first = true, effects = _effects](const Effects& changes) mutable
+    {
+        if (!std::exchange(first, false) && effects)
+        {
+            effects(changes);
+        }
+    };
+    auto wrapped = std::make_unique<Envelope>(std::move(command),
+        Effects{.lightmapSources = true, .renderHistories = true, .tools = true, .selection = true},
+        std::move(replay), [] { return true; });
+    return _history->prepare(std::move(wrapped), {_history->documentState().generation});
+}
+
 bg2e::app::CommandResult Dispatcher::submit(std::unique_ptr<bg2e::app::Command> command,
     Boundary boundary, Effects effects, std::function<bool()> valid, Completion completion, bg2e::app::CommandOrigin origin)
 {

@@ -29,6 +29,7 @@ struct SurfaceVertices;
 namespace bg2e::scene {
 
 class DrawableComponent;
+class ColliderComponent;
 
 class BG2E_API GeometryBuilderComponent final : public Component {
     friend class Node;
@@ -36,12 +37,24 @@ class BG2E_API GeometryBuilderComponent final : public Component {
   public:
     BG2E_COMPONENT_TYPE_NAME("GeometryBuilderComponent");
 
+    enum class Destination { Drawable, Collider, Both };
+    enum class Collision { TriangleMesh, ConvexHull };
+
     GeometryBuilderComponent() = default;
     GeometryBuilderComponent(geobuild::Recipe recipe, geobuild::SavedSurfaceGroups groups);
 
     const geobuild::Recipe& recipe() const;
     const geobuild::SavedSurfaceGroups& surfaceGroups() const;
+    Destination destination() const
+    {
+        return _destination;
+    }
+    Collision collision() const
+    {
+        return _collision;
+    }
     const DrawableComponent* outputOwner() const;
+    const ColliderComponent* colliderOutput() const;
     // Nonempty when the baked owner was retained but the recipe could not be read.
     const std::string& recipeDiagnostic() const;
 
@@ -50,6 +63,11 @@ class BG2E_API GeometryBuilderComponent final : public Component {
     // boundary on the resource-update thread, with frame producers stopped.
     [[nodiscard]] draw::DrawableCacheDiagnostic publish(geobuild::Recipe recipe,
         const geobuild::SurfaceVertices& surface, const geobuild::SurfaceGroups& groups, draw::Engine& engine);
+
+    // A CPU-only publication needs no engine unless it retires a live drawable.
+    [[nodiscard]] draw::DrawableCacheDiagnostic publish(geobuild::Recipe recipe,
+        const geobuild::SurfaceVertices& surface, const geobuild::SurfaceGroups& groups,
+        Destination destination, Collision collision, draw::Engine* engine = nullptr);
 
     std::shared_ptr<Component> clone() const override;
 
@@ -63,6 +81,10 @@ class BG2E_API GeometryBuilderComponent final : public Component {
     static void validatePlacement(Node& node, const std::vector<std::shared_ptr<Component>>& components,
         bool restoring);
 
+    Destination _destination = Destination::Drawable;
+    Collision _collision = Collision::TriangleMesh;
+    bool _ownsCollider = false;
+    bool _ownsDrawable = true; // Legacy files store the owner as an ordinary sibling.
     geobuild::Recipe _recipe;
     geobuild::SavedSurfaceGroups _groups;
     std::string _recipeDiagnostic;

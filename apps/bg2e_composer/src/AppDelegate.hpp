@@ -23,6 +23,7 @@
 
 #include <bg2e/scene/drawable_resources.hpp>
 #include "StageScene.hpp"
+#include "SimulationSession.hpp"
 #include "command/scene/MetadataCommands.hpp"
 #include "command/geometry/GeometryCommands.hpp"
 #include "command/scene/ImportCommand.hpp"
@@ -76,6 +77,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     void cleanup() override;
     void prepareFrame() override;
+    void update(const bg2e::draw::FrameContext& frame) override;
     void render(const bg2e::draw::FrameContext& frame) override;
     void fileDropped(const std::filesystem::path& path) override;
 
@@ -248,6 +250,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     void setHighlight(float intensity);
     void setOutlineHighlight();
     void setOutlineAppearance(int thickness, const glm::vec4& color);
+    void setColliderAppearance(int thickness, const glm::vec4& color);
     std::shared_ptr<bg2e::app::SafeUpdateToken> regenerateUv2(std::weak_ptr<bg2e::scene::Node> target,
         const bg2e::geo::Uv2AtlasOptions& options,
         bg2e::app::Uv2SafeReload::CompletionCallback completion);
@@ -273,6 +276,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::string volumePreviewStatus() const;
     bool editVolumeDraft(const std::function<bool(workspaces::volume::Draft&)>& edit);
     bool volumePrimitiveEditAvailable() const;
+    void centerVolume();
 
     enum class VolumeViewAction { Reset, FrameSelection, AnalyzeBestView };
     bool volumeViewAvailable(VolumeViewAction action) const;
@@ -558,6 +562,15 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::shared_ptr<workspaces::volume::PreviewOverlay> _volumeOverlay;
 
     bool workspaceTransitionIdle() const;
+    bool startSimulation();
+    void stopSimulation();
+    void releaseSimulation();
+    std::unique_ptr<SimulationSession> _simulation;
+    std::function<void()> _simulationStopped;
+    std::function<void(SimulationSession&)> _previewAction;
+    std::string _previewMessage;
+    std::string _simulationError;
+
     void setLibraryWorkspaceActive(bool active);
     void processWorkspaceTransition();
     struct WorkspaceTransition {

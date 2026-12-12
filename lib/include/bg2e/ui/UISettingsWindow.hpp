@@ -42,6 +42,9 @@ class BG2E_API UISettingsWindow : public Window {
     void enableSelectionOutlineSettings(app::Preferences& preferences,
         std::function<void(int thickness, const glm::vec4& color)> onChanged);
 
+    void enableColliderSettings(app::Preferences& preferences,
+        std::function<void(int thickness, const glm::vec4& color)> onChanged);
+
     void setToolbarSettingsVisible(bool visible)
     {
         _showToolbarSettings = visible;
@@ -50,21 +53,36 @@ class BG2E_API UISettingsWindow : public Window {
   private:
     void drawUI();
     void drawSkinSelector();
-    void drawSelectionOutlineSection();
     void drawToolbarSection();
     void drawBackgroundFrameRateSection();
     void drawSceneFrameRateSection();
 
     void applySkinSelection();
     void saveSkinSelection();
-    void saveSelectionOutlineSettings();
+
+    struct OutlineSettings {
+        const char* title;
+        const char* id;
+        const char* thicknessKey;
+        const char* colorKey;
+        glm::vec4 defaultColor;
+        app::Preferences* preferences = nullptr;
+        std::function<void(int, const glm::vec4&)> changed{};
+        int thickness = 1;
+        glm::vec4 color{1};
+
+        void load(app::Preferences& store, std::function<void(int, const glm::vec4&)> callback);
+        void save();
+        void reset();
+        void draw();
+    };
 
     UserInterface* _skinSession = nullptr;
     app::Preferences* _skinPreferences = nullptr;
-    app::Preferences* _outlinePreferences = nullptr;
-    std::function<void(int, const glm::vec4&)> _outlineChanged;
-    int _outlineThickness = 1;
-    glm::vec4 _outlineColor{1.0f};
+    OutlineSettings _selection{"Selection Outline", "SelectionOutline", "selectionOutlineThickness",
+        "selectionOutlineColor", {1.0f, 0.65f, 0.15f, 1.0f}};
+    OutlineSettings _colliders{"Collider Outlines", "ColliderOutline", "colliderThickness",
+        "colliderColor", {0, 1, 1, 1}};
     bool _lightSkin = false;
     bool _showBackgroundFrameRateSettings = false;
     bool _sceneFrameRateSettings = false;

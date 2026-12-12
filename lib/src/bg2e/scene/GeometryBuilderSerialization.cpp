@@ -42,6 +42,14 @@ using namespace json;
 constexpr std::uint32_t schemaVersion = 1;
 constexpr std::string_view exhaustedCounter = "18446744073709551616";
 
+using Destination = GeometryBuilderComponent::Destination;
+using Collision = GeometryBuilderComponent::Collision;
+constexpr std::pair<Destination, std::string_view> destinations[]{
+    {Destination::Drawable, "drawable"}, {Destination::Collider, "collider"}, {Destination::Both, "both"}
+};
+constexpr std::pair<Collision, std::string_view> collisions[]{
+    {Collision::TriangleMesh, "triangleMesh"}, {Collision::ConvexHull, "convexHull"}
+};
 constexpr std::pair<PrimitiveKind, std::string_view> kinds[]{
     {PrimitiveKind::Cube, "cube"}, {PrimitiveKind::Cylinder, "cylinder"}, {PrimitiveKind::Sphere, "sphere"}
 };
@@ -373,6 +381,10 @@ void GeometryBuilderComponent::deserialize(std::shared_ptr<JsonNode> data, const
         throw std::invalid_argument("Expected a detached GeometryBuilderComponent representation");
     }
 
+    Destination destination = Destination::Drawable;
+    Collision collision = Collision::TriangleMesh;
+    bool ownsDrawable = true;
+    bool ownsCollider = false;
     Recipe recipe;
     SavedSurfaceGroups groups;
     std::string diagnostic;
@@ -389,6 +401,14 @@ void GeometryBuilderComponent::deserialize(std::shared_ptr<JsonNode> data, const
             if (reader.getInteger<std::uint32_t>("schemaVersion") != schemaVersion)
             {
                 throw std::invalid_argument("Unsupported geometry builder schema version");
+            }
+            if (object.contains("destination"))
+            {
+                destination = readEnum(required(reader.getString("destination"), "destination"), destinations, "destination");
+                collision = readEnum(required(reader.getString("collision"), "collision"), collisions, "collision");
+                const bool empty = object.contains("emptyOutput") && required(reader.getBool("emptyOutput"), "emptyOutput");
+                ownsDrawable = !empty && destination != Destination::Collider;
+                ownsCollider = !empty && destination != Destination::Drawable;
             }
             const auto primitives = required(reader.getArray("primitives"), "primitives");
             std::vector<Operand> operands;
@@ -410,6 +430,10 @@ void GeometryBuilderComponent::deserialize(std::shared_ptr<JsonNode> data, const
     }
 
     deserializeCommon(data);
+    _destination = destination;
+    _collision = collision;
+    _ownsDrawable = ownsDrawable;
+    _ownsCollider = ownsCollider;
     _recipe = std::move(recipe);
     _groups = std::move(groups);
     _recipeDiagnostic = std::move(diagnostic);
@@ -462,6 +486,12 @@ std::shared_ptr<JsonNode> GeometryBuilderComponent::serialize(const std::filesys
 
     auto& object = result->objectValue();
     object["schemaVersion"] = JSON(schemaVersion);
+    object["destination"] = JSON(enumName(_destination, destinations));
+    object["collision"] = JSON(enumName(_collision, collisions));
+    if (!_ownsDrawable && !_ownsCollider)
+    {
+        object["emptyOutput"] = JSON(true);
+    }
     object["primitives"] = JSON(std::move(primitives));
     object["groups"] = JSON(std::move(groups));
     object["assignments"] = JSON(std::move(assignments));

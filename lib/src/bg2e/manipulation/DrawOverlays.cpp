@@ -25,8 +25,94 @@
 #include <cmath>
 #include <limits>
 #include <set>
+#include <unordered_map>
+#include <utility>
+#include "ColliderOutline.hpp"
 
 namespace bg2e::manipulation {
+
+struct GizmoAndSelectionRenderer::ColliderCache {
+    struct Entry {
+        std::weak_ptr<const physics::TriangleMesh> baked;
+        std::weak_ptr<const draw::Drawable::Mesh> geometry;
+        uint64_t revision = 0;
+        std::vector<glm::mat4> transforms;
+        detail::ColliderBounds bounds;
+        bool visited = false;
+    };
+
+    std::unordered_map<scene::Node*, Entry> entries;
+
+    detail::ColliderBounds bounds(scene::Node& node, const scene::ColliderComponent& collider)
+    {
+        if (const auto& baked = collider.bakedSurface())
+        {
+            auto& entry = entries[&node];
+            if (entry.baked.lock() != baked)
+            {
+                entry = {};
+                entry.baked = baked;
+                for (auto point : baked->vertices)
+                {
+                    entry.bounds.low = glm::min(entry.bounds.low, point);
+                    entry.bounds.high = glm::max(entry.bounds.high, point);
+                }
+            }
+            entry.visited = true;
+            return entry.bounds;
+        }
+        auto* source = node.drawableRender();
+        if (!source || !source->isSceneGeometry())
+        {
+            return {};
+        }
+        auto mesh = source->geometry();
+        const auto count = source->submeshesCount();
+        if (!mesh || !count || count > mesh->submeshes.size())
+        {
+            return {};
+        }
+        auto* instance = node.drawableInstance();
+        auto drawable = source->drawable();
+        const auto revision = instance ? instance->resourceHandle().geometryRevision() :
+            (drawable ? drawable->geometryVersion() : 0);
+        auto& entry = entries[&node];
+        entry.visited = true;
+        bool changed = entry.geometry.lock() != mesh || entry.revision != revision || entry.transforms.size() != count;
+        entry.transforms.resize(count);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const auto matrix = source->submeshTransform(i);
+            changed = changed || entry.transforms[i] != matrix;
+            entry.transforms[i] = matrix;
+        }
+        if (changed)
+        {
+            entry.bounds = detail::localBounds(*mesh, entry.transforms);
+            entry.baked.reset();
+            entry.geometry = mesh;
+            entry.revision = revision;
+        }
+        return entry.bounds;
+    }
+};
+
+void GizmoAndSelectionRenderer::setColliderThickness(int pixels)
+{
+    _colliderThickness = std::clamp(pixels, 1, 8);
+}
+
+void GizmoAndSelectionRenderer::setColliderColor(const glm::vec4& color)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        if (!std::isfinite(color[i]) || color[i] < 0 || color[i] > 1)
+        {
+            throw std::invalid_argument("Collider RGBA channels must be in [0, 1]");
+        }
+    }
+    _colliderColor = color;
+}
 
 void GizmoAndSelectionRenderer::initialize(draw::Engine& engine, const draw::pipeline::OverlayConfiguration& configuration)
 {
@@ -59,6 +145,7 @@ void GizmoAndSelectionRenderer::attachScene(std::shared_ptr<scene::Node> root)
     }
     _drawEngine->device()->waitIdleForResourceUpdate();
     _drawScene = std::move(root);
+    _colliderCache = std::make_shared<ColliderCache>();
     _edgeMeshes.clear();
     _drawNodes.clear();
     for (auto& slot : _overlayFrames)
@@ -249,6 +336,8 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         throw std::logic_error("Overlay updates once per acquired frame");
     }
     draw::pipeline::OverlayDrawList draws;
+    draws.strokes.swap(slot.draws.strokes);
+    draws.strokes.clear();
     std::vector<OutlineDraw> outlines;
     const auto& settings = _graphics->settings();
     for (const auto& item : context.queue.items())
@@ -279,10 +368,30 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         }
     }
     collectDrawNodes(context.sceneRoot);
+    draws.strokeColor = _colliderColor;
+    const auto viewProjection = context.projection * context.view;
+    const glm::vec2 extent(frame.extent.width, frame.extent.height);
     for (const auto& weak : _drawNodes)
     {
         auto node = weak.lock();
-        auto* gizmo = node ? node->getComponent<GizmoComponent>() : nullptr;
+        if (!node)
+        {
+            continue;
+        }
+        // Collider-only children have neither render queue entries nor gizmos.
+        if (auto* collider = _collidersEnabled && _colliderColor.a > 0 ?
+            node->getComponent<scene::ColliderComponent>() : nullptr)
+        {
+            const auto& shape = collider->settings();
+            const auto bounds = collider->usesMesh() ? _colliderCache->bounds(*node, *collider) : detail::ColliderBounds{};
+            const auto clip = viewProjection * node->worldMatrix() * scene::detail::colliderTransform(shape);
+            detail::colliderEdges(shape, bounds, [&](glm::vec3 a, glm::vec3 b)
+            {
+                detail::appendStroke(draws.strokes, clip * glm::vec4(a, 1), clip * glm::vec4(b, 1),
+                    extent, _colliderThickness);
+            });
+        }
+        auto* gizmo = node->getComponent<GizmoComponent>();
         if (!gizmo)
         {
             continue;
@@ -339,6 +448,21 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
             append(gizmo->transformDrawable(), true);
         }
     }
+    if (_colliderCache)
+    {
+        auto& entries = _colliderCache->entries;
+        for (auto it = entries.begin(); it != entries.end();)
+        {
+            if (std::exchange(it->second.visited, false))
+            {
+                ++it;
+            }
+            else
+            {
+                it = entries.erase(it);
+            }
+        }
+    }
     slot.draws = std::move(draws);
     slot.outlines = std::move(outlines);
     slot.serial = frame.frameNumber;
@@ -375,6 +499,7 @@ void GizmoAndSelectionRenderer::cleanup()
     _edgeMeshes.clear();
     _drawNodes.clear();
     _drawScene.reset();
+    _colliderCache.reset();
     _outline.reset();
     _overlayInitialized = false;
     // Retain the borrowed engine for same-engine reuse.

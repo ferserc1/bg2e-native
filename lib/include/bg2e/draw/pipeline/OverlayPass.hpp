@@ -20,6 +20,7 @@
 
 #include <bg2e/draw/RenderQueue.hpp>
 #include <bg2e/gpu/GraphicsPipeline.hpp>
+#include <bg2e/gpu/ResourceSet.hpp>
 #include <bg2e/gpu/ShaderModule.hpp>
 #include <filesystem>
 
@@ -68,11 +69,20 @@ struct OverlayDraw {
     glm::vec4 color{1};
 };
 
+// Endpoints and perpendicular half-width in normalized device coordinates.
+// The owning overlay projects and clips segments at the final output size.
+struct OverlayStroke {
+    glm::vec4 endpoints;
+    glm::vec4 offset;
+};
+
 struct OverlayDrawList {
     std::vector<OverlayDraw> occluders;
     std::vector<OverlayDraw> highlights;
     std::vector<OverlayDraw> typeGizmos;
     std::vector<OverlayDraw> transformGizmos;
+    std::vector<OverlayStroke> strokes;
+    glm::vec4 strokeColor{1};
 };
 
 // Settings are fixed for a graphics lifecycle. Reinitialize at a drained
@@ -112,9 +122,12 @@ class BG2E_API MeshOverlayPass {
     struct Slot {
         std::shared_ptr<gpu::Image> sceneDepth, transformDepth;
         OverlayDrawList draws;
+        std::shared_ptr<gpu::Buffer> strokeBuffer;
+        std::shared_ptr<gpu::ResourceSet> strokeBindings;
     };
 
     void buildDepth();
+    void buildStrokePipeline();
     void validateDraw(const OverlayDraw& draw) const;
 
     MeshOverlaySettings _settings;
@@ -123,6 +136,8 @@ class BG2E_API MeshOverlayPass {
     std::shared_ptr<gpu::PipelineLayout> _layout;
     std::vector<std::shared_ptr<gpu::ShaderModule>> _shaders;
     std::shared_ptr<gpu::GraphicsPipeline> _depth, _highlight, _type, _transform;
+    std::shared_ptr<gpu::PipelineLayout> _strokeLayout;
+    std::shared_ptr<gpu::GraphicsPipeline> _strokePipeline;
     std::vector<Slot> _slots;
 };
 

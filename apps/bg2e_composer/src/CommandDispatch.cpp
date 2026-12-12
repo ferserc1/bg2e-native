@@ -37,7 +37,7 @@ std::shared_ptr<command::Dispatcher> AppDelegate::makeCommandDispatcher(uint64_t
         [weak, generation](command::Boundary boundary, const auto* context, auto run, auto cancel)
         {
             auto owner = weak.lock();
-            if (!owner || !owner->document() || owner->document()->generation != generation ||
+            if (!owner || owner->_simulation || !owner->document() || owner->document()->generation != generation ||
                 (context && context->generation != generation))
             {
                 cancel();
@@ -185,7 +185,7 @@ void AppDelegate::editSceneSettings(std::shared_ptr<bg2e::draw::RenderSettingsPr
             completion({false, {{"scene_edit_rejected", "", message}}});
         }
     };
-    if (!preferences || !document() || !document()->commands || commandFaulted() || (_pendingIo && !_settlingUiInteractions) || _imports.busy())
+    if (_simulation || !preferences || !document() || !document()->commands || commandFaulted() || (_pendingIo && !_settlingUiInteractions) || _imports.busy())
     {
         fail("The document cannot accept scene settings now");
         return;
@@ -329,7 +329,7 @@ void AppDelegate::editSceneSettings(std::shared_ptr<bg2e::draw::RenderSettingsPr
 
 bool AppDelegate::historyActionAvailable(bool redo) const
 {
-    if (_libraryWorkspaceActive)
+    if (_simulation || _libraryWorkspaceActive)
     {
         return false;
     }
@@ -413,7 +413,7 @@ bool AppDelegate::valueEditIntent(bg2e::ui::EditPhase phase, uint64_t interactio
 {
     using namespace bg2e::app;
     using bg2e::ui::EditPhase;
-    if (!document() || !document()->commands)
+    if (_simulation || !document() || !document()->commands)
     {
         return phase == EditPhase::Cancel && (!_valueEdit || _valueEdit->finished);
     }
@@ -631,7 +631,7 @@ bool AppDelegate::settleEditDrafts()
 
 void AppDelegate::undoEdit()
 {
-    if (_libraryWorkspaceActive)
+    if (_simulation || _libraryWorkspaceActive)
     {
         return;
     }
@@ -663,7 +663,7 @@ void AppDelegate::undoEdit()
 
 void AppDelegate::redoEdit()
 {
-    if (_libraryWorkspaceActive)
+    if (_simulation || _libraryWorkspaceActive)
     {
         return;
     }

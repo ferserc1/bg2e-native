@@ -18,6 +18,9 @@
 
 #include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "SceneRetention.hpp"
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
 #include "../StageScene.hpp"
 
 #include <bg2e/scene/PolarTransformController.hpp>
@@ -231,6 +234,13 @@ size_t componentBytes(const std::shared_ptr<bg2e::scene::Component>& component, 
         }
     }
     size_t bytes = 65536; // Built-in component, authored strings, metadata and tool buffers.
+    if (auto collider = std::dynamic_pointer_cast<bg2e::scene::ColliderComponent>(component);
+        collider && collider->bakedSurface())
+    {
+        const auto& mesh = *collider->bakedSurface();
+        bytes = add(bytes, multiply(mesh.vertices.capacity(), sizeof(glm::vec3)));
+        bytes = add(bytes, multiply(mesh.triangles.capacity(), sizeof(glm::uvec3)));
+    }
     if (auto text = std::dynamic_pointer_cast<bg2e::scene::TextComponent>(component))
     {
         bytes = add(bytes, text->retainedCpuBytes());
@@ -341,7 +351,7 @@ size_t nodeBytes(const std::shared_ptr<bg2e::scene::Node>& node, bool preparedEn
     size_t bytes = add(sizeof(*node), node->name().capacity() + node->identifier().capacity());
     for (const auto& component : node->orderedComponents())
     {
-        // Retain the builder with its node. Its sibling drawable owns the baked output.
+        // Retain the builder with its node. The output components retain their own baked resources.
         if (auto* builder = dynamic_cast<bg2e::scene::GeometryBuilderComponent*>(component.get()))
         {
             bytes = add(bytes, builderBytes(*builder));
@@ -365,7 +375,8 @@ bool supportedComponent(const bg2e::scene::Component& component)
     const auto& type = typeid(component);
     return type == typeid(TransformComponent) || type == typeid(DrawableComponent) || type == typeid(DrawableInstanceComponent) ||
         type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
-        type == typeid(CameraComponent) || type == typeid(LightComponent) ||
+        type == typeid(ColliderComponent) || type == typeid(RigidBodyComponent) ||
+        type == typeid(PhysicsDomainComponent) || type == typeid(CameraComponent) || type == typeid(LightComponent) ||
         type == typeid(EnvironmentCaptureComponent) || type == typeid(EnvironmentComponent) || type == typeid(OrbitCameraComponent) ||
         type == typeid(PolarTransformControllerComponent) || type == typeid(FixedScaleTransformControllerComponent) ||
         type == typeid(InputChainJointComponent) || type == typeid(OutputChainJointComponent) ||

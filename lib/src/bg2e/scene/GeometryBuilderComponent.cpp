@@ -20,6 +20,7 @@
 
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
 
 #include <stdexcept>
 #include <typeinfo>
@@ -44,7 +45,13 @@ const geobuild::SavedSurfaceGroups& GeometryBuilderComponent::surfaceGroups() co
 
 const DrawableComponent* GeometryBuilderComponent::outputOwner() const
 {
-    return _owner ? _owner->drawable() : nullptr;
+    return _owner && _ownsDrawable ? _owner->drawable() : nullptr;
+}
+
+const ColliderComponent* GeometryBuilderComponent::colliderOutput() const
+{
+    auto* collider = _owner ? _owner->getComponent<ColliderComponent>() : nullptr;
+    return _ownsCollider && collider && collider->bakedSurface() ? collider : nullptr;
 }
 
 const std::string& GeometryBuilderComponent::recipeDiagnostic() const
@@ -57,6 +64,10 @@ std::shared_ptr<Component> GeometryBuilderComponent::clone() const
     auto copy = std::make_shared<GeometryBuilderComponent>(_recipe, _groups);
     copy->setPriority(priority());
     copy->setIgnoreSerialization(ignoreSerialization());
+    copy->_destination = _destination;
+    copy->_collision = _collision;
+    copy->_ownsCollider = _ownsCollider;
+    copy->_ownsDrawable = _ownsDrawable;
     copy->_recipeDiagnostic = _recipeDiagnostic;
     copy->_unusableRepresentation = _unusableRepresentation;
     return copy;
@@ -65,6 +76,11 @@ std::shared_ptr<Component> GeometryBuilderComponent::clone() const
 void GeometryBuilderComponent::collectDependencyIssues(const ComponentValidationContext&,
     std::vector<ComponentIssue>& issues) const
 {
+    if (_ownsCollider && !colliderOutput())
+    {
+        issues.push_back({"geometry-builder.collider.missing", ComponentIssueSeverity::Warning,
+            "The generated collider is missing.", "Apply the Volume draft to rebuild collision geometry.", {}});
+    }
     if (!_recipeDiagnostic.empty())
     {
         issues.push_back({"geometry-builder.recipe.unusable", ComponentIssueSeverity::Warning,
@@ -108,7 +124,7 @@ void GeometryBuilderComponent::validatePlacement(Node& node,
         output = static_cast<const DrawableComponent*>(candidate);
     }
 
-    if (output && output->ownerNode() == &node && builder->ownerNode() != &node && !restoring)
+    if (output && builder->_ownsDrawable && output->ownerNode() == &node && builder->ownerNode() != &node && !restoring)
     {
         throw std::invalid_argument("A new geometry builder cannot adopt an existing Drawable owner");
     }

@@ -21,7 +21,10 @@
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/gpu/ShaderLib.hpp>
+#include <bg2e/gpu/Buffer.hpp>
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace bg2e::draw::pipeline {
@@ -85,7 +88,42 @@ void MeshOverlayPass::initialize(Engine& engine, const OverlayConfiguration& con
     _highlight = make(_settings.highlightLines, _settings.highlightDepthTest, false, _settings.highlightBlend, false, true);
     _type = make(_settings.typeGizmoLines, _settings.typeGizmoDepthTest, false, _settings.typeGizmoBlend, false, false);
     _transform = make(false, true, true, _settings.transformBlend, false, false);
+
     buildDepth();
+}
+
+void MeshOverlayPass::buildStrokePipeline()
+{
+    // Custom mesh overlays without screen strokes need only their own shaders.
+    gpu::ShaderLib shaders(_settings.shaderRoot.empty() ? base::PlatformTools::shaderPath() : _settings.shaderRoot,
+        _engine->backendType());
+    auto* device = _engine->device();
+    auto vertex = shaders.vertex("draw/gizmo/stroke", device);
+    auto fragment = shaders.fragment("draw/gizmo/gizmo", device);
+    gpu::PipelineLayoutDescription strokes;
+    strokes.debugName = "overlay-screen-stroke-layout";
+    strokes.resourceBindings.push_back({0, {0, 2}, gpu::ResourceType::StorageBuffer, gpu::ShaderStage::Vertex});
+    strokes.pushConstants.push_back({0, sizeof(glm::vec4), gpu::ShaderStage::Vertex});
+    _strokeLayout = device->createPipelineLayout(strokes);
+    gpu::GraphicsPipelineDescription pipeline;
+    pipeline.debugName = "overlay-screen-stroke-pipeline";
+    pipeline.layout = _strokeLayout.get();
+    pipeline.vertexShader = vertex.get();
+    pipeline.fragmentShader = fragment.get();
+    pipeline.topology = gpu::PrimitiveTopology::TriangleList;
+    pipeline.depthFormat = _configuration.depthFormat;
+    pipeline.depthState = gpu::DepthState{false, false, gpu::CompareOperation::Always};
+    pipeline.cullMode = gpu::CullMode::None;
+    gpu::BlendState blend;
+    blend.enabled = true;
+    blend.sourceColor = gpu::BlendFactor::SourceAlpha;
+    blend.destinationColor = gpu::BlendFactor::OneMinusSourceAlpha;
+    blend.sourceAlpha = gpu::BlendFactor::One;
+    blend.destinationAlpha = gpu::BlendFactor::OneMinusSourceAlpha;
+    pipeline.colorAttachments.push_back({_configuration.colorFormat, blend});
+    _strokePipeline = device->createGraphicsPipeline(pipeline);
+    _shaders.push_back(std::move(vertex));
+    _shaders.push_back(std::move(fragment));
 }
 
 void MeshOverlayPass::buildDepth()
@@ -174,8 +212,42 @@ void MeshOverlayPass::record(const OverlayContext& context, const OverlayDrawLis
         }
     }
     auto& slot = _slots[frame.frameSlot];
-    slot.draws = draws; // Retain all GPU geometry until this acquired slot completes.
-    if (draws.highlights.empty() && draws.typeGizmos.empty() && draws.transformGizmos.empty())
+    // Retain GPU owners only. Projected strokes live in the acquired slot's
+    // host-visible buffer until completion, independently of other frames.
+    slot.draws.occluders = draws.occluders;
+    slot.draws.highlights = draws.highlights;
+    slot.draws.typeGizmos = draws.typeGizmos;
+    slot.draws.transformGizmos = draws.transformGizmos;
+    if (!draws.strokes.empty())
+    {
+        static_assert(sizeof(OverlayStroke) == 32);
+        auto* device = _engine->device();
+        if (draws.strokes.size() > std::numeric_limits<uint32_t>::max() ||
+            draws.strokes.size() > device->resourceArrayCapabilities().maxStorageBufferRange / sizeof(OverlayStroke))
+        {
+            throw std::length_error("Screen strokes exceed the device storage buffer range");
+        }
+        if (!_strokePipeline)
+        {
+            buildStrokePipeline();
+        }
+        if (!slot.strokeBuffer || slot.strokeBuffer->byteSize() < draws.strokes.size() * sizeof(OverlayStroke))
+        {
+            const auto name = "overlay-screen-strokes-slot-" + std::to_string(frame.frameSlot);
+            auto buffer = device->createBuffer(name);
+            // Leave room for changing visibility while panning the viewport.
+            const auto limit = device->resourceArrayCapabilities().maxStorageBufferRange / sizeof(OverlayStroke);
+            const auto capacity = std::min<uint64_t>(limit, draws.strokes.size() + draws.strokes.size() / 2);
+            buffer->createStorageBuffer(nullptr, capacity * sizeof(OverlayStroke));
+            auto bindings = device->createResourceSet(_strokeLayout.get(), 0, name + "-bindings");
+            bindings->setStorageBuffer({0, 2}, buffer.get());
+            bindings->update();
+            slot.strokeBindings = std::move(bindings);
+            slot.strokeBuffer = std::move(buffer);
+        }
+        slot.strokeBuffer->updateStorageBuffer(draws.strokes);
+    }
+    if (draws.highlights.empty() && draws.typeGizmos.empty() && draws.transformGizmos.empty() && draws.strokes.empty())
     {
         frame.commandBuffer.transition(&frame.colorTarget, gpu::ImageLayout::ShaderReadOnly);
         return;
@@ -214,7 +286,7 @@ void MeshOverlayPass::record(const OverlayContext& context, const OverlayDrawLis
         rendering.depth = gpu::DepthAttachmentDescription{.image = depth, .load = gpu::AttachmentLoadOperation::Clear};
         command.beginRendering(rendering);
     };
-    if (!draws.highlights.empty() || !draws.typeGizmos.empty())
+    if (!draws.highlights.empty() || !draws.typeGizmos.empty() || !draws.strokes.empty())
     {
         begin(slot.sceneDepth.get());
         if (_settings.highlightDepthTest || _settings.typeGizmoDepthTest)
@@ -223,6 +295,13 @@ void MeshOverlayPass::record(const OverlayContext& context, const OverlayDrawLis
         }
         render(_highlight.get(), draws.highlights, _settings.highlightDepthTest ? _settings.highlightDepthBias : 0.0f);
         render(_type.get(), draws.typeGizmos);
+        if (!draws.strokes.empty())
+        {
+            command.bindPipeline(_strokePipeline.get());
+            command.bindResourceSet(_strokePipeline.get(), 0, slot.strokeBindings.get());
+            command.pushConstants(gpu::ShaderStage::Vertex, 0, sizeof(glm::vec4), &draws.strokeColor);
+            command.draw(6, static_cast<uint32_t>(draws.strokes.size()));
+        }
         command.endRendering();
     }
     if (!draws.transformGizmos.empty())
@@ -241,6 +320,8 @@ void MeshOverlayPass::cleanup()
         _engine->device()->waitIdleForResourceUpdate();
     }
     _slots.clear();
+    _strokePipeline.reset();
+    _strokeLayout.reset();
     _transform.reset();
     _type.reset();
     _highlight.reset();

@@ -118,6 +118,11 @@ void AppDelegate::enqueueImport(ImportRequest request)
             _importServer.fulfil(request.id, false, message);
         }
     };
+    if (_simulation)
+    {
+        fail("Stop simulation before importing into the scene");
+        return;
+    }
     if (volumeSessionActive())
     {
         fail("Leave the volume workspace before importing into the scene");

@@ -27,6 +27,9 @@
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/ui/Button.hpp>
 #include <bg2e/ui/Layout.hpp>
+#include <bg2e/ui/Text.hpp>
+#include <bg2e/ui/Value.hpp>
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/ui/SnappingWidget.hpp>
 #include <bg2e/ui/UserInterface.hpp>
 
@@ -41,6 +44,7 @@ EditorUi::EditorUi(const std::shared_ptr<AppDelegate>& delegate)
     _workspaces.registerWorkspace(workspaces::SceneSlot, _scene->layout());
     _workspaces.registerWorkspace(workspaces::GeometryBuilderSlot, _volume);
     _workspaces.registerWorkspace(workspaces::LibrarySlot, _library->layout());
+    _workspaces.registerWorkspace(workspaces::SimulationSlot, _simulation);
 }
 
 void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session)
@@ -61,6 +65,11 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
             }
         };
     }
+    _simulationToolbar.setTitle("Simulation tools");
+    _simulationToolbar.options.noClose = true;
+    _simulation.setToolBarHeight(68);
+    _simulation.setup(uiWidth(), uiHeight(), &_simulationToolbar, nullptr, nullptr, nullptr);
+    _simulation.setViewportTools([this] { drawSimulationTools(); });
     _volumeToolbar.setTitle("Volume tools");
     _volumeToolbar.options.noClose = true;
     _volumeTools.setTitle("Volume");
@@ -136,11 +145,22 @@ void EditorUi::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* session
     _workspaces.configureToolbar(workspaces::GeometryBuilderSlot, _volumeToolbar,
         {.left = {}, .right = {"volume.cancel", "volume.apply"}},
         bg2e::base::PlatformTools::settingsPath() / workspaces::GeometryBuilderToolbarPreferences);
+    _workspaces.configureToolbar(workspaces::SimulationSlot, _simulationToolbar,
+        {.left = {}, .right = {"simulation.stop"}},
+        bg2e::base::PlatformTools::settingsPath() / workspaces::SimulationToolbarPreferences);
     _workspaces.activate(workspaces::SceneSlot);
     _workspaces.bindShortcuts(bg2e::app::MainLoop::shortcuts());
 
     if (const auto delegate = _delegate.lock())
     {
+        delegate->_simulationStopped = [weak = weak_from_this()]
+        {
+            if (const auto ui = weak.lock())
+            {
+                ui->_workspaces.activate(workspaces::SceneSlot);
+                ui->_releaseWorkspaceFocus = true;
+            }
+        };
         delegate->onSettleVolumeTransform([weak = weak_from_this()]
         {
             const auto ui = weak.lock();
@@ -170,7 +190,8 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
     {
         return true;
     }
-    if ((destination != workspaces::SceneSlot && destination != workspaces::LibrarySlot) ||
+    if ((destination != workspaces::SceneSlot && destination != workspaces::LibrarySlot &&
+        destination != workspaces::SimulationSlot) ||
         uiWidth() == 0 || uiHeight() == 0 || !_library->available())
     {
         return false;
@@ -197,11 +218,122 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
             }
             return [ui = std::move(ui), delegate, destination]
             {
+                if (destination == workspaces::SimulationSlot)
+                {
+                    if (!delegate->startSimulation())
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    delegate->stopSimulation();
+                }
                 ui->_workspaces.activate(destination);
                 delegate->setLibraryWorkspaceActive(destination == workspaces::LibrarySlot);
                 ui->_releaseWorkspaceFocus = true;
             };
         }, command::WorkspaceHistory::Preserve);
+}
+
+void EditorUi::drawSimulationTools()
+{
+    using namespace bg2e::ui;
+    const auto delegate = _delegate.lock();
+    if (!delegate || !delegate->_simulation)
+    {
+        return;
+    }
+    auto& session = *delegate->_simulation;
+    Text::text("Simulation running  |  Domains: " + std::to_string(session.domainCount()));
+    if (!session.domainCount())
+    {
+        return;
+    }
+    Button::checkBox("Preview controls", &_showSimulationTools);
+    if (!_showSimulationTools)
+    {
+        return;
+    }
+    auto& action = delegate->_previewAction;
+    std::vector<std::string> labels;
+    for (size_t i = 0; i < session.domainCount(); ++i)
+    {
+        labels.push_back(session.domainNode(i).name());
+    }
+    if (_domainIndex >= labels.size())
+    {
+        _domainIndex = 0;
+    }
+    Value::comboBox("Domain", labels, _domainIndex, false, true);
+    const auto index = _domainIndex;
+    auto& domain = session.domainNode(index);
+    const auto limit = domain.getComponent<bg2e::scene::PhysicsDomainComponent>()->suspensionDistance();
+    Text::text(session.suspended(index) ? "Suspended" : "Active");
+    if (limit > 0)
+    {
+        auto* camera = session.preview->scene()->mainCamera()->ownerNode();
+        const auto distance = glm::distance(camera->worldPosition(), domain.worldPosition());
+        Text::text("Camera " + std::to_string(distance) + " m / " + std::to_string(limit) + " m");
+    }
+    if (Button::button("X -1 m"))
+    {
+        action = [index](SimulationSession& s) { s.moveDomain(index, -1, 0); };
+    }
+    if (Button::button("X +1 m", true))
+    {
+        action = [index](SimulationSession& s) { s.moveDomain(index, 1, 0); };
+    }
+    if (Button::button("Yaw +15°", true))
+    {
+        action = [index](SimulationSession& s) { s.moveDomain(index, 0, 15); };
+    }
+    if (Button::button("Camera back 1 m"))
+    {
+        action = [](SimulationSession& s) { s.moveCamera(-1); };
+    }
+    if (Button::button("Forward 1 m", true))
+    {
+        action = [](SimulationSession& s) { s.moveCamera(1); };
+    }
+
+    const auto& bodies = session.rigidOwners();
+    if (!bodies.empty())
+    {
+        labels.clear();
+        for (auto* body : bodies)
+        {
+            labels.push_back(body->name());
+        }
+        if (_bodyIndex >= bodies.size())
+        {
+            _bodyIndex = 0;
+        }
+        Value::comboBox("Body", labels, _bodyIndex, false, true);
+        const auto body = _bodyIndex;
+        auto* node = bodies.at(body);
+        Text::text("Current domain: " + node->parent()->name());
+        if (Button::button("Transfer to selected domain", false, node->parent() == &domain))
+        {
+            action = [body, index](SimulationSession& s)
+            {
+                s.transfer(*s.rigidOwners().at(body), index);
+            };
+        }
+        using Rigid = bg2e::scene::RigidBodyComponent;
+        if (node->getComponent<Rigid>()->settings().mode == Rigid::Mode::Kinematic &&
+            Button::button("Move platform +2 m on X in 2 s"))
+        {
+            action = [body](SimulationSession& s)
+            {
+                s.drivePlatform(*s.rigidOwners().at(body));
+            };
+        }
+    }
+    if (!delegate->_previewMessage.empty())
+    {
+        Text::text(delegate->_previewMessage);
+    }
 }
 
 void EditorUi::drawUI()
@@ -238,6 +370,12 @@ void EditorUi::drawUI()
                 delegate->clearVolumeViewportHover();
             }
         }
+    }
+    else if (_workspaces.activeWorkspace() == &_simulation)
+    {
+        delegate->setLogicalExtent(uiWidth(), uiHeight());
+        _simulation.resize(uiWidth(), uiHeight());
+        _simulation.draw();
     }
     else if (_workspaces.activeWorkspace() == &_scene->layout())
     {

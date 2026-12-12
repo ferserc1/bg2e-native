@@ -72,6 +72,19 @@ bool AppDelegate::volumePrimitiveEditAvailable() const
         draft->activeOperand && draft->recipe.find(*draft->activeOperand);
 }
 
+void AppDelegate::centerVolume()
+{
+    if (!volumePrimitiveEditAvailable() || !volumeGroupsAvailable())
+    {
+        return;
+    }
+    const auto geometry = _volume->previewRegions->geometry;
+    editVolumeDraft([&](auto& draft)
+    {
+        return workspaces::volume::centerRecipe(draft.recipe, *geometry);
+    });
+}
+
 bool AppDelegate::editVolumeDraft(const std::function<bool(workspaces::volume::Draft&)>& edit)
 {
     if (!volumeSessionActive() || _volume->handleDrag || !edit)
@@ -83,9 +96,14 @@ bool AppDelegate::editVolumeDraft(const std::function<bool(workspaces::volume::D
     {
         return false;
     }
+    const bool geometryChanged = _volume->sample ||
+        !workspaces::volume::sameGeometry(_volume->history.current().recipe, draft.recipe);
     _volume->history.record(std::move(draft));
     _volume->sample.reset();
-    ++_volume->draftRevision;
+    if (geometryChanged)
+    {
+        ++_volume->draftRevision;
+    }
     requestSceneFrame();
     return true;
 }
@@ -291,12 +309,16 @@ void AppDelegate::refreshVolumePreview()
         _volume->hoveredRegion.reset();
         _volume->hoverInput.reset();
         _volume->previewGroups.reset();
+        auto reusable = _volume->previewOperands &&
+            workspaces::volume::sameGeometry(_volume->previewOperands->recipe(), draft->recipe) ?
+            _volume->previewRegions : nullptr;
         _volume->previewRegions.reset();
         _volume->previewOperands.reset();
         try
         {
             auto operands = std::make_shared<const bg2e::geobuild::OperandRevision>(draft->recipe);
-            const auto evaluated = bg2e::geobuild::evaluate(draft->recipe);
+            const auto evaluated = reusable ? bg2e::geobuild::EvaluationResult{reusable->geometry} :
+                bg2e::geobuild::evaluate(draft->recipe);
             if (const auto* failure = std::get_if<bg2e::geobuild::EvaluationError>(&evaluated))
             {
                 _volumeOverlay->replace(*operands, nullptr);
@@ -305,7 +327,7 @@ void AppDelegate::refreshVolumePreview()
             else
             {
                 auto geometry = std::get<std::shared_ptr<const bg2e::geobuild::EvaluatedGeometry>>(evaluated);
-                auto regions = bg2e::geobuild::extractLogicalRegions(geometry);
+                auto regions = reusable ? reusable : bg2e::geobuild::extractLogicalRegions(geometry);
                 if (!_volume->sample)
                 {
                     _volume->previewGroups = bg2e::geobuild::SurfaceGroups::restore(regions, draft->recipe, draft->groups);
@@ -329,11 +351,12 @@ void AppDelegate::refreshVolumePreview()
 
     if (auto* deferred = dynamic_cast<bg2e::draw::RendererDeferred*>(renderer()))
     {
-        auto* owner = _volume->previewRegions ? _volume->target->drawable() : nullptr;
+        const auto* builder = _volume->target->getComponent<bg2e::scene::GeometryBuilderComponent>();
+        const auto* owner = _volume->previewRegions && builder ? builder->outputOwner() : nullptr;
         std::weak_ptr<const bg2e::scene::DrawableRenderComponent> hidden;
         if (owner)
         {
-            hidden = std::static_pointer_cast<bg2e::scene::DrawableRenderComponent>(owner->shared_from_this());
+            hidden = std::static_pointer_cast<const bg2e::scene::DrawableRenderComponent>(owner->shared_from_this());
         }
         deferred->excludeEditorDrawable(std::move(hidden));
     }
@@ -427,6 +450,8 @@ void AppDelegate::queueVolumeEntry(std::weak_ptr<bg2e::scene::Node> target, bool
         else
         {
             const auto* builder = node->getComponent<bg2e::scene::GeometryBuilderComponent>();
+            draft.destination = builder->destination();
+            draft.collision = builder->collision();
             draft.recipe = builder->recipe();
             draft.groups = builder->surfaceGroups();
             if (!draft.recipe.operands().empty())
@@ -454,7 +479,7 @@ void AppDelegate::queueVolumeEntry(std::weak_ptr<bg2e::scene::Node> target, bool
                 self->_volumeWorkspaceChanged(true);
             }
         };
-    });
+    }, command::WorkspaceHistory::Preserve);
 }
 
 AppDelegate::VolumeCameraPose AppDelegate::VolumeCameraPose::capture(bg2e::scene::OrbitCameraComponent& camera)
@@ -601,7 +626,9 @@ void AppDelegate::finishVolumePublication(const PendingIo& operation)
             {
                 document()->commands->history().reportExternalFault();
                 _stage->synchronizeDirty();
-            }) : !saving || save();
+            }, session.previewOperands && sameGeometry(session.previewOperands->recipe(), session.history.current().recipe) ?
+                session.previewRegions : nullptr,
+            document()->commands.get()) : !saving || save();
     }
     catch (...)
     {
@@ -620,6 +647,7 @@ void AppDelegate::finishVolumePublication(const PendingIo& operation)
     }
 
     session.newNode = false;
+    _stage->synchronizeDirty();
     if (saving)
     {
         session.history = std::move(*savedHistory);
@@ -633,7 +661,6 @@ void AppDelegate::finishVolumePublication(const PendingIo& operation)
     {
         if (changed)
         {
-            _stage->markModified(app::CommandCompatibility::ResetHistory);
             _resourceAnalysis.reset();
             invalidateLightmapSources();
         }

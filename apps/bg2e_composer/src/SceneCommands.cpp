@@ -123,7 +123,7 @@ bg2e::app::CommandResult AppDelegate::submitSceneCommand(std::unique_ptr<bg2e::a
 
 void AppDelegate::queueSceneCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare, command::Effects effects)
 {
-    if (!document() || commandFaulted() || _pendingIo || sceneLoading() || _imports.busy() || !settleEditDrafts())
+    if (_simulation || !document() || commandFaulted() || _pendingIo || sceneLoading() || _imports.busy() || !settleEditDrafts())
     {
         return;
     }
@@ -205,7 +205,7 @@ void AppDelegate::selectPickedItem(bg2e::manipulation::SelectionItem item, bool 
     }
     auto action = std::make_unique<command::scene::SetSelection>(_stage, _selection,
         item.node, additive, std::move(submesh), item.node.expired());
-    if (_libraryWorkspaceActive)
+    if (_simulation || _libraryWorkspaceActive)
     {
         const auto result = action->execute(); // The pick already runs at the input boundary.
         if (!result.accepted())

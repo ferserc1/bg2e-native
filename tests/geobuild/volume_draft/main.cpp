@@ -16,7 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <workspaces/volume/DraftHistory.hpp>
+#include <workspaces/volume/VolumePublication.hpp>
 
 #include <stdexcept>
 
@@ -30,10 +30,45 @@ void require(bool condition)
     }
 }
 
+void checkCenterVolume()
+{
+    using namespace bg2e::geobuild;
+    using namespace bg2e_composer::workspaces::volume;
+    Draft draft;
+    require(!centerRecipe(draft.recipe, EvaluatedGeometry{}));
+
+    // The box spans X = [2, 6]. A cutter extending to X = 8 leaves [2, 4].
+    Primitive box;
+    box.localTransform[0][0] = 4;
+    box.localTransform[3] = {4, -2, 5, 1};
+    const auto seed = draft.recipe.add(box).value();
+    Primitive cutter = box;
+    cutter.localTransform[1][1] = 2;
+    cutter.localTransform[2][2] = 2;
+    cutter.localTransform[3].x = 6;
+    draft.activeOperand = draft.recipe.add(cutter, BooleanOperation::Subtract).value();
+    DraftHistory history(draft);
+
+    const auto geometry = std::get<std::shared_ptr<const EvaluatedGeometry>>(evaluate(draft.recipe));
+    require(centerRecipe(draft.recipe, *geometry));
+    require(draft.recipe.find(seed)->primitive.localTransform[3] == glm::vec4(1, 0, 0, 1));
+    const auto* cut = draft.recipe.find(*draft.activeOperand);
+    require(cut->operation == BooleanOperation::Subtract);
+    require(cut->primitive.localTransform[3] == glm::vec4(3, 0, 0, 1));
+    require(cut->primitive.localTransform[1] == cutter.localTransform[1]);
+    const auto centered = std::get<std::shared_ptr<const EvaluatedGeometry>>(evaluate(draft.recipe));
+    require(!centered->indices.empty() && !centerRecipe(draft.recipe, *centered));
+    history.record(draft);
+    require(history.step(false) && history.current().recipe.find(seed)->primitive.localTransform == box.localTransform);
+    require(history.step(true) && history.current().activeOperand == draft.activeOperand &&
+        sameGeometry(history.current().recipe, draft.recipe));
+}
+
 }
 
 int main()
 {
+    checkCenterVolume();
     using namespace bg2e_composer::workspaces::volume;
     Draft baseline;
     baseline.activeOperand = baseline.recipe.add({.label = "Cube"});

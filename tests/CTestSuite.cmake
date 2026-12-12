@@ -75,6 +75,9 @@ function(bg2e_cpp_test name source)
     bg2e_register_test(${name} ${name} ${label} ${TEST_ARGS})
 endfunction()
 
+bg2e_test_target(physics_world physics/world.cpp COMPOSER)
+bg2e_register_test(physics_world physics_world physics)
+
 foreach(probe IN ITEMS command_memento workspace_shortcuts)
     bg2e_cpp_test(app_${probe} "app/${probe}/main.cpp")
 endforeach()

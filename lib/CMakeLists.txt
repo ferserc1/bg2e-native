@@ -29,6 +29,10 @@ if(APPLE)
     )
 endif()
 
+# Compile the adapter separately so Jolt usage requirements stay local to it.
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/jolt.cmake")
+list(REMOVE_ITEM BG2E_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/bg2e/physics/World.cpp")
+
 # bg2e library
 add_library(${BG2E_TARGET_NAME} SHARED
     ${BG2E_SRC_FILES}
@@ -101,6 +105,7 @@ else()
     target_link_libraries(${BG2E_TARGET_NAME} PRIVATE "opengl32.lib")
 endif()
 
+target_link_libraries(${BG2E_TARGET_NAME} PRIVATE bg2e_physics)
 target_link_libraries(${BG2E_TARGET_NAME} PRIVATE bg2e_manifold ${CMAKE_DL_LIBS})
 target_link_libraries(${BG2E_TARGET_NAME} PRIVATE ${SDL2_LIBRARIES})
 target_link_libraries(${BG2E_TARGET_NAME} PRIVATE ${VULKAN_LIB})
