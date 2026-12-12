@@ -23,8 +23,8 @@ Manual Composer checks after an explicitly requested build:
 4. Add an Orbit controller without Camera/Transform. Verify two independent
    issues, one undo entry per clicked solution, and no implicit controller when
    adding a Camera.
-5. Add Text to a node with Drawable. Only Text owns the warning. Existing
-   Composer restrictions on manually adding a second Drawable remain intact.
+5. Add Text to a node with Drawable. Verify both components remain
+   attached and only Text owns the overlap warning.
 6. Remove document font declarations; repair from Text. Verify the fix modifies
    the document root or existing font node, never Composer's runtime root.
    Undo/redo must restore declarations and component membership. Save/reopen

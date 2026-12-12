@@ -22,7 +22,6 @@
 
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <stdexcept>
-#include <cstdio>
 #include <bg2e/app/CompositeCommand.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/app/MessageBox.hpp>
@@ -266,6 +265,8 @@ void AppDelegate::fixSceneComponent(std::weak_ptr<bg2e::scene::Node> node,
 
 void AppDelegate::addSceneComponent(std::weak_ptr<bg2e::scene::Node> node, const std::string& typeName)
 {
+    // Do not preflight compatibility or block conflicting additions here.
+    // For example, Text explains a Drawable overlap in its own inspector UI.
     queueSceneCommand([this, node, typeName]() -> std::unique_ptr<bg2e::app::Command>
     {
         auto& registry = bg2e::scene::ComponentFactoryRegistry::get();
@@ -282,12 +283,6 @@ void AppDelegate::addSceneComponent(std::weak_ptr<bg2e::scene::Node> node, const
             instance && !instance->resourceHandle().valid())
         {
             bg2e::app::MessageBox::showError("Drawable instance", "Open Window > Drawable Instances, select a resident resource and choose Create instance.");
-            return std::unique_ptr<bg2e::app::Command>{};
-        }
-        auto target = node.lock();
-        if (std::dynamic_pointer_cast<bg2e::scene::DrawableRenderComponent>(component) && target && target->drawableRender())
-        {
-            std::fprintf(stderr, "A node can own only one drawable. Create a child Text node instead.\n");
             return std::unique_ptr<bg2e::app::Command>{};
         }
         if (auto text = std::dynamic_pointer_cast<bg2e::scene::TextComponent>(component))

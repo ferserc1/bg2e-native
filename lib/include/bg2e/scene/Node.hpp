@@ -129,6 +129,8 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
         return _parent;
     }
 
+    // Allow incompatible components to coexist. Do not query compatibility
+    // during attachment. Components report conflicts when the node is inspected.
     void addComponent(Component* comp);
     void addComponent(std::shared_ptr<Component> comp);
 

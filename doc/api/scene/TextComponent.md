@@ -139,6 +139,6 @@ results must be checked; graph save propagation refuses a lossy/incomplete save.
 See [complete IO](../db/DrawResourceIO.md#editable-text-and-font-assets).
 
 Use [Composer](../../apps/draw_composer.md#text-and-font-authoring) for history-aware
-authoring, or the [minimal tutorial](../../tutorials/text/README.md). One drawable
-per node remains the editor contract; create child text nodes rather than adding
-another drawable to a model node.
+authoring, or the [minimal tutorial](../../tutorials/text/README.md). Composer allows Text to
+share a node with another drawable. The Text inspector displays an overlap
+warning. Move Text to a separate child node to resolve it.

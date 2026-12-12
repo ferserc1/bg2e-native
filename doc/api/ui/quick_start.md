@@ -644,11 +644,12 @@ if (auto* info = reflection::TypeRegistry::get().type("bg2e::base::Light"))
 - Object properties recurse as nested trees, capped at
   `reflection::maxObjectDepth`; beyond it (or for unregistered sub-types) a
   fallback label is shown.
-- `ComponentInspector` lists components even without reflection data (with a
-  "No reflection data" note) and can remove them; the removal is deferred
-  until after the component iteration, so it is safe to remove during
-  `draw()` in immediate mode. Registered Add actions are implemented. For live
-  draw scenes, configure onAddRequested/onRemoveRequested/onDrawComponent so the
+- `ComponentInspector` shows reflected components and defers removal until
+  iteration ends. **Add Component** accepts incompatible combinations. Each
+  component reports its own [issues](../scene/ComponentIssues.md) and suggests
+  a solution in its inspector section.
+- For live draw scenes, configure `onAddRequested`, `onRemoveRequested` and
+  `onDrawComponent` so the
   application stages/queues mutations and rechecks ownership at a stopped boundary.
   Iteration safety alone does not make immediate GPU resource edits safe.
 

@@ -20,6 +20,7 @@
 
 #include <bg2e/common.hpp>
 #include <bg2e/app/Command.hpp>
+#include <bg2e/ui/ModalDialog.hpp>
 #include <bg2e/ui/ReflectionWidget.hpp>
 
 #include <functional>
@@ -93,6 +94,8 @@ class BG2E_API ComponentInspector {
 
     // Optional intent mode: the application queues mutations at its safe boundary.
     // Empty callbacks preserve the production inspector's immediate behavior.
+    // Add handlers must not test or reject component combinations. Each
+    // component reports conflicts and suggests a fix in its own section.
     void onAddRequested(std::function<void(const std::string&)> cb)
     {
         _onAddRequested = std::move(cb);
@@ -132,6 +135,12 @@ class BG2E_API ComponentInspector {
     std::function<void(std::shared_ptr<scene::Component>)> _onDrawComponent;
 
     void notifyChanged() const;
+
+  private:
+    ModalDialog _addComponentDialog;
+    char _componentFilter[256] = {};
+
+    std::string drawComponentPicker();
 };
 
 }

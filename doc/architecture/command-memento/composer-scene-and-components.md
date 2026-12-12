@@ -14,6 +14,12 @@ objects remain alive through the command and stage retention pool, then are
 released only after history no longer references them and native work drains.
 Custom/plugin components without a safe retention/unload adapter reject.
 
+`addSceneComponent` and `EditMembership` must not check compatibility or
+reject an addition because two components conflict. Keep ownership, duplicate
+type and history checks separate. After attachment, the component declares
+the [issue](../../api/scene/ComponentIssues.md) and the inspector displays
+the warning and resolution hint in that component's section.
+
 ## Scalar property and selection
 
 `RenameNode`, `SetNodeEnabled`, metadata and reflected component-property
