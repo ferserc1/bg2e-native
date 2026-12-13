@@ -19,6 +19,15 @@ endfunction()
 
 bg2e_add_jolt()
 
+if(WIN32 AND MSVC)
+    # The engine uses /MD in Debug. Match its CRT in Jolt and its consumers.
+    foreach(property IN ITEMS COMPILE_DEFINITIONS INTERFACE_COMPILE_DEFINITIONS)
+        get_target_property(definitions Jolt ${property})
+        list(REMOVE_ITEM definitions "$<$<CONFIG:Debug>:_DEBUG>")
+        set_property(TARGET Jolt PROPERTY ${property} "${definitions}")
+    endforeach()
+endif()
+
 add_library(bg2e_physics OBJECT src/bg2e/physics/World.cpp)
 target_include_directories(bg2e_physics PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include" ${VULKAN_INCLUDE_PATH})
 target_link_libraries(bg2e_physics PRIVATE Jolt::Jolt)
