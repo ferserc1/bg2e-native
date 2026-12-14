@@ -26,7 +26,7 @@
 #include <thread>
 #include <vector>
 
-namespace bg2e_composer {
+namespace bg2e::physics {
 
 // A world owns its single-threaded Jolt job system and scratch allocator.
 // Parallelize across worlds only. The submitting thread also drains work and

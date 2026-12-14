@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/app/Shortcuts.hpp>
+#include <bg2e/app/InputDelegate.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 
 #include <algorithm>
@@ -61,6 +62,18 @@ std::string Shortcuts::ShortcutData::getShortcutString() const
     return ss.str();
 }
 
+Shortcuts::Chord Shortcuts::eventChord(const KeyEvent& event) const
+{
+    // SDL can supply a chord even when the modifier went down outside the window.
+    if (event._native)
+    {
+        const auto mods = event._modifiers;
+        return {event.key(), bool(mods & KMOD_ALT), bool(mods & KMOD_CTRL),
+            bool(mods & KMOD_GUI), bool(mods & KMOD_SHIFT)};
+    }
+    return {event.key(), _altModifier, _ctrlModifier, _superModifier, _shiftModifier};
+}
+
 void Shortcuts::keyDown(const KeyEvent& evt)
 {
     if (evt.isModifier())
@@ -85,6 +98,39 @@ void Shortcuts::keyDown(const KeyEvent& evt)
             break;
         default:
             break;
+        }
+    }
+    else if (!evt._repeat)
+    {
+        const auto key = evt.key();
+        std::erase_if(_pressedChords, [key](const Press& press)
+        {
+            return press.chord.key == key;
+        });
+        const Chord pressed = eventChord(evt);
+        const Chord plain{key, false, false, false, false};
+        if (pressed == plain)
+        {
+            return;
+        }
+        const auto bound = [&](const Chord& chord)
+        {
+            return std::ranges::find(_managedBindings, chord, &ManagedBinding::chord) != _managedBindings.end() ||
+                std::ranges::any_of(_shortcutData, [&](const auto& shortcut)
+                {
+                    return effectiveChord(shortcut) == chord;
+                });
+        };
+        if (bound(plain) && bound(pressed))
+        {
+            // While captured, resolve a modified chord with a competing plain
+            // action immediately. Its release must never run the plain action.
+            const bool immediate = InputDelegate::relativeMouseMode();
+            _pressedChords.push_back({pressed, immediate});
+            if (immediate)
+            {
+                dispatch(pressed);
+            }
         }
     }
 }
@@ -117,28 +163,47 @@ void Shortcuts::keyUp(const KeyEvent& evt)
     }
     else
     {
-        for (const auto& sc : _shortcutData)
+        const auto pressed = std::ranges::find_if(_pressedChords, [&](const Press& press)
         {
-            if (matchShortcut(evt.key(), sc))
-            {
-                sc.handler();
-            }
+            return press.chord.key == evt.key();
+        });
+        if (pressed == _pressedChords.end())
+        {
+            dispatch(eventChord(evt));
+            return;
         }
-        if (!_managedOwner.expired())
+        const auto saved = *pressed;
+        _pressedChords.erase(pressed);
+        if (!saved.dispatched)
         {
-            const Chord chord{evt.key(), _altModifier, _ctrlModifier, _superModifier, _shiftModifier};
-            const auto binding = std::ranges::find(_managedBindings, chord, &ManagedBinding::chord);
-            if (binding != _managedBindings.end())
-            {
-                const auto handler = binding->handler;
-                handler();
-            }
+            dispatch(saved.chord);
+        }
+    }
+}
+
+void Shortcuts::dispatch(const Chord& chord)
+{
+    for (const auto& sc : _shortcutData)
+    {
+        if (effectiveChord(sc) == chord)
+        {
+            sc.handler();
+        }
+    }
+    if (!_managedOwner.expired())
+    {
+        const auto binding = std::ranges::find(_managedBindings, chord, &ManagedBinding::chord);
+        if (binding != _managedBindings.end())
+        {
+            const auto handler = binding->handler;
+            handler();
         }
     }
 }
 
 void Shortcuts::resetModifiers()
 {
+    _pressedChords.clear();
     _altModifier = false;
     _ctrlModifier = false;
     _superModifier = false;

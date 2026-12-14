@@ -378,7 +378,8 @@ bool supportedComponent(const bg2e::scene::Component& component)
     return type == typeid(TransformComponent) || type == typeid(DrawableComponent) || type == typeid(DrawableInstanceComponent) ||
         type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
         type == typeid(ColliderComponent) || type == typeid(RigidBodyComponent) ||
-        type == typeid(CharacterControllerComponent) || type == typeid(FirstPersonControllerComponent) ||
+        type == typeid(CharacterControllerComponent) || type == typeid(PlayerControllerComponent) ||
+        type == typeid(FirstPersonControllerComponent) ||
         type == typeid(PhysicsDomainComponent) || type == typeid(CameraComponent) || type == typeid(LightComponent) ||
         type == typeid(EnvironmentCaptureComponent) || type == typeid(EnvironmentComponent) || type == typeid(OrbitCameraComponent) ||
         type == typeid(PolarTransformControllerComponent) || type == typeid(FixedScaleTransformControllerComponent) ||

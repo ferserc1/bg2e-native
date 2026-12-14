@@ -44,6 +44,8 @@ int main()
     int sceneDeletes = 0;
     int volumeDeletes = 0;
     int saves = 0;
+    int stops = 0;
+    int releases = 0;
     int standalone = 0;
     bool volumeDeleteEnabled = false;
 
@@ -67,6 +69,10 @@ int main()
             {.id = "volume.delete", .menuLabel = "Delete", .execute = [&] { ++volumeDeletes; },
                 .enabled = [&] { return volumeDeleteEnabled; },
                 .shortcut = {.key = KeyEvent::KeyDelete}, .workspaceMask = Workspace31},
+            {.id = "stop", .menuLabel = "Stop", .execute = [&] { ++stops; },
+                .shortcut = {.key = KeyEvent::KeyEscape}},
+            {.id = "release", .menuLabel = "Release", .execute = [&] { ++releases; },
+                .shortcut = {.key = KeyEvent::KeyEscape, .cmdOrCtrlModifier = true}},
             {.id = "save", .menuLabel = "Save", .execute = [&] { ++saves; },
                 .shortcut = {.key = KeyEvent::KeyS, .cmdOrCtrlModifier = true}}
         });
@@ -108,6 +114,29 @@ int main()
 #else
         const auto saveModifier = KeyEvent::KeyLeftControl;
 #endif
+        shortcuts.keyDown(saveModifier);
+        shortcuts.keyDown(KeyEvent::KeyEscape);
+        shortcuts.keyUp(saveModifier);
+        shortcuts.keyUp(KeyEvent::KeyEscape);
+        require(stops == 0 && releases == 1, "Early modifier release invoked Stop");
+        shortcuts.keyDown(KeyEvent::KeyEscape);
+        shortcuts.keyUp(KeyEvent::KeyEscape);
+        require(stops == 1 && releases == 1, "Plain Escape did not stop");
+        // The window can receive Escape with the native modifier mask but
+        // without a separate modifier key event.
+        SDL_Event native{};
+        native.type = SDL_KEYDOWN;
+        native.key.keysym.sym = SDLK_ESCAPE;
+#if defined(__APPLE__)
+        native.key.keysym.mod = KMOD_LGUI;
+#else
+        native.key.keysym.mod = KMOD_LCTRL;
+#endif
+        shortcuts.keyDown(KeyEvent::fromSDLEvent(native));
+        native.type = SDL_KEYUP;
+        native.key.keysym.mod = KMOD_NONE;
+        shortcuts.keyUp(KeyEvent::fromSDLEvent(native));
+        require(stops == 1 && releases == 2, "Native cursor shortcut was lost");
         shortcuts.keyDown(saveModifier);
         shortcuts.keyUp(KeyEvent::KeyS);
         require(workspaces.activate(Workspace0), "Return to scene");

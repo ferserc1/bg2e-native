@@ -36,8 +36,9 @@ between frames and drains the device before saving.
   factors, normal/AO strengths and UV offset/rotation. Indexed positions, normals
   and UV0 are required by the shared parser. Convert unsupported features before
   import; this is a static model importer, not a general glTF transcoder.
-- `loadScene(path, engine, progress)` builds the registered typed graph and calls
-  its virtual draw `loadResources`. BG2/VWGLB and OBJ Drawable references are
+- `loadScene(path, engine, progress)` builds the registered typed graph, resolves
+  [camera and player references](DrawableSceneFormat.md#node-ids-and-scene-selections)
+  and calls its virtual draw `loadResources`. BG2/VWGLB and OBJ Drawable references are
   realized with that context. Import a glTF hierarchy through `loadGltf` first,
   then save it as a scene. A hierarchy cannot be represented by one Drawable
   resource reference. Resource realization requires the initialized draw Engine.

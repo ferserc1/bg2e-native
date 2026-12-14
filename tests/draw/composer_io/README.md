@@ -1,16 +1,16 @@
 # Composer scene IO and independent clone checks
 
-These checks are delegated to the project lead. No source here has been compiled
-or executed by the implementing agent. No CMake registration was added.
-
-`schema.cpp` is a standalone C++20 probe linked to bg2e using the normal engine
-headers/library. Invoke `composer_schema_probe EXISTING_DISPOSABLE_DIRECTORY`.
+Run the registered `draw_composer_schema` test with CTest. The runner supplies
+a disposable directory to `schema.cpp`.
 It creates `composer-schema.json` in that directory. It needs no Engine/device or
 referenced asset. It checks user-subclass factory parsing without production
 creators, polymorphic base lookup, fresh clone identity and common metadata,
 independent perspective/optical camera projection state, rejection of sliced
 component clones, three save/load cycles without additional root nesting, FOV/
 near/far persistence and ownership transfer of a multiple-root scene container.
+It also checks selection during playback, duplicate ID recovery and re-save,
+missing or incompatible reference targets, explicit null player selection and
+component warnings for multiple controllers on a node.
 
 `gpu.hpp` provides `bg2e::draw::tests::runComposerCloneProbe(engine, directory)`.
 Call manually from an initialized draw app with submissions stopped and an
@@ -36,7 +36,7 @@ the normal platform generator so the app's new DocumentIo.cpp is discovered.
 | Request save while commands are unsettled | Recoverable scene state is written; a modal warning appears and the document remains modified and open |
 |---|---|
 | Edit initial cube/camera, save, reopen three times | One editable root; camera/controller, names, flags, component priorities and independent resources retained; no editor floor/fill fixture exported |
-| Open a production scene with perspective/optical cameras | First enabled depth-first camera is active for draw and selection; authored FOV/near/far retained; missing projection gets 50 mm film / 55 mm lens optical fallback |
+| Open a production scene with perspective/optical cameras | Saved camera is active for draw and selection, falling back to the first enabled camera in depth-first order when needed. authored FOV/near/far retained; missing projection gets 50 mm film / 55 mm lens optical fallback |
 | Open a scene with enabled Environment and valid HDR, JPEG or PNG | Loaded component selected; renderer and inspector agree; no hidden auxiliary Environment supersedes it. HDR remains linear; SDR is converted from sRGB to linear before environment generation. Check environmentError |
 | Open with disabled Environment plus enabled sibling/child | Disabled source is ignored; first enabled scene Environment becomes active consistently in renderer/queue/settings |
 | Model Edit removes/re-adds an Environment and calls updateEnvironment | Legacy automatic lookup re-resolves and preserves Model Edit behavior; default sky when no component remains |

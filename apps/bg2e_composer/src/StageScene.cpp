@@ -39,6 +39,7 @@
 #include <bg2e/geo/torus.hpp>
 #include <bg2e/math/projections.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/EnvironmentComponent.hpp>
@@ -693,6 +694,16 @@ std::shared_ptr<bg2e::scene::Node> StageScene::prepareScene(const std::filesyste
     {
         throw std::invalid_argument("The file does not contain a scene");
     }
+    if (requireCamera)
+    {
+        _loadedCamera = loaded->mainCamera()->ownerNode()->shared_from_this();
+        _loadedPlayerSelected = loaded->hasPlayerSelection();
+        _loadedPlayer.reset();
+        if (auto* player = loaded->mainPlayer())
+        {
+            _loadedPlayer = player->ownerNode()->shared_from_this();
+        }
+    }
     auto wrapper = loaded->releaseSceneRoot();
     std::shared_ptr<bg2e::scene::Node> candidate = wrapper;
     if (wrapper->children().size() == 1)
@@ -874,49 +885,50 @@ void StageScene::refreshCamera(bool preserveControllers)
     {
         _fillLight->setEnabled(false);
     }
-    bg2e::scene::FindCameraVisitor find;
-    find.setIgnoreDisabled(true);
-    find.findCameras(_document.root.get());
-    for (const auto& weak : find.cameras())
+    auto* camera = _scene->mainCamera();
+    if (!contains(camera->ownerNode()))
     {
-        if (auto camera = weak.lock())
-        {
-            auto next = camera->ownerNode()->shared_from_this();
-            if (_camera != next && !preserveControllers)
-            {
-                // Controller clones retain authored settings and clear transient
-                // pressed-button state before another camera starts receiving input.
-                auto resetControllers = [&](bg2e::scene::Node* node)
-                {
-                    for (; node && contains(node); node = node->parent())
-                    {
-                        if (auto controller = node->getComponent<bg2e::scene::OrbitCameraComponent>())
-                        {
-                            auto fresh = controller->clone();
-                            fresh->setPriority(controller->priority());
-                            fresh->setIgnoreSerialization(controller->ignoreSerialization());
-                            node->removeComponent(controller->shared_from_this());
-                            node->addComponent(fresh);
-                        }
-                    }
-                };
-                resetControllers(_camera.get());
-                resetControllers(next.get());
-            }
-            _camera = std::move(next);
-            _scene->updateLights();
-            _scene->updateEnvironment();
-            _scene->setMainCamera(camera.get());
-            return;
-        }
+        throw std::logic_error("The active camera must belong to the editable scene");
     }
-    throw std::logic_error("The editable scene has no enabled camera");
+    auto next = camera->ownerNode()->shared_from_this();
+    if (_camera != next && !preserveControllers)
+    {
+        // Controller clones retain authored settings and clear transient
+        // pressed-button state before another camera starts receiving input.
+        auto resetControllers = [&](bg2e::scene::Node* node)
+        {
+            for (; node && contains(node); node = node->parent())
+            {
+                if (auto controller = node->getComponent<bg2e::scene::OrbitCameraComponent>())
+                {
+                    auto fresh = controller->clone();
+                    fresh->setPriority(controller->priority());
+                    fresh->setIgnoreSerialization(controller->ignoreSerialization());
+                    node->removeComponent(controller->shared_from_this());
+                    node->addComponent(fresh);
+                }
+            }
+        };
+        resetControllers(_camera.get());
+        resetControllers(next.get());
+    }
+    _camera = std::move(next);
+    _scene->updateLights();
+    _scene->updateEnvironment();
 }
 
 StageScene::EditingState StageScene::editingState() const
 {
     EditingState state;
     state.camera = _camera;
+    state.explicitPlayer = _scene->hasPlayerSelection();
+    if (state.explicitPlayer)
+    {
+        if (auto* player = _scene->mainPlayer())
+        {
+            state.player = player->ownerNode()->shared_from_this();
+        }
+    }
     state.explicitEnvironment = _scene->hasExplicitMainEnvironment();
     if (state.explicitEnvironment)
     {
@@ -935,6 +947,11 @@ void StageScene::restoreEditingState(const EditingState& state)
 {
     auto camera = state.camera.lock();
     auto environment = state.environment.lock();
+    auto player = state.player.lock();
+    if (player && (!contains(player.get()) || !player->getComponent<bg2e::scene::PlayerControllerComponent>()))
+    {
+        throw std::logic_error("Cannot restore stale main player");
+    }
     if (!camera || !contains(camera.get()) || !camera->camera() ||
         (environment && !contains(environment->ownerNode())))
     {
@@ -943,6 +960,14 @@ void StageScene::restoreEditingState(const EditingState& state)
     // Copy before changing any active reference; allocation can fail safely.
     auto known = state.knownEnvironments;
     _scene->setMainCamera(camera->camera());
+    if (state.explicitPlayer)
+    {
+        _scene->setMainPlayer(player ? player->getComponent<bg2e::scene::PlayerControllerComponent>() : nullptr);
+    }
+    else
+    {
+        _scene->resetMainPlayerSelection();
+    }
     if (state.explicitEnvironment)
     {
         _scene->setMainEnvironment(environment.get());
@@ -1045,6 +1070,16 @@ void StageScene::adopt(std::shared_ptr<bg2e::scene::Node> candidate, const std::
         _model = candidate;
         _document = std::move(next);
         _scene->prepareTextFonts();
+        _scene->resetMainPlayerSelection();
+        if (auto selected = _loadedCamera.lock(); selected && contains(selected.get()) && selected->camera())
+        {
+            _scene->setMainCamera(selected->camera());
+            if (_loadedPlayerSelected)
+            {
+                auto player = _loadedPlayer.lock();
+                _scene->setMainPlayer(player ? player->getComponent<bg2e::scene::PlayerControllerComponent>() : nullptr);
+            }
+        }
         refreshEnvironment(true);
         if (totalLights == 8)
         {

@@ -21,6 +21,7 @@
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/TextFontComponent.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/ChainJoint.hpp>
@@ -509,6 +510,28 @@ std::vector<ComponentIssueEntry> validateNodeComponents(const Node& node, const 
         }
     }
     return result;
+}
+
+std::optional<ComponentIssue> PlayerControllerComponent::checkCompatibility(const Component& other) const
+{
+    if (&other != this && dynamic_cast<const PlayerControllerComponent*>(&other))
+    {
+        return ComponentIssue{"player.multiple", ComponentIssueSeverity::Warning,
+            "Multiple player controllers on this node can cause unpredictable behavior.",
+            "The first controller in component order is used. Place each controller on a separate node."};
+    }
+    return Component::checkCompatibility(other);
+}
+
+std::optional<ComponentIssue> CameraComponent::checkCompatibility(const Component& other) const
+{
+    if (&other != this && dynamic_cast<const CameraComponent*>(&other))
+    {
+        return ComponentIssue{"camera.multiple", ComponentIssueSeverity::Warning,
+            "Multiple cameras on this node can cause unpredictable behavior.",
+            "Camera references identify a node. Place each camera on a separate node."};
+    }
+    return Component::checkCompatibility(other);
 }
 
 void CameraComponent::collectDependencyIssues(const ComponentValidationContext& context,

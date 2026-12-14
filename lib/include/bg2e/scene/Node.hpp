@@ -29,6 +29,7 @@
 #include <string>
 #include <functional>
 #include <unordered_map>
+#include <type_traits>
 #include <filesystem>
 
 #include <bg2e/scene/TransformComponent.hpp>
@@ -43,6 +44,7 @@ namespace bg2e {
 namespace scene {
 
 class Scene;
+class PlayerControllerComponent;
 
 using SceneProgressCallback = std::function<void(const std::string& nodeName, int processed, int total)>;
 
@@ -84,7 +86,11 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     }
     inline void setDisabled(bool d = true)
     {
-        _disabled = d;
+        if (_disabled != d)
+        {
+            _disabled = d;
+            invalidateCameraSearch();
+        }
     }
     inline bool enabled() const
     {
@@ -92,7 +98,7 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     }
     inline void setEnabled(bool e = true)
     {
-        _disabled = !e;
+        setDisabled(!e);
     }
     inline bool steady() const
     {
@@ -147,13 +153,15 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     template <typename ComponentT>
     ComponentT* getComponent()
     {
-        auto className = typeid(ComponentT).name();
-        if (_components.find(className) != _components.end())
+        // A player reference identifies a node. Its first controller wins
+        // even when a concrete base controller also exists on the node.
+        if constexpr (!std::is_same_v<ComponentT, PlayerControllerComponent>)
         {
-            return dynamic_cast<ComponentT*>(_components[className].get());
+            if (auto it = _components.find(typeid(ComponentT).name()); it != _components.end())
+            {
+                return dynamic_cast<ComponentT*>(it->second.get());
+            }
         }
-        // Custom subclasses are stored under their concrete RTTI key. Prefer
-        // the exact type, then resolve a base interface in component order.
         sortComponents();
         for (const auto& component : _orderedComponents)
         {
@@ -280,6 +288,14 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     void sortComponents() const;
 
   private:
+    friend class PlayerControllerComponent;
+    uint64_t _cameraRevision = 0;
+
+    void invalidateCameraSearch() noexcept;
+
+    void deserializeTree(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+        SceneLoadProgress* progress, std::unordered_map<std::string, Node*>& references);
+
     void addComponentImpl(std::shared_ptr<Component> comp, bool restoring);
 };
 

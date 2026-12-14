@@ -88,6 +88,14 @@ class BG2E_API Shortcuts {
 
     std::weak_ptr<const void> _managedOwner;
     std::vector<ManagedBinding> _managedBindings;
+    struct Press {
+        Chord chord;
+        bool dispatched;
+    };
+    std::vector<Press> _pressedChords;
+
+    Chord eventChord(const KeyEvent& event) const;
+    void dispatch(const Chord& chord);
 
     std::vector<std::weak_ptr<const ui::ActionDefinition>> _registeredActions;
 };

@@ -21,6 +21,10 @@
 #include <bg2e/physics/all.hpp>
 #include <bg2e/scene/Component.hpp>
 
+namespace bg2e::physics {
+class SimulationDelegate;
+}
+
 namespace bg2e::scene {
 
 class BG2E_API CharacterControllerComponent final : public Component {
@@ -39,6 +43,15 @@ public:
     }
     void setSettings(const Settings& settings);
 
+    void setDesiredVelocity(glm::vec2 velocity);
+    void jump();
+    void stop() noexcept;
+    void simulationStarted() override;
+    void simulationStopped() noexcept override;
+
+    bool isGrounded() const;
+    glm::vec3 velocity() const;
+
     physics::CharacterSettings configuration() const;
     void collectDependencyIssues(const ComponentValidationContext& context,
         std::vector<ComponentIssue>& issues) const override;
@@ -49,7 +62,14 @@ public:
     std::shared_ptr<json::JsonNode> serializeReferences(const std::filesystem::path& base) override;
 
 private:
+    friend class physics::SimulationDelegate;
+
+    physics::CharacterIntent consumeIntent();
+    void publishState(const physics::CharacterState& state);
+
     Settings _settings;
+    physics::CharacterIntent _intent;
+    physics::CharacterState _state;
 };
 
 }

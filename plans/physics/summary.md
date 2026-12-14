@@ -15,6 +15,7 @@ Build a CPU physics module backed privately by Jolt, with independently simulate
 | [07](step_07.md) | Character locomotion, first-person input and jumping |
 | [08](step_08.md) | Integrated Composer acceptance and lifecycle regression checks |
 | [09](step_09.md) | API, architecture and application documentation |
+| [10](step_10.md) | Engine simulation lifecycle, scene references, player control and Composer preview |
 
 ## How to resume
 

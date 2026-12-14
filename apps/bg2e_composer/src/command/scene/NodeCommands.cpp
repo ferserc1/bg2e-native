@@ -18,6 +18,7 @@
 
 #include "NodeCommands.hpp"
 
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -25,6 +26,107 @@
 
 namespace bg2e_composer::command::scene {
 using namespace bg2e::app;
+
+SetSceneChoice::SetSceneChoice(std::weak_ptr<bg2e::scene::Node> root,
+    std::weak_ptr<bg2e::scene::Node> target, SceneChoice choice)
+    : _root(std::move(root)), _after{choice, std::move(target)},
+      _info{choice == SceneChoice::MainCamera ? "Set main camera" : "Set main player", "scene.selection"}
+{
+}
+
+const CommandInfo& SetSceneChoice::info() const noexcept
+{
+    return _info;
+}
+
+CommandMemory SetSceneChoice::memory() const
+{
+    return {sizeof(*this) + _info.name.capacity() + _info.category.capacity(), {}};
+}
+
+CommandResult SetSceneChoice::apply(const Selection& selection, bool capture) noexcept
+{
+    using bg2e::scene::PlayerControllerComponent;
+    auto root = _root.lock();
+    auto* scene = root ? root->scene() : nullptr;
+    if (!scene || scene->isSimulating())
+    {
+        return {CommandStatus::Rejected, "Scene is no longer editable"};
+    }
+    try
+    {
+        auto node = selection.node.lock();
+        const bool camera = selection.choice == SceneChoice::MainCamera;
+        if (camera || selection.choice == SceneChoice::MainPlayer)
+        {
+            auto* ancestor = node.get();
+            while (ancestor && ancestor != root.get() && (!camera || ancestor->enabled()))
+            {
+                ancestor = ancestor->parent();
+            }
+            if (ancestor != root.get() ||
+                (camera && (!root->enabled() || !node->camera() || !node->camera()->projection())) ||
+                (!camera && !node->getComponent<PlayerControllerComponent>()))
+            {
+                return {CommandStatus::Rejected, "Scene selection is no longer available"};
+            }
+        }
+        if (capture)
+        {
+            if (camera)
+            {
+                _before = {SceneChoice::MainCamera, scene->configuredMainCamera()->ownerNode()->shared_from_this()};
+            }
+            else if (scene->hasPlayerSelection())
+            {
+                auto* player = scene->mainPlayer();
+                _before = player ? Selection{SceneChoice::MainPlayer, player->ownerNode()->shared_from_this()}
+                                 : Selection{SceneChoice::NoPlayer, {}};
+            }
+            if (_before.choice == selection.choice && _before.node.lock() == node)
+            {
+                return {};
+            }
+        }
+        switch (selection.choice)
+        {
+            case SceneChoice::MainCamera:
+                scene->setMainCamera(node->camera());
+                break;
+            case SceneChoice::MainPlayer:
+                scene->setMainPlayer(node->getComponent<PlayerControllerComponent>());
+                break;
+            case SceneChoice::NoPlayer:
+                scene->setMainPlayer(nullptr);
+                break;
+            case SceneChoice::AutomaticPlayer:
+                scene->resetMainPlayerSelection();
+                break;
+        }
+        return {CommandStatus::Applied, {}};
+    }
+    catch (...)
+    {
+        return {CommandStatus::Failed, "Could not update scene selection"};
+    }
+}
+
+CommandResult SetSceneChoice::execute() noexcept
+{
+    const auto result = apply(_after, true);
+    _captured = result.status == CommandStatus::Applied;
+    return result;
+}
+
+CommandResult SetSceneChoice::undo() noexcept
+{
+    return _captured ? apply(_before, false) : CommandResult{CommandStatus::Rejected, "Selection has not executed"};
+}
+
+CommandResult SetSceneChoice::redo() noexcept
+{
+    return _captured ? apply(_after, false) : CommandResult{CommandStatus::Rejected, "Selection has not executed"};
+}
 
 RenameNode::RenameNode(std::weak_ptr<bg2e::scene::Node> target, std::string name)
     : _target(std::move(target)), _after(std::move(name))

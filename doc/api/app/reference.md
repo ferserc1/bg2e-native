@@ -7,7 +7,7 @@ Class and function catalog for `bg2e::app`. The umbrella header is
 
 | Symbol | Header | Description |
 |--------|--------|-------------|
-| [`Application`](Application_and_input.md#application) | `Application.hpp` | Stores render, input, and user-interface delegates. |
+| [`Application`](Application_and_input.md#application) | `Application.hpp` | Stores render, input, UI and optional simulation delegates. |
 | [`MainLoop`](MainLoop.md) | `MainLoop.hpp` | Interactive lifecycle, event processing, frame scheduling, timers, and safe work. |
 | [`WindowConfig`](MainLoop.md#windowconfig) | `MainLoop.hpp` | Initial window position, size, state, flags, and size persistence. |
 | `SafeUpdateToken` | `MainLoop.hpp` | Lifetime guard for queued safe updates. |
@@ -64,7 +64,7 @@ The internal graphics execution interface is not an application API.
 | Symbol | Header | Description |
 |--------|--------|-------------|
 | `Shortcuts::ShortcutData` | `Shortcuts.hpp` | Modifier/key combination plus action handler. |
-| `Shortcuts` | `Shortcuts.hpp` | Receives key-down and key-up events from `MainLoop`. Tracks modifiers and dispatches on non-modifier key release. |
+| `Shortcuts` | `Shortcuts.hpp` | Receives key-down and key-up events from `MainLoop`. Uses event modifiers and normally dispatches on key release. During relative input a modified binding with a competing plain-key action fires once on key-down. |
 
 Access the active registry through `MainLoop::shortcuts()`. Use
 `cmdOrCtrlModifier` for Command on macOS and Ctrl elsewhere.

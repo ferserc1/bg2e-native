@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/draw/RenderLoop.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/base/CpuProfile.hpp>
 #include <bg2e/draw/DefaultRenderLoopDelegate.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
@@ -371,6 +372,10 @@ void RenderLoop::frame(float deltaSeconds)
     if (refresh)
     {
         base::CpuProfileScope profile("frame.update");
+        if (auto simulation = _delegate->_simulation.lock())
+        {
+            simulation->update(context.sceneDeltaSeconds);
+        }
         _delegate->update(context);
     }
     if (command.hasActiveScope())
@@ -524,6 +529,10 @@ void RenderLoop::cleanup()
         error = std::current_exception();
     }
     // Disconnect the borrowed loop callback even if delegate cleanup throws.
+    if (auto simulation = _delegate->_simulation.lock())
+    {
+        simulation->stop();
+    }
     _delegate->_requestSceneFrame = nullptr;
     base::CpuProfiler::setContextProvider(nullptr, nullptr);
     if (_delegateInitialized)

@@ -83,7 +83,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     bool mouseInputCaptured() const override
     {
-        return _visitorCaptured || (_volume && (_volume->gesture.active() || _volume->handleDrag)) || (_selection && _selection->sceneInputBlocked());
+        return relativeMouseMode() || (_volume && (_volume->gesture.active() || _volume->handleDrag)) || (_selection && _selection->sceneInputBlocked());
     }
     void focusLost() override;
     void keyDown(const bg2e::app::KeyEvent& keyEvent) override;
@@ -101,6 +101,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     void requestVolumeHandleMode(workspaces::volume::HandleMode mode);
 
     void mouseMove(int x, int y) override;
+    void relativeMouseMove(int dx, int dy) override;
     void mouseButtonDown(int button, int x, int y) override;
     void mouseButtonUp(int button, int x, int y) override;
     void mouseWheel(int deltaX, int deltaY) override;
@@ -216,6 +217,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         std::vector<bg2e::draw::SettingChange> changes, bg2e::draw::RenderSettingsPreferences::Completion completion);
     void undoEdit();
     void redoEdit();
+    void setSceneChoice(std::weak_ptr<bg2e::scene::Node> node, SceneChoice choice);
     void setNodeEnabled(std::weak_ptr<bg2e::scene::Node> node, bool enabled);
     void addSceneItem(unsigned kind);
     bool textEditIntent(const std::shared_ptr<bg2e::scene::Component>& component,
@@ -562,16 +564,9 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::shared_ptr<workspaces::volume::PreviewOverlay> _volumeOverlay;
 
     bool workspaceTransitionIdle() const;
-    void captureVisitor();
-    void releaseVisitor();
-    void visitorKey(bg2e::app::KeyEvent::Key key, bool pressed);
-    void updateVisitor();
-    bool _visitorCaptured = false;
-    bool _jumpPending = false;
-    std::unordered_map<bg2e::app::KeyEvent::Key, bool> _visitorKeys;
-
     bool startSimulation();
     void stopSimulation();
+    void restoreSimulationDocument();
     void releaseSimulation();
     std::unique_ptr<SimulationSession> _simulation;
     std::function<void()> _simulationStopped;

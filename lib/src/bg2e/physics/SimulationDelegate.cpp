@@ -1,0 +1,638 @@
+/*
+ *    business grade graphic engine (bg2 engine)
+ *    Copyright (C) 2026  Fernando Serrano Carpena
+ *
+ *    This program is free software: you can redistribute it and/or modify
+ *    it under the terms of the GNU General Public License as published by
+ *    the Free Software Foundation, either version 3 of the License, or
+ *    (at your option) any later version.
+ *
+ *    This program is distributed in the hope that it will be useful,
+ *    but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *    GNU General Public License for more details.
+ *
+ *    You should have received a copy of the GNU General Public License
+ *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <bg2e/physics/SimulationDelegate.hpp>
+#include <bg2e/physics/DomainTransfer.hpp>
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
+#include "SimulationBody.hpp"
+#include "SimulationJobs.hpp"
+
+#include <algorithm>
+#include <utility>
+#include <cmath>
+#include <stdexcept>
+
+namespace bg2e::physics {
+namespace {
+using Node = bg2e::scene::Node;
+using DomainComponent = bg2e::scene::PhysicsDomainComponent;
+using Controller = bg2e::scene::CharacterControllerComponent;
+using Collider = bg2e::scene::ColliderComponent;
+using RigidBody = bg2e::scene::RigidBodyComponent;
+
+}
+
+SimulationDelegate::SimulationDelegate()
+{
+    _input.setIgnoreDisabled(true);
+}
+
+SimulationDelegate::~SimulationDelegate()
+{
+    stop();
+}
+
+bool SimulationDelegate::isRunning() const
+{
+    return bool(_scene);
+}
+
+scene::Scene* SimulationDelegate::scene() const
+{
+    return _scene.get();
+}
+
+void SimulationDelegate::start(std::shared_ptr<scene::Scene> source)
+{
+    if (_scene || !source || source->isSimulating() || !source->rootNode() || source->rootNode()->disabled())
+    {
+        throw std::invalid_argument("Simulation requires an idle delegate and an enabled scene");
+    }
+    source->configuredMainCamera();
+    _scene = std::move(source);
+    try
+    {
+        initialize();
+        _scene->_simulation = this;
+        auto* player = _scene->mainPlayer();
+        auto available = _scene->players();
+        if (std::ranges::find(available, player) != available.end())
+        {
+            _scene->setActivePlayer(player);
+        }
+        for (const auto& item : _participants)
+        {
+            ++_started;
+            item.component->simulationStarted();
+        }
+    }
+    catch (...)
+    {
+        stop();
+        throw;
+    }
+}
+
+void SimulationDelegate::stop() noexcept
+{
+    if (!_scene)
+    {
+        return;
+    }
+    _shortcuts.resetModifiers();
+    _suspendedAt.reset();
+    if (_scene->_simulation == this)
+    {
+        _scene->setActivePlayer(nullptr);
+        while (_started)
+        {
+            _participants[--_started].component->simulationStopped();
+        }
+        releaseCursor();
+        _scene->_simulation = nullptr;
+    }
+    _jobs.reset();
+    _batch.clear();
+    _participants.clear();
+    _characters.clear();
+    _owners.clear();
+    _rigidOwners.clear();
+    _bodies.clear();
+    _domains.clear();
+    _suspensionAnchor.reset();
+    _globalElapsed = 0;
+    _scene.reset();
+}
+
+void SimulationDelegate::setShortcuts(const Shortcuts& shortcuts)
+{
+    app::Shortcuts bindings;
+    auto bind = [&](app::Shortcuts::ShortcutData chord, auto callback)
+    {
+        if (chord.key != app::KeyEvent::KeyUnknown)
+        {
+            chord.handler = callback;
+            bindings.addShortcutMapper(chord);
+        }
+    };
+    bind(shortcuts.releaseCursor, [this]
+    {
+        releaseIfNeeded();
+    });
+    bind(shortcuts.stop, [this]
+    {
+        stop();
+    });
+    _shortcuts = std::move(bindings);
+}
+
+bool SimulationDelegate::captureCursor()
+{
+    if (!_scene || (!relativeMouseMode() && !setRelativeMouseMode(true)))
+    {
+        return false;
+    }
+    _suspendedAt.reset();
+    return true;
+}
+
+bool SimulationDelegate::releaseCursor() noexcept
+{
+    return releaseMouse(false);
+}
+
+bool SimulationDelegate::captureSuspended() const
+{
+    return _suspendedAt && *_suspendedAt == relativeMouseRevision() && !relativeMouseMode();
+}
+
+bool SimulationDelegate::restoreCapture()
+{
+    return !captureSuspended() || captureCursor();
+}
+
+bool SimulationDelegate::releaseIfNeeded() noexcept
+{
+    return releaseMouse(true);
+}
+
+bool SimulationDelegate::releaseMouse(bool temporary) noexcept
+{
+    if (!_scene || !relativeMouseMode())
+    {
+        if (!temporary)
+        {
+            _suspendedAt.reset();
+        }
+        return true;
+    }
+    if (!setRelativeMouseMode(false))
+    {
+        return false;
+    }
+    if (temporary)
+    {
+        _suspendedAt = relativeMouseRevision();
+    }
+    else
+    {
+        _suspendedAt.reset();
+    }
+    if (_releasingCursor)
+    {
+        return true;
+    }
+    // A component may request release during another graph input event.
+    // Keep the outer visitor and its payload intact.
+    _releasingCursor = true;
+    scene::InputVisitor notification;
+    notification.setIgnoreDisabled(true);
+    notification.mouseCaptureLost(_scene->rootNode());
+    _releasingCursor = false;
+    return true;
+}
+
+void SimulationDelegate::keyDown(const app::KeyEvent& event)
+{
+    if (_scene)
+    {
+        _input.keyDown(_scene->rootNode(), event);
+        _shortcuts.keyDown(event);
+    }
+}
+
+void SimulationDelegate::keyUp(const app::KeyEvent& event)
+{
+    if (_scene)
+    {
+        _input.keyUp(_scene->rootNode(), event);
+        _shortcuts.keyUp(event);
+    }
+}
+
+void SimulationDelegate::mouseMove(int x, int y)
+{
+    if (_scene)
+    {
+        _input.mouseMove(_scene->rootNode(), x, y);
+    }
+}
+
+void SimulationDelegate::relativeMouseMove(int dx, int dy)
+{
+    if (_scene)
+    {
+        _input.relativeMouseMove(_scene->rootNode(), dx, dy);
+    }
+}
+
+void SimulationDelegate::mouseButtonDown(int button, int x, int y)
+{
+    if (_scene)
+    {
+        _input.mouseButtonDown(_scene->rootNode(), button, x, y);
+    }
+}
+
+void SimulationDelegate::mouseButtonUp(int button, int x, int y)
+{
+    if (_scene)
+    {
+        _input.mouseButtonUp(_scene->rootNode(), button, x, y);
+    }
+}
+
+void SimulationDelegate::mouseWheel(int dx, int dy)
+{
+    if (_scene)
+    {
+        _input.mouseWheel(_scene->rootNode(), dx, dy);
+    }
+}
+
+void SimulationDelegate::focusLost()
+{
+    if (_scene)
+    {
+        _shortcuts.resetModifiers();
+        releaseIfNeeded();
+        _input.focusLost(_scene->rootNode());
+    }
+}
+
+void SimulationDelegate::initialize()
+{
+    // Traverse in authoring order, including nested domains. Only the local
+    // gravity enters the solver. Domain-to-scene transport stays in the graph.
+    const auto bind = [&](auto&& visit, Node& source, size_t domainIndex,
+                          SimulationBody* owner, bool character) -> void
+    {
+        if (source.disabled())
+        {
+            return;
+        }
+        auto node = source.shared_from_this();
+        if (auto* domain = source.getComponent<DomainComponent>())
+        {
+            if (auto error = domain->frameError(); !error.empty())
+            {
+                throw std::invalid_argument(error);
+            }
+            bg2e::physics::WorldSettings settings;
+            settings.gravity = domain->gravity();
+            _domains.push_back({node, std::make_unique<bg2e::physics::World>(_runtime, settings)});
+            domainIndex = _domains.size() - 1;
+            owner = nullptr;
+            character = false;
+        }
+        if (auto* controller = source.getComponent<Controller>())
+        {
+            character = true;
+            const auto settings = controller->configuration();
+            if (!node->transform())
+            {
+                node->addComponent(new bg2e::scene::TransformComponent());
+            }
+            _characters.push_back({node, domainIndex, settings});
+        }
+        for (const auto& component : node->orderedComponents())
+        {
+            _participants.push_back({component, domainIndex});
+        }
+        auto* rigid = source.getComponent<RigidBody>();
+        auto* collider = source.getComponent<Collider>();
+        if (rigid)
+        {
+            rigid->frame();
+            _rigidOwners.push_back(node.get());
+        }
+        // An ownerless collider creates a static object only for its own node.
+        // Its children inherit the domain, never that static object.
+        if (collider && !collider->domain())
+        {
+            throw std::invalid_argument("Collider outside a physics domain: " + source.name());
+        }
+        auto* target = owner;
+        if (rigid || (collider && !owner && !character))
+        {
+            auto& current = _domains.at(domainIndex);
+            auto entry = std::make_unique<SimulationBody>(*current.world, node);
+            current.bodies.push_back(entry.get());
+            target = entry.get();
+            _owners.emplace(node.get(), target);
+            _bodies.push_back(std::move(entry));
+            if (rigid)
+            {
+                owner = target;
+            }
+        }
+        if (collider)
+        {
+            auto piece = std::static_pointer_cast<Collider>(collider->shared_from_this());
+            if (!character)
+            {
+                target->addPiece(std::move(piece));
+            }
+        }
+        for (const auto& child : source.children())
+        {
+            visit(visit, *child, domainIndex, owner, character);
+        }
+    };
+    bind(bind, *_scene->rootNode(), SIZE_MAX, nullptr, false);
+    for (const auto& body : _bodies)
+    {
+        body->prepare(_runtime);
+    }
+    for (auto& character : _characters)
+    {
+        const auto feet = glm::dvec3(character.node->transform()->matrix()[3]);
+        character.handle = world(character.domain).createCharacter(character.settings, feet);
+    }
+    _batch.reserve(_domains.size());
+    _jobs = std::make_unique<SimulationJobs>(_domains.size());
+}
+
+bg2e::physics::BodyHandle SimulationDelegate::body(const bg2e::scene::Node& owner) const
+{
+    return _owners.at(&owner)->handle();
+}
+
+void SimulationDelegate::setSuspensionAnchor(std::weak_ptr<Node> node)
+{
+    _suspensionAnchor = std::move(node);
+}
+
+void SimulationDelegate::updateParticipantDomain(const Node& root, size_t destination)
+{
+    for (auto& item : _participants)
+    {
+        for (auto* node = item.component->ownerNode(); node; node = node->parent())
+        {
+            if (node == &root)
+            {
+                item.domain = destination;
+                break;
+            }
+            if (node->getComponent<DomainComponent>())
+            {
+                break;
+            }
+        }
+    }
+}
+
+void SimulationDelegate::transfer(const Node& owner, size_t destination)
+{
+    for (auto& character : _characters)
+    {
+        if (character.node.get() == &owner)
+        {
+            transferCharacter(character, destination);
+            updateParticipantDomain(owner, destination);
+            return;
+        }
+    }
+    auto* entry = _owners.at(&owner);
+    auto& target = _domains.at(destination);
+    auto source = std::ranges::find_if(_domains, [&](const Domain& domain)
+    {
+        return domain.node.get() == entry->owner().parent();
+    });
+    if (source == _domains.end() || source->node == target.node || !entry->owner().getComponent<RigidBody>())
+    {
+        throw std::invalid_argument("Choose a rigid body and a different domain");
+    }
+    // Reserve the index before staging the native body. After publication all
+    // remaining index changes are allocation-free.
+    target.bodies.reserve(target.bodies.size() + 1);
+    entry->transfer(*target.world, target.node);
+    std::erase(source->bodies, entry);
+    target.bodies.push_back(entry);
+    updateParticipantDomain(owner, destination);
+}
+
+void SimulationDelegate::drivePlatform(const Node& owner)
+{
+    _owners.at(&owner)->drivePlatform();
+}
+
+void SimulationDelegate::drivePlatform(const Node& owner, glm::vec3 travel)
+{
+    _owners.at(&owner)->drivePlatform(travel);
+}
+
+bool SimulationDelegate::ownsBody(const Node& owner) const
+{
+    return _owners.contains(&owner);
+}
+
+void SimulationDelegate::publishCharacter(Character& character)
+{
+    character.node->getComponent<Controller>()->publishState(world(character.domain).characterState(character.handle));
+}
+
+void SimulationDelegate::teleport(const Node& owner, glm::dvec3 feet)
+{
+    for (auto& character : _characters)
+    {
+        if (character.node.get() == &owner)
+        {
+            world(character.domain).teleportCharacter(character.handle, feet);
+            character.node->getComponent<Controller>()->stop();
+            character.command = glm::vec3(0);
+            publishCharacter(character);
+            return;
+        }
+    }
+    throw std::invalid_argument("Character does not belong to this simulation");
+}
+
+void SimulationDelegate::transferCharacter(Character& character, size_t destination)
+{
+    auto& source = _domains.at(character.domain);
+    auto& target = _domains.at(destination);
+    if (&source == &target)
+    {
+        throw std::invalid_argument("Choose a different destination domain");
+    }
+    const DomainTransfer frame(*source.node, *target.node);
+    const auto state = source.world->characterState(character.handle);
+    auto* transform = character.node->transform();
+    const auto pose = frame.convert({state.feet, glm::quat_cast(glm::mat3(transform->matrix()))});
+    // Project the heading onto the new domain's horizontal plane.
+    const auto back = pose.orientation * glm::vec3(0, 0, 1);
+    const auto right = pose.orientation * glm::vec3(1, 0, 0);
+    const auto yaw = std::abs(back.y) < 0.99999f ? std::atan2(back.x, back.z) : std::atan2(-right.z, right.x);
+    const auto local = DomainTransfer::matrix({pose.position, glm::angleAxis(yaw, glm::vec3(0, 1, 0))}, glm::vec3(1));
+    std::vector<Node::ChildList> lists{{source.node, source.node->children()}, {target.node, target.node->children()}};
+    std::erase(lists[0].children, character.node);
+    lists[1].children.push_back(character.node);
+    const auto handle = target.world->createCharacter(character.settings, pose.position,
+        frame.rotation * (state.velocity - character.command));
+    try
+    {
+        Node::setChildLists(std::move(lists));
+    }
+    catch (...)
+    {
+        target.world->destroyCharacter(handle);
+        throw;
+    }
+    source.world->destroyCharacter(character.handle);
+    character.domain = destination;
+    character.handle = handle;
+    character.command = glm::vec3(0);
+    transform->setMatrix(local);
+    character.node->getComponent<Controller>()->stop();
+}
+
+void SimulationDelegate::update(float seconds)
+{
+    if (!_scene)
+    {
+        return;
+    }
+    if (!std::isfinite(seconds) || seconds < 0)
+    {
+        throw std::invalid_argument("Invalid simulation frame duration");
+    }
+    if (_scene->_activePlayer.lock() && !_scene->activePlayer())
+    {
+        _scene->setActivePlayer(nullptr);
+    }
+    auto anchor = _suspensionAnchor.lock();
+    auto* active = _scene->activePlayer();
+    auto* occupied = active ? active->ownerNode() : anchor.get();
+    while (occupied && !occupied->getComponent<DomainComponent>())
+    {
+        occupied = occupied->parent();
+    }
+    const auto camera = _scene->mainCamera()->ownerNode()->worldPosition();
+    constexpr int maxSteps = 8;
+    const double globalStep = WorldSettings{}.stepSeconds;
+    _globalElapsed += std::min<double>(seconds, maxSteps * globalStep);
+    for (auto& domain : _domains)
+    {
+        auto* component = domain.node->getComponent<DomainComponent>();
+        if (auto error = component->frameError(); !error.empty())
+        {
+            throw std::runtime_error(error);
+        }
+        const float limit = component->suspensionDistance();
+        // A 5% inner band prevents repeated suspend/resume near the threshold.
+        const bool paused = limit > 0 && occupied != domain.node.get() &&
+            glm::distance(camera, domain.node->worldPosition()) > limit * (domain.paused ? 0.95f : 1.0f);
+        if (paused || domain.paused)
+        {
+            domain.elapsed = 0;
+            domain.paused = paused;
+            if (paused)
+            {
+                continue;
+            }
+            // Reconcile edits before solving. The incoming delta may span the
+            // entire pause, so resume with at most one fresh tick.
+            domain.world->setGravity(component->gravity());
+            domain.elapsed = std::min(seconds, domain.world->stepSeconds());
+        }
+        else
+        {
+            const double step = domain.world->stepSeconds();
+            domain.elapsed += std::min<double>(seconds, maxSteps * step);
+        }
+    }
+
+    for (int tick = 0; tick < maxSteps; ++tick)
+    {
+        _batch.clear();
+        for (auto& domain : _domains)
+        {
+            domain.due = !domain.paused && domain.elapsed >= domain.world->stepSeconds();
+            if (!domain.due)
+            {
+                continue;
+            }
+            for (auto* body : domain.bodies)
+            {
+                body->advancePlatform();
+                body->prepare(_runtime);
+            }
+            _batch.push_back(domain.world.get());
+        }
+        const bool globalDue = _globalElapsed >= globalStep;
+        if (_batch.empty() && !globalDue)
+        {
+            break;
+        }
+        for (const auto& item : _participants)
+        {
+            if (item.domain == SIZE_MAX ? globalDue : _domains[item.domain].due)
+            {
+                item.component->beforePhysicsStep(item.domain == SIZE_MAX ?
+                    float(globalStep) : world(item.domain).stepSeconds());
+            }
+        }
+        for (auto& character : _characters)
+        {
+            if (_domains[character.domain].due)
+            {
+                auto intent = character.node->getComponent<Controller>()->consumeIntent();
+                character.command = glm::vec3(intent.velocity.x, 0, intent.velocity.y);
+                world(character.domain).setCharacterIntent(character.handle, intent);
+            }
+        }
+        if (!_batch.empty())
+        {
+            _jobs->solve(_batch);
+        }
+        for (auto& character : _characters)
+        {
+            if (_domains[character.domain].due)
+            {
+                publishCharacter(character);
+            }
+        }
+        for (auto& domain : _domains)
+        {
+            if (domain.due)
+            {
+                domain.elapsed -= domain.world->stepSeconds();
+                for (auto* body : domain.bodies)
+                {
+                    body->publish();
+                }
+            }
+        }
+        for (const auto& item : _participants)
+        {
+            if (item.domain == SIZE_MAX ? globalDue : _domains[item.domain].due)
+            {
+                item.component->afterPhysicsStep(item.domain == SIZE_MAX ?
+                    float(globalStep) : world(item.domain).stepSeconds());
+            }
+        }
+        if (globalDue)
+        {
+            _globalElapsed -= globalStep;
+        }
+    }
+}
+
+}

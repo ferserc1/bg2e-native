@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/Node.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
@@ -232,6 +233,63 @@ reflection::TypeRegistration<Body> bodyRegistration([](reflection::TypeInfoBuild
     field(type, "angularVelocity", &S::angularVelocity).displayName("Initial spin (rad/s)");
 });
 
+}
+
+void CharacterControllerComponent::setDesiredVelocity(glm::vec2 velocity)
+{
+    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y))
+    {
+        throw std::invalid_argument("Invalid character velocity");
+    }
+    _intent.velocity = velocity;
+}
+
+void CharacterControllerComponent::jump()
+{
+    _intent.jump = true;
+}
+
+void CharacterControllerComponent::stop() noexcept
+{
+    _intent = {};
+}
+
+void CharacterControllerComponent::simulationStarted()
+{
+    stop();
+    _state = {};
+}
+
+void CharacterControllerComponent::simulationStopped() noexcept
+{
+    stop();
+    _state = {};
+}
+
+physics::CharacterIntent CharacterControllerComponent::consumeIntent()
+{
+    auto intent = _intent;
+    _intent.jump = false;
+    return intent;
+}
+
+void CharacterControllerComponent::publishState(const physics::CharacterState& state)
+{
+    _state = state;
+    auto* transform = ownerNode()->transform();
+    auto matrix = transform->matrix();
+    matrix[3] = glm::vec4(glm::vec3(state.feet), 1);
+    transform->setMatrix(matrix);
+}
+
+bool CharacterControllerComponent::isGrounded() const
+{
+    return _state.grounded;
+}
+
+glm::vec3 CharacterControllerComponent::velocity() const
+{
+    return _state.velocity;
 }
 
 void CharacterControllerComponent::setSettings(const Settings& value)

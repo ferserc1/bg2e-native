@@ -7,7 +7,7 @@ It is part of the `bg2e::app` module and is used together with `Application` and
 
 The delegate receives:
 - Keyboard events  
-- Mouse movement and buttons  
+- Absolute and relative mouse movement, buttons and focus loss
 - Mouse wheel  
 - File drop events (drag & drop)
 
@@ -27,6 +27,12 @@ public:
 
     virtual void keyUp([[maybe_unused]] const KeyEvent& keyEvent) {}
 
+    virtual void focusLost() {}
+    virtual void relativeMouseMove(int dx, int dy) {}
+    virtual bool mouseInputCaptured() const { return false; }
+    static bool setRelativeMouseMode(bool enabled);
+    static bool relativeMouseMode();
+
     virtual void mouseMove([[maybe_unused]] int x, [[maybe_unused]] int y) {}
 
     virtual void mouseButtonDown([[maybe_unused]] int button, [[maybe_unused]] int x, [[maybe_unused]] int y) {}
@@ -42,7 +48,7 @@ public:
 }
 ```
 
-All methods are optional; applications only override what they need.
+Override only the callbacks you need. A [simulation delegate](api/physics/index.md#simulation-shortcuts-and-cursor-control) forwards input through the graph and exposes conditional cursor release and restoration.
 
 ---
 
@@ -113,7 +119,7 @@ public:
 The `MainLoop` receives backend events and routes them to the active input delegate.
 
 The input delegate is not itself a scene-graph dispatcher. For scene components
-such as `OrbitCameraController`, the application must forward events to the
+such as `OrbitCameraComponent`, the application must forward events to the
 scene graph (commonly with `scene::InputVisitor`) after applying its own capture
 policy. The [draw manipulation example](tutorials/draw/11_manipulation.md)
 demonstrates forwarding camera gestures while keeping gizmo-captured gestures

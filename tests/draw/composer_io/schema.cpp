@@ -17,7 +17,10 @@
  */
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/EnvironmentComponent.hpp>
 #include <bg2e/scene/Scene.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
@@ -115,6 +118,144 @@ void partialSave(const std::filesystem::path& directory)
         "Publishing over a directory unexpectedly succeeded");
     require(!report.error.empty(), "Unrecoverable filesystem error was not reported");
     require(db::readSceneDocument(path)->objectValue().contains("scene"), "Failed save damaged the prior scene");
+}
+
+void ambiguousPlayer()
+{
+    using namespace bg2e::scene;
+    auto node = std::make_shared<Node>("Two controllers");
+    auto base = std::make_shared<PlayerControllerComponent>();
+    auto fps = std::make_shared<FirstPersonControllerComponent>();
+    node->addComponent(base);
+    node->addComponent(fps);
+    fps->setPriority(base->priority() + 1);
+    Scene scene;
+    scene.setSceneRoot(node);
+    scene.setMainPlayer(base.get());
+    require(scene.mainPlayer() == fps.get() && scene.players().size() == 1 && scene.players().front() == fps.get(),
+        "Player selection must use the first controller in component order");
+    unsigned warnings = 0;
+    for (const auto& entry : validateNodeComponents(*node))
+    {
+        if (entry.issue.code == "player.multiple" && entry.issue.severity == ComponentIssueSeverity::Warning)
+        {
+            ++warnings;
+        }
+    }
+    require(warnings == 2, "Both player controllers must report the ambiguity as a warning");
+    node->removeComponent(fps);
+    require(!base->checkCompatibility(*base) && scene.mainPlayer() == base.get(),
+        "Removing the extra controller did not restore unique selection");
+}
+
+void cameraSelection(const std::filesystem::path& directory)
+{
+    using namespace bg2e;
+    auto first = std::make_shared<scene::Node>("First");
+    first->addComponent(new scene::CameraComponent());
+    first->camera()->setProjection(new math::PerspectiveProjection());
+    auto second = first->clone();
+    second->setName("Selected");
+    first->addChild(second);
+    auto copy = first->clone();
+    const auto& id = copy->identifier();
+    require(id.size() == 36 && id[14] == '4' && id != first->identifier() &&
+        copy->children().front()->identifier() != second->identifier(),
+        "Cloning must assign fresh UUIDs throughout the subtree");
+
+    scene::Scene original;
+    original.setSceneRoot(first);
+    first->addComponent(new scene::PlayerControllerComponent());
+    second->addComponent(new scene::PlayerControllerComponent());
+    original.setMainPlayer(second->getComponent<scene::PlayerControllerComponent>());
+    original.setMainCamera(second->camera());
+    original.updateCamera();
+    require(original.mainCamera() == second->camera(), "Camera refresh lost explicit selection");
+    const auto path = directory / "camera-selection.json";
+    db::saveSceneReferences(first.get(), path);
+    auto restored = db::loadScene(path);
+    require(restored->mainCamera()->ownerNode()->name() == "Selected", "Camera reference did not round-trip");
+
+    require(restored->mainPlayer() && restored->mainPlayer()->ownerNode() == restored->mainCamera()->ownerNode(),
+        "Player reference did not round-trip");
+    physics::SimulationDelegate simulation;
+    simulation.start(restored);
+    restored->setActivePlayer(restored->players().at(0));
+    require(restored->mainCamera() != restored->configuredMainCamera(),
+        "The runtime override must use a different camera for this test");
+    const auto runningPath = directory / "running-selection.json";
+    db::saveSceneReferences(restored->rootNode(), runningPath);
+    simulation.stop();
+    auto savedWhileRunning = db::loadScene(runningPath);
+    require(!savedWhileRunning->isSimulating() && savedWhileRunning->mainPlayer() &&
+        savedWhileRunning->mainCamera()->ownerNode()->name() == "Selected" &&
+        savedWhileRunning->mainPlayer()->ownerNode() == savedWhileRunning->mainCamera()->ownerNode(),
+        "Saving a running scene persisted the runtime override");
+
+    auto damaged = db::readSceneDocument(path);
+    auto& fields = damaged->objectValue();
+    auto parent = fields.at("scene")->listValue().front();
+    auto child = parent->objectValue().at("children")->listValue().front();
+    parent->objectValue()["id"] = child->objectValue().at("id");
+    auto recovered = scene::Scene::deserialize(damaged, directory);
+    auto owner = recovered->rootNode()->children().front();
+    auto duplicate = owner->children().front();
+    require(owner->identifier() != duplicate->identifier() && duplicate->identifier().size() == 36 &&
+        recovered->mainCamera() == owner->camera() && recovered->mainPlayer() &&
+        recovered->mainPlayer()->ownerNode() == owner.get(), "Duplicate ID displaced the first node");
+    const auto repairedPath = directory / "repaired-selection.json";
+    db::saveSceneReferences(owner.get(), repairedPath);
+    auto repaired = db::readSceneDocument(repairedPath)->objectValue().at("scene")->listValue().front();
+    require(repaired->objectValue().at("children")->listValue().front()->objectValue().at("id")->stringValue()
+        == duplicate->identifier(), "Saving did not replace the duplicate ID");
+
+    parent->objectValue()["components"] = json::JSON(json::JsonList{});
+    recovered = scene::Scene::deserialize(damaged, directory);
+    require(recovered->mainCamera()->ownerNode()->name() == "Selected" &&
+        recovered->hasPlayerSelection() && !recovered->mainPlayer(),
+        "References to a node without the requested components did not recover");
+    fields["mainCamera"] = json::JSON("missing");
+    fields["mainPlayer"] = json::JSON("missing");
+    recovered = scene::Scene::deserialize(damaged, directory);
+    require(recovered->mainCamera()->ownerNode()->name() == "Selected" && !recovered->mainPlayer(),
+        "Missing reference targets did not recover");
+    child->objectValue()["components"] = json::JSON(json::JsonList{});
+    bool rejected = false;
+    try
+    {
+        (void)scene::Scene::deserialize(damaged, directory);
+    }
+    catch (const std::runtime_error&)
+    {
+        rejected = true;
+    }
+    require(rejected, "An invalid camera selection without a fallback was accepted");
+
+    auto legacy = db::readSceneDocument(path);
+    legacy->objectValue().erase("mainCamera");
+    auto fallback = scene::Scene::deserialize(legacy, directory);
+    require(fallback->mainCamera()->ownerNode()->name() == "First", "Missing selection must use traversal order");
+
+    auto previous = second->getComponent<scene::PlayerControllerComponent>()->shared_from_this();
+    second->removeComponent(previous);
+    require(!original.mainPlayer(), "Detached controller remained selected");
+    auto replacement = std::make_shared<scene::PlayerControllerComponent>();
+    second->addComponent(replacement);
+    require(original.mainPlayer() == replacement.get(), "Replacing a controller lost the selected node");
+
+    original.setMainPlayer(nullptr);
+    first->removeChild(second);
+    original.updateCamera();
+    require(original.mainCamera() == first->camera(), "Detached camera remained active");
+    db::saveSceneReferences(first.get(), path);
+    auto withoutPlayer = db::loadScene(path);
+    require(withoutPlayer->hasPlayerSelection() && !withoutPlayer->mainPlayer(),
+        "Explicit null must suppress automatic selection of the sole player");
+    auto automatic = db::readSceneDocument(path);
+    automatic->objectValue().erase("mainPlayer");
+    auto legacyPlayer = scene::Scene::deserialize(automatic, directory);
+    require(!legacyPlayer->hasPlayerSelection() && legacyPlayer->mainPlayer(),
+        "A missing reference must allow automatic selection of the sole player");
 }
 
 void environmentSelection(const std::filesystem::path& directory)
@@ -225,6 +366,8 @@ void environmentSelection(const std::filesystem::path& directory)
 void run(const std::filesystem::path& directory)
 {
     using namespace bg2e;
+    ambiguousPlayer();
+    cameraSelection(directory);
     environmentSelection(directory);
     scene::RegisterComponent<CustomTransform> registration;
     auto root = std::make_shared<scene::Node>("Root with metadata");

@@ -350,33 +350,8 @@ Node* FirstPersonControllerComponent::eyes() const
     {
         throw std::invalid_argument("Add First Person Controller to a character root");
     }
-    Node* camera = nullptr;
-    for (const auto& child : root->children())
-    {
-        if (!child->disabled() && child->camera())
-        {
-            if (camera || !child->camera()->projection() || child->getComponent<PhysicsDomainComponent>())
-            {
-                throw std::invalid_argument("Use one camera child with a projection inside the character domain");
-            }
-            camera = child.get();
-        }
-    }
-    if (!camera || !camera->transform() || !(local(*camera)[3].y > 0))
-    {
-        throw std::invalid_argument("Add a camera child at positive eye height");
-    }
-    if (std::abs(local(*camera)[3].x) > 1e-5f || std::abs(local(*camera)[3].z) > 1e-5f)
-    {
-        throw std::invalid_argument("Center the eyes above the character feet");
-    }
-    const auto frame = split(local(*camera));
-    if (glm::distance(frame.scale, glm::vec3(1)) > 1e-5f ||
-        glm::distance(frame.pose.orientation * glm::vec3(1, 0, 0), glm::vec3(1, 0, 0)) > 1e-5f)
-    {
-        throw std::invalid_argument("Use only translation and pitch on the eye camera");
-    }
-    return camera;
+    auto* view = camera();
+    return view ? view->ownerNode() : nullptr;
 }
 
 void CharacterControllerComponent::collectDependencyIssues(const ComponentValidationContext&,
@@ -403,7 +378,7 @@ void FirstPersonControllerComponent::collectDependencyIssues(const ComponentVali
     catch (const std::invalid_argument& error)
     {
         issues.push_back({"physics.eyes", ComponentIssueSeverity::Error, error.what(),
-            "Place a camera directly below the character at eye height."});
+            "Attach the player controller to a character node."});
     }
 }
 

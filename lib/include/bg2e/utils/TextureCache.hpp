@@ -25,6 +25,10 @@
 #include <bg2e/base/Texture.hpp>
 #include <bg2e/draw/Texture.hpp>
 
+namespace bg2e::draw {
+class MaterialBase;
+}
+
 namespace bg2e {
 namespace utils {
 
@@ -41,6 +45,10 @@ class BG2E_API TextureCache {
 
     // Remove all objects from the cache
     void emptyCache();
+
+  private:
+    friend class draw::MaterialBase;
+    void remember(const std::shared_ptr<draw::Texture>& texture);
 
   protected:
     TextureCache() = default;

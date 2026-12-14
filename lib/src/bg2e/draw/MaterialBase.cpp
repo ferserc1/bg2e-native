@@ -62,6 +62,18 @@ MaterialBase::MaterialBase(Engine* engine) : _engine(engine)
     engine->device();
 }
 
+void MaterialBase::setUseTextureCache(bool value)
+{
+    if (value && !_useTextureCache)
+    {
+        for (const auto& texture : _textures)
+        {
+            utils::TextureCache::get().remember(texture);
+        }
+    }
+    _useTextureCache = value;
+}
+
 void MaterialBase::setMaterialAttributes(const base::MaterialAttributes& attributes)
 {
     const auto previous = _attributes;
@@ -110,6 +122,16 @@ void MaterialBase::updateTextures(ImageLoadContext& context, std::function<void(
         if (!settings)
         {
             textures[i] = context.neutralTexture(i == size_t(TextureSlot::Normal));
+        }
+        else if (settings == settingsOwners[i] && textures[i] &&
+            settings->type() == base::Texture::TypeFilesystem && settings->imageFilePath().empty() &&
+            textures[i]->base()->type() == base::Texture::TypeFilesystem && textures[i]->base()->imageFilePath().empty())
+        {
+            // An edited sampler on a pathless image cannot be reloaded from disk.
+            // Keep the original binding intact for any outstanding snapshots.
+            auto binding = std::make_shared<Texture>(_engine);
+            binding->load(settings, textures[i]->imageResource());
+            textures[i] = std::move(binding);
         }
         else
         {

@@ -29,11 +29,19 @@
 #include <map>
 #include <unordered_set>
 
+namespace bg2e::physics {
+class SimulationDelegate;
+}
+
 namespace bg2e {
 
 namespace scene {
 
+class PlayerControllerComponent;
+
 class BG2E_API Scene {
+    friend class physics::SimulationDelegate;
+    friend class Component;
   public:
     ~Scene();
 
@@ -69,7 +77,20 @@ class BG2E_API Scene {
         return _sceneRoot.get();
     }
 
+    // Runtime selection can follow a player. Persistence uses configuredMainCamera().
     CameraComponent* mainCamera();
+    CameraComponent* configuredMainCamera();
+
+    bool isSimulating() const;
+    std::vector<PlayerControllerComponent*> players() const;
+    PlayerControllerComponent* mainPlayer() const;
+    PlayerControllerComponent* activePlayer() const;
+    // Explicit null disables automatic selection of a sole enabled player.
+    void setMainPlayer(PlayerControllerComponent* player);
+    void setActivePlayer(PlayerControllerComponent* player);
+    bool hasPlayerSelection() const;
+    void resetMainPlayerSelection();
+
     EnvironmentComponent* mainEnvironment();
 
     // Call this once in the update() function every time a light is added
@@ -79,7 +100,7 @@ class BG2E_API Scene {
     // Call this once when the environment is updated, added or removed from the scene
     void updateEnvironment();
 
-    // Call this when you the camera is updated in the scene
+    // Keep the selected camera while it is attached and enabled.
     void updateCamera();
 
     // Call this when you want to update all the scene object references (ligths, environment, camera)
@@ -128,7 +149,7 @@ class BG2E_API Scene {
 
   protected:
     std::shared_ptr<Node> _sceneRoot;
-    Node* _mainCameraNode = nullptr;
+    std::weak_ptr<Node> _mainCameraNode;
     Node* _mainEnvironment = nullptr;
     bool _explicitEnvironment = false;
     std::weak_ptr<Node> _selectedEnvironmentNode;
@@ -139,6 +160,11 @@ class BG2E_API Scene {
     bool _lightsChanged = false;
 
   private:
+    physics::SimulationDelegate* _simulation = nullptr;
+    bool _playerSelected = false;
+    std::weak_ptr<Node> _mainPlayerNode;
+    std::weak_ptr<PlayerControllerComponent> _activePlayer;
+
     struct FontResource {
         std::filesystem::path path;
         uint32_t faceIndex = 0;

@@ -1,9 +1,10 @@
 # Component issue regression probes
 
 `probe.cpp` is a standalone C++20 source using public SDK APIs. It requires the
-bg2e library, but no application loop or graphics device initialization. Like
-other repository probes, it is intentionally not wired into CMake. It has not
-been compiled or executed as part of this change.
+bg2e library without an application loop or graphics device initialization.
+Run `scene_component_issues` through CTest. The related
+[`draw_composer_schema`](../../draw/composer_io/README.md) probe checks warnings
+on multiple player controllers sharing a node.
 
 The probe covers independent dependency severities, directional Text/Drawable
 conflicts (excluding self and non-scene editor overlays), immediate-parent Chain requirements, distinct missing/empty font

@@ -20,6 +20,7 @@
 
 #include <bg2e/draw/RenderLoopDelegate.hpp>
 #include <bg2e/app/InputDelegate.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/ui/UserInterface.hpp>
 
 #include <utility>
@@ -52,9 +53,30 @@ class Application {
         return _uiDelegate;
     }
 
+    std::shared_ptr<physics::SimulationDelegate> simulationDelegate() const
+    {
+        return _simulationDelegate;
+    }
+    void setSimulationDelegate(std::shared_ptr<physics::SimulationDelegate> delegate)
+    {
+        if (!_inputDelegate || _inputDelegate == _simulationDelegate)
+        {
+            _inputDelegate = delegate;
+        }
+        _simulationDelegate = std::move(delegate);
+        if (_renderDelegate)
+        {
+            _renderDelegate->_simulation = _simulationDelegate;
+        }
+    }
+
     inline void setRenderDelegate(std::shared_ptr<draw::RenderLoopDelegate> delegate)
     {
         _renderDelegate = std::move(delegate);
+        if (_renderDelegate)
+        {
+            _renderDelegate->_simulation = _simulationDelegate;
+        }
     }
     inline void setInputDelegate(std::shared_ptr<app::InputDelegate> delegate)
     {
@@ -66,6 +88,7 @@ class Application {
     }
 
   protected:
+    std::shared_ptr<physics::SimulationDelegate> _simulationDelegate;
     std::shared_ptr<draw::RenderLoopDelegate> _renderDelegate;
     std::shared_ptr<app::InputDelegate> _inputDelegate;
     std::shared_ptr<ui::UserInterfaceDelegate> _uiDelegate;

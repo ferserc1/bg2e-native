@@ -18,6 +18,7 @@
 
 #include <bg2e/app/InputManager.hpp>
 #include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/base/Log.hpp>
 
 #include <SDL2/SDL.h>
 
@@ -37,6 +38,43 @@ glm::vec2 InputManager::normalizedCursorPosition(uint32_t viewportWidth, uint32_
     return glm::vec2{nx * 2.0f - 1.0f, ny * 2.0f - 1.0f};
 }
 
+namespace {
+uint64_t mouseRevision = 0;
+}
+
+uint64_t InputDelegate::relativeMouseRevision()
+{
+    return mouseRevision;
+}
+
+bool InputDelegate::setRelativeMouseMode(bool enabled)
+{
+    if (enabled && !SDL_WasInit(SDL_INIT_VIDEO))
+    {
+        return false;
+    }
+    if (SDL_SetRelativeMouseMode(enabled ? SDL_TRUE : SDL_FALSE) != 0)
+    {
+        bg2e_log_warning << "Could not change relative mouse mode: " << SDL_GetError() << bg2e_log_end;
+        return false;
+    }
+    ++mouseRevision;
+    return true;
+}
+
+bool InputDelegate::relativeMouseMode()
+{
+    return SDL_GetRelativeMouseMode() == SDL_TRUE;
+}
+
+void InputManager::relativeMouseMove(int dx, int dy)
+{
+    if (_delegate)
+    {
+        _delegate->relativeMouseMove(dx, dy);
+    }
+}
+
 void InputManager::focusLost()
 {
     _sceneMouseButtons = 0;
@@ -44,13 +82,19 @@ void InputManager::focusLost()
     {
         _delegate->focusLost();
     }
+    // A simulation delegate releases through the scene graph. Also cover
+    // applications without a delegate or with custom focus handling.
+    if (InputDelegate::relativeMouseMode())
+    {
+        InputDelegate::setRelativeMouseMode(false);
+    }
 }
 
 
 void InputManager::keyDown(const KeyEvent& event)
 {
     ImGuiIO& io = ImGui::GetIO();
-    if (_delegate && (!io.WantCaptureKeyboard ||
+    if (_delegate && (!io.WantCaptureKeyboard || InputDelegate::relativeMouseMode() ||
         (event.key() == KeyEvent::KeyEscape && _delegate->mouseInputCaptured())))
     {
         _delegate->keyDown(event);
@@ -60,7 +104,7 @@ void InputManager::keyDown(const KeyEvent& event)
 void InputManager::keyUp(const KeyEvent& event)
 {
     ImGuiIO& io = ImGui::GetIO();
-    if (_delegate.get() && !io.WantCaptureKeyboard)
+    if (_delegate && (!io.WantCaptureKeyboard || InputDelegate::relativeMouseMode()))
     {
         _delegate->keyUp(event);
     }
@@ -78,7 +122,7 @@ void InputManager::mouseMove(int x, int y)
 void InputManager::mouseButtonDown(int button, int x, int y)
 {
     ImGuiIO& io = ImGui::GetIO();
-    if (_delegate && !io.WantCaptureMouse)
+    if (_delegate && (!io.WantCaptureMouse || InputDelegate::relativeMouseMode()))
     {
         if (button >= 0 && button < 32)
         {

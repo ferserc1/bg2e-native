@@ -39,6 +39,8 @@
 
 namespace bg2e_composer {
 
+enum class SceneChoice { MainCamera, MainPlayer, NoPlayer, AutomaticPlayer };
+
 class StageScene {
   public:
     explicit StageScene(bg2e::draw::Engine* engine);
@@ -78,6 +80,8 @@ class StageScene {
 
     struct EditingState {
         std::weak_ptr<bg2e::scene::Node> camera;
+        std::weak_ptr<bg2e::scene::Node> player;
+        bool explicitPlayer = false;
         std::weak_ptr<bg2e::scene::EnvironmentComponent> environment;
         bool explicitEnvironment = false;
         bool fillEnabled = false;
@@ -180,6 +184,9 @@ class StageScene {
     bg2e::draw::Engine* _engine;
     std::shared_ptr<bg2e::scene::Node> _root;
     std::shared_ptr<bg2e::scene::Node> _camera;
+    std::weak_ptr<bg2e::scene::Node> _loadedCamera;
+    std::weak_ptr<bg2e::scene::Node> _loadedPlayer;
+    bool _loadedPlayerSelected = false;
     std::map<std::string, std::weak_ptr<bg2e::scene::EnvironmentComponent>> _knownEnvironmentNodes;
     std::vector<std::shared_ptr<bg2e::draw::Drawable>> _drawables;
     std::unique_ptr<bg2e::utils::ViewpointAnalyzer> _viewpointAnalyzer;

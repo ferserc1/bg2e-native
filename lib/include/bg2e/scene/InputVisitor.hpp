@@ -33,6 +33,9 @@ class BG2E_API InputVisitor : public NodeVisitor {
 
     void keyDown(Node* sceneRoot, const app::KeyEvent& event);
     void keyUp(Node* sceneRoot, const app::KeyEvent& event);
+    void relativeMouseMove(Node* sceneRoot, int dx, int dy);
+    void focusLost(Node* sceneRoot);
+    void mouseCaptureLost(Node* sceneRoot);
     void mouseMove(Node* sceneRoot, int x, int y);
     void mouseButtonDown(Node* sceneRoot, int button, int x, int y);
     void mouseButtonUp(Node* sceneRoot, int button, int x, int y);
@@ -46,10 +49,13 @@ class BG2E_API InputVisitor : public NodeVisitor {
         EventNone = 0,
         EventKeyDown = 1,
         EventKeyUp,
+        EventRelativeMove,
+        EventFocusLost,
         EventMouseMove,
         EventButtonDown,
         EventButtonUp,
-        EventWheel
+        EventWheel,
+        EventMouseCaptureLost
     };
 
     Event _eventType = EventNone;

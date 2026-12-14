@@ -40,6 +40,13 @@ its effects, and a read-only factory returning a fresh `unique_ptr<app::Command>
 One command implements the entire solution, including its memento and rollback.
 Independent missing dependencies produce independent issues.
 
+A node with multiple player controllers reports `player.multiple` on each
+affected controller. Selection uses the first controller in component order.
+Multiple camera components report `camera.multiple`. Both are warnings because
+a reference identifies the node and behavior can be unpredictable. Put the
+components on separate nodes. A character and its player controller can share
+one node, as can a controller and its camera.
+
 ## Collecting diagnostics
 
 ```cpp

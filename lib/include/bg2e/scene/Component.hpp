@@ -81,6 +81,33 @@ class BG2E_API Component : public std::enable_shared_from_this<Component> {
     {
     }
 
+    // Enabled participants start in traversal order with the initial player
+    // selected. Stop runs in reverse order, including a failed start callback.
+    virtual void simulationStarted()
+    {
+    }
+    virtual void simulationStopped() noexcept
+    {
+    }
+    virtual void beforePhysicsStep(float /* delta */)
+    {
+    }
+    virtual void afterPhysicsStep(float /* delta */)
+    {
+    }
+
+    bool setRelativeMouseMode(bool enabled);
+    virtual void mouseCaptureLost() noexcept
+    {
+    }
+
+    virtual void focusLost()
+    {
+    }
+    virtual void relativeMouseMove(int /* dx */, int /* dy */)
+    {
+    }
+
     virtual void mouseMove(int /* x */, int /* y */)
     {
     }

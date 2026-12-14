@@ -8,4 +8,4 @@ Place a moving root directly under a [domain](PhysicsDomainComponent.md). Includ
 - `useDensity` defaults to false. `mass` defaults to 1 kg and `density` to 1000 kg/m³. Keep both finite and positive.
 - `linearVelocity` and `angularVelocity` are initial domain vectors in m/s and rad/s, initially zero. `friction`, `restitution`, `linearDamping`, `angularDamping` and `allowSleep` follow the [body defaults](../physics/Bodies.md).
 
-`Frame frame() const` separates the local transform into `physics::Pose pose` and `glm::vec3 scale`. Avoid shear. `physics::BodySettings bodySettings() const` maps motion and material. Supply the frame pose and assembled shape before calling `World::createBody`. Composer handles this in [SimulationBody](../../../apps/bg2e_composer/src/SimulationBody.cpp).
+`Frame frame() const` separates the local transform into `physics::Pose pose` and `glm::vec3 scale`. Avoid shear. `physics::BodySettings bodySettings() const` maps motion and material. Supply the frame pose and assembled shape before calling `World::createBody`. The engine handles this in [SimulationBody](../../../lib/src/bg2e/physics/SimulationBody.cpp).

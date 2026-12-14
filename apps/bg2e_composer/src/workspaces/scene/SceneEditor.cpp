@@ -31,6 +31,7 @@
 #include <stdexcept>
 #include <bg2e/draw/RendererDeferred.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/ChainJoint.hpp>
@@ -146,6 +147,48 @@ void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegat
     if (delegate->stage()->contains(target))
     {
         _componentInspector.setValidationRoot(document->root);
+        auto* scene = target->scene();
+        if (scene && target->camera())
+        {
+            bool available = target->camera()->projection() != nullptr;
+            for (auto* current = target; current && available; current = current->parent())
+            {
+                available = current->enabled();
+            }
+            if (delegate->stage()->camera() == target->camera())
+            {
+                ui::Text::text("Main camera");
+            }
+            else if (ui::Button::button("Set as main camera", false, !available))
+            {
+                delegate->setSceneChoice(node, SceneChoice::MainCamera);
+            }
+        }
+        if (scene && target->getComponent<bg2e::scene::PlayerControllerComponent>())
+        {
+            const bool automatic = !scene->hasPlayerSelection();
+            auto* selected = automatic ? nullptr : scene->mainPlayer();
+            if (automatic)
+            {
+                ui::Text::text("Automatic selection requires one enabled player");
+            }
+            else if (!selected)
+            {
+                ui::Text::text("No initial player");
+            }
+            if (selected && selected->ownerNode() == target)
+            {
+                ui::Text::text("Main player");
+            }
+            else if (ui::Button::button("Set as main player"))
+            {
+                delegate->setSceneChoice(node, SceneChoice::MainPlayer);
+            }
+            if ((automatic || selected) && ui::Button::button("Start without a player"))
+            {
+                delegate->setSceneChoice({}, SceneChoice::NoPlayer);
+            }
+        }
     }
     else
     {

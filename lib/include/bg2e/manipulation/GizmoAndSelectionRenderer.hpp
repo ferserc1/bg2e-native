@@ -85,6 +85,11 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
         return _outlineThickness;
     }
 
+    void setEnabled(bool enabled)
+    {
+        _enabled = enabled;
+    }
+
     void setCollidersEnabled(bool enabled)
     {
         _collidersEnabled = enabled;
@@ -142,6 +147,7 @@ class BG2E_API GizmoAndSelectionRenderer : public bg2e::scene::NodeVisitor, publ
     std::shared_ptr<draw::pipeline::MeshOverlayPass> _graphics;
     struct ColliderCache;
     std::shared_ptr<ColliderCache> _colliderCache;
+    bool _enabled = true;
     bool _collidersEnabled = false;
     glm::vec4 _colliderColor{0, 1, 1, 1};
     int _colliderThickness = 1;

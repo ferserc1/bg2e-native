@@ -27,12 +27,100 @@
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
 #include <bg2e/gpu/Factory.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 
 #include <filesystem>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
+
+namespace {
+class CursorPlayer final : public bg2e::scene::PlayerControllerComponent {
+public:
+    void simulationStarted() override
+    {
+        if (isActivePlayer() && !setRelativeMouseMode(true))
+        {
+            throw std::runtime_error("Could not request relative input on startup");
+        }
+    }
+
+    void mouseCaptureLost() noexcept override
+    {
+        ++losses;
+    }
+
+    unsigned losses = 0;
+};
+
+void checkSimulationCursor()
+{
+    using namespace bg2e;
+    auto root = std::make_shared<scene::Node>("Cursor probe");
+    root->addComponent(new scene::CameraComponent());
+    root->camera()->setProjection(new math::PerspectiveProjection());
+    auto player = std::make_shared<CursorPlayer>();
+    root->addComponent(player);
+    auto document = std::make_shared<scene::Scene>();
+    document->setSceneRoot(root);
+    physics::SimulationDelegate simulation;
+    simulation.setShortcuts({.stop = {.key = app::KeyEvent::KeyEscape},
+        .releaseCursor = {.key = app::KeyEvent::KeyEscape, .cmdOrCtrlModifier = true}});
+    simulation.start(document);
+    if (!simulation.mouseInputCaptured())
+    {
+        throw std::runtime_error("Component startup capture was lost");
+    }
+    SDL_Event event{};
+    event.type = SDL_KEYDOWN;
+    event.key.keysym.sym = SDLK_ESCAPE;
+#if defined(__APPLE__)
+    event.key.keysym.mod = KMOD_LGUI;
+#else
+    event.key.keysym.mod = KMOD_LCTRL;
+#endif
+    simulation.keyDown(app::KeyEvent::fromSDLEvent(event));
+    if (simulation.mouseInputCaptured() || !simulation.captureSuspended() || player->losses != 1)
+    {
+        throw std::runtime_error("The modified key press failed to suspend capture");
+    }
+    event.type = SDL_KEYUP;
+    event.key.keysym.mod = KMOD_NONE;
+    simulation.keyUp(app::KeyEvent::fromSDLEvent(event));
+    simulation.mouseButtonDown(0, 0, 0);
+    if (!simulation.isRunning() || simulation.mouseInputCaptured() ||
+        !simulation.releaseIfNeeded() || !simulation.restoreCapture() || !simulation.mouseInputCaptured())
+    {
+        throw std::runtime_error("Only the application should restore suspended capture");
+    }
+    if (!simulation.releaseIfNeeded() || !player->setRelativeMouseMode(false) ||
+        !simulation.restoreCapture() || simulation.mouseInputCaptured())
+    {
+        throw std::runtime_error("An explicit component release must supersede a pending restore");
+    }
+    if (!player->setRelativeMouseMode(true) || !simulation.releaseIfNeeded() ||
+        !player->setRelativeMouseMode(true) || simulation.captureSuspended() || !simulation.mouseInputCaptured())
+    {
+        throw std::runtime_error("The latest component capture must supersede the application override");
+    }
+    if (!simulation.releaseIfNeeded() || !app::InputDelegate::setRelativeMouseMode(false) ||
+        simulation.captureSuspended() || !simulation.restoreCapture() || simulation.mouseInputCaptured())
+    {
+        throw std::runtime_error("A low-level release must cancel pending restoration");
+    }
+    if (!simulation.captureCursor())
+    {
+        throw std::runtime_error("Failed to recapture before stopping");
+    }
+    simulation.stop();
+    if (simulation.mouseInputCaptured() || simulation.captureSuspended())
+    {
+        throw std::runtime_error("Stopping simulation retained mouse capture");
+    }
+}
+}
 
 int main(int argc, char** argv)
 {
@@ -80,6 +168,7 @@ int main(int argc, char** argv)
             }
             else if (probe == "draw_editor_tools")
             {
+                checkSimulationCursor();
                 auto delegate = std::make_shared<model_edit::AppDelegate>();
                 draw::RenderLoop loop;
                 loop.setDelegate(delegate);

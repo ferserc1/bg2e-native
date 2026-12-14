@@ -6,4 +6,6 @@ Put this component at the feet of a direct child of a [domain](PhysicsDomainComp
 
 `physics::CharacterSettings configuration() const` checks the hierarchy, resolves the scaled capsule and combines it with `maxSlopeDegrees` (45°, strictly between 0 and 90), `stepHeight` (0.3 m) and `jumpSpeed` (5 m/s). Step height and jump speed allow zero. Invalid placement raises `std::invalid_argument`.
 
+An AI or other component can call `setDesiredVelocity(glm::vec2)` in domain-local XZ metres per second, `jump()` for a single request, or `stop()` to cancel movement and pending jumps. This interface works without a player or camera on the character.
+
 The [virtual character](../physics/Characters.md) consumes planar velocity and jump intent. Add [FirstPersonControllerComponent](FirstPersonControllerComponent.md) on the same root for interactive control. The capsule participates through the character solver and must not be registered again as a static obstacle.

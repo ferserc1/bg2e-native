@@ -36,6 +36,26 @@ void InputVisitor::keyUp(Node* sceneRoot, const app::KeyEvent& event)
     sceneRoot->accept(this);
 }
 
+void InputVisitor::relativeMouseMove(Node* sceneRoot, int dx, int dy)
+{
+    _eventType = EventRelativeMove;
+    _deltaX = dx;
+    _deltaY = dy;
+    sceneRoot->accept(this);
+}
+
+void InputVisitor::mouseCaptureLost(Node* sceneRoot)
+{
+    _eventType = EventMouseCaptureLost;
+    sceneRoot->accept(this);
+}
+
+void InputVisitor::focusLost(Node* sceneRoot)
+{
+    _eventType = EventFocusLost;
+    sceneRoot->accept(this);
+}
+
 void InputVisitor::mouseMove(Node* sceneRoot, int x, int y)
 {
     _eventType = EventMouseMove;
@@ -87,6 +107,15 @@ void InputVisitor::visit(Node* node)
             break;
         case EventKeyUp:
             comp->keyUp(*_keyEvent);
+            break;
+        case EventRelativeMove:
+            comp->relativeMouseMove(_deltaX, _deltaY);
+            break;
+        case EventMouseCaptureLost:
+            comp->mouseCaptureLost();
+            break;
+        case EventFocusLost:
+            comp->focusLost();
             break;
         case EventMouseMove:
             comp->mouseMove(_x, _y);

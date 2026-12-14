@@ -22,10 +22,10 @@
 #include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 
-namespace bg2e_composer {
+namespace bg2e::physics {
 
 // One solver object per rigid owner or standalone static collider. All bindings
-// refer to the private preview. The owning world outlives this index entry.
+// refer to the simulated graph. The owning world outlives this index entry.
 class SimulationBody final {
 public:
     SimulationBody(bg2e::physics::World& world, std::shared_ptr<bg2e::scene::Node> owner);

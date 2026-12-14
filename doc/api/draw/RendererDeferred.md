@@ -35,7 +35,9 @@ creates an empty scene; override `createScene()` or supply `setScene`.
 ## Rendering and materials
 
 `RendererDeferred` extracts draw geometry, world transforms, camera, environment
-and at most eight enabled lights. `setCamera(view, projection)` overrides the scene
+and at most eight enabled lights. When using a scene camera, it resolves
+[`Scene::mainCamera()`](../scene/Scene.md#camera-and-player-selection) each frame
+so player changes take effect during simulation. `setCamera(view, projection)` overrides the scene
 camera; `useSceneCamera()` restores it. Frame data is slot-owned; scene time and
 `sceneFrameNumber` advance with rendered scene work, independently of UI frames.
 The graph uses single-sample G-buffer/depth, lighting, ordered transparency,

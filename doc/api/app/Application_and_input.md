@@ -16,13 +16,16 @@ public:
 
     void setRenderDelegate(std::shared_ptr<draw::RenderLoopDelegate>);
     void setInputDelegate(std::shared_ptr<InputDelegate>);
+    void setSimulationDelegate(std::shared_ptr<physics::SimulationDelegate>);
     void setUiDelegate(std::shared_ptr<ui::UserInterfaceDelegate>);
 };
 ```
 
-Call all three setters from the derived application's `init()` implementation.
-A common delegate may implement all three interfaces, or each role may have a
-separate owner.
+Configure graphics, input and UI in the derived application's `init()`.
+The optional [simulation delegate](../physics/index.md#simulation-shortcuts-and-cursor-control)
+advances playback before scene updates. It also supplies input when there is
+no custom input delegate. A custom delegate forwards viewport events and
+focus loss to the running simulation once.
 
 ## Graphics delegate registration
 
@@ -56,6 +59,8 @@ class EditorInput : public InputDelegate {
 public:
     void keyDown(const KeyEvent& event) override;
     void keyUp(const KeyEvent& event) override;
+    void focusLost() override;
+    void relativeMouseMove(int dx, int dy) override;
     void mouseMove(int x, int y) override;
     void mouseButtonDown(int button, int x, int y) override;
     void mouseButtonUp(int button, int x, int y) override;
@@ -71,9 +76,14 @@ for middle, and `2` for other/right buttons in the current main-loop mapping.
 dispatch events to scene components. Applications that use scene controllers
 must forward uncaptured input through `scene::InputVisitor` (or their own
 component event routing). The manipulation sample combines that routing with
-`SelectionManager`: uncaptured mouse gestures reach `OrbitCameraController`,
+`SelectionManager`: uncaptured mouse gestures reach `OrbitCameraComponent`,
 while captured gizmo gestures remain with the selection manager. See the
 [manipulation tutorial](../../tutorials/draw/11_manipulation.md#14-give-input-its-own-small-state-machine).
+
+`InputDelegate::relativeMouseMode()` reports SDL relative mode. Use
+`SimulationDelegate::releaseIfNeeded()` and `restoreCapture()` for a temporary
+application override. In scene components use `setRelativeMouseMode(bool)` so
+the delegate can notify graph listeners through `mouseCaptureLost()`.
 
 ## KeyEvent
 

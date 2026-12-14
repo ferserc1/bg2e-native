@@ -1066,6 +1066,10 @@ void RendererDeferred::update(const FrameContext& frame)
         _scene->accept(&inputs);
         if (!_explicitCamera)
         {
+            if (inputs.camera && _scene->scene() && _scene->sceneRoot() == _scene.get())
+            {
+                inputs.camera = _scene->scene()->mainCamera();
+            }
             _temporalCameraIdentity = inputs.camera;
             _temporalCameraOwner = inputs.camera ? inputs.camera->weak_from_this().lock() : nullptr;
             _view = inputs.camera ? inputs.camera->viewMatrix() : glm::mat4{1};

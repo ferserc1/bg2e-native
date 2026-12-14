@@ -658,8 +658,8 @@ placing that node in the world. Invert the view matrix before giving it to
 
 The camera begins at `(0, 5, 13)`, looks toward `(0, 0.5, 0)`, and uses positive
 Y as up. Assign the projection class from step 3 to its camera component. The default
-renderer uses an enabled camera from the scene; this scene supplies just one,
-so there is no separate active-camera selection call.
+renderer uses [`Scene::mainCamera()`](../../api/scene/Scene.md#camera-and-player-selection).
+This example supplies a single enabled camera, so automatic selection is sufficient.
 
 Attach the camera to an identity-transform parent called `Camera orbit`.
 Rotating that parent around Y moves the camera around the origin while rotating

@@ -106,10 +106,7 @@ class BG2E_API MaterialBase {
     {
         return _useTextureCache;
     }
-    void setUseTextureCache(bool value)
-    {
-        _useTextureCache = value;
-    }
+    void setUseTextureCache(bool value);
     virtual std::shared_ptr<MaterialBase> clone() const;
 
     // Independent editable settings with retained immutable realizations. Call at

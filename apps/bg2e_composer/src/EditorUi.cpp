@@ -17,6 +17,9 @@
  */
 
 #include "EditorUi.hpp"
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
 #include "actions/ActionRegistry.hpp"
 #include "workspaces/common/SettingsWindows.hpp"
 #include "workspaces/common/WorkspaceSlots.hpp"
@@ -236,6 +239,17 @@ bool EditorUi::requestWorkspace(bg2e::ui::WorkspaceMask destination)
         }, command::WorkspaceHistory::Preserve);
 }
 
+void EditorUi::releaseSimulationCursor()
+{
+    if (auto delegate = _delegate.lock(); delegate && delegate->_simulation)
+    {
+        if (!delegate->_simulation->releaseIfNeeded())
+        {
+            delegate->_status = "Unable to release the mouse cursor";
+        }
+    }
+}
+
 void EditorUi::drawSimulationTools()
 {
     using namespace bg2e::ui;
@@ -246,14 +260,58 @@ void EditorUi::drawSimulationTools()
     }
     auto& session = *delegate->_simulation;
     Text::text("Simulation running  |  Domains: " + std::to_string(session.domainCount()));
+    auto* scene = session.scene();
+    const auto players = scene->players();
+    if (!players.empty())
+    {
+        std::vector<std::string> names{"No player"};
+        uint32_t selected = 0;
+        for (auto* player : players)
+        {
+            names.push_back(std::to_string(names.size()) + ". " + player->ownerNode()->name());
+            if (player == scene->activePlayer())
+            {
+                selected = static_cast<uint32_t>(names.size() - 1);
+            }
+        }
+        if (Value::comboBox("Active player", names, selected, false, true))
+        {
+            std::weak_ptr<bg2e::scene::Node> target;
+            if (selected)
+            {
+                target = players.at(selected - 1)->ownerNode()->shared_from_this();
+            }
+            delegate->_previewAction = [target, selected](SimulationSession& current)
+            {
+                if (!selected)
+                {
+                    current.scene()->setActivePlayer(nullptr);
+                }
+                else if (auto node = target.lock(); node && node->scene() == current.scene())
+                {
+                    if (auto* player = node->getComponent<bg2e::scene::PlayerControllerComponent>())
+                    {
+                        current.scene()->setActivePlayer(player);
+                    }
+                }
+            };
+        }
+    }
+    if (session.mouseInputCaptured())
+    {
+#if defined(__APPLE__)
+        Text::text("Option+Esc to release cursor  |  Esc to stop");
+#else
+        Text::text("Alt+Esc to release cursor  |  Esc to stop");
+#endif
+    }
+    else if (session.captureSuspended())
+    {
+        Text::text("Click the viewport to resume mouse capture");
+    }
     if (!session.domainCount())
     {
         return;
-    }
-    if (session.visitor())
-    {
-        Text::text(delegate->_visitorCaptured ? "WASD to walk  |  Right click to release  |  Esc to stop" :
-            "Click the viewport to walk");
     }
     Button::checkBox("Preview controls", &_showSimulationTools);
     if (!_showSimulationTools)
@@ -293,7 +351,7 @@ void EditorUi::drawSimulationTools()
     {
         action = [index](SimulationSession& s) { s.moveDomain(index, 0, 15); };
     }
-    if (auto* visitor = session.visitor())
+    if (auto* visitor = session.visitor(); visitor && visitor->getComponent<bg2e::scene::CharacterControllerComponent>())
     {
         if (Button::button("Transfer visitor here", false, visitor->parent() == &domain))
         {

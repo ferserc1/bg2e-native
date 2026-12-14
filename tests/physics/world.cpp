@@ -17,6 +17,8 @@
  */
 
 #include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/InputVisitor.hpp>
+#include <bg2e/scene/OrbitCameraComponent.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/physics/all.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
@@ -608,10 +610,10 @@ void domainScheduling()
         std::abs(world.state(next).pose.position.x - position.x - 2 * step) < 1e-5,
         "Resume skipped edits or integrated paused time");
     session.moveDomain(1, 10, 0);
-    session.setPlayer(box->shared_from_this());
+    session.setSuspensionAnchor(box->shared_from_this());
     session.advance(step);
     check(!session.suspended(1), "Occupied domain was suspended");
-    session.setPlayer({});
+    session.setSuspensionAnchor({});
     session.advance(step);
     check(session.suspended(1), "Unoccupied domain stayed pinned");
     frame->setSuspensionDistance(0);
@@ -812,6 +814,193 @@ void characterPlatform(const Runtime& runtime)
         std::abs(air.feet.x - launch.feet.x - 0.2) < 0.02, "Support velocity lost or added twice");
 }
 
+class SimulationListener final : public bg2e::scene::Component {
+public:
+    BG2E_COMPONENT_TYPE_NAME("SimulationListener");
+
+    std::shared_ptr<bg2e::scene::Component> clone() const override
+    {
+        return std::make_shared<SimulationListener>();
+    }
+
+    void simulationStarted() override
+    {
+        ++starts;
+        if (failStart)
+        {
+            throw std::invalid_argument("Rejected listener startup");
+        }
+    }
+    void simulationStopped() noexcept override
+    {
+        ++stops;
+    }
+
+    void mouseCaptureLost() noexcept override
+    {
+        ++losses;
+    }
+    void keyDown(const bg2e::app::KeyEvent&) override
+    {
+        ++presses;
+    }
+    void keyUp(const bg2e::app::KeyEvent&) override
+    {
+        ++releases;
+    }
+    void relativeMouseMove(int dx, int dy) override
+    {
+        motion += glm::ivec2(dx, dy);
+    }
+    void beforePhysicsStep(float) override
+    {
+        ++steps;
+    }
+
+    unsigned starts = 0;
+    unsigned stops = 0;
+    bool failStart = false;
+    unsigned losses = 0;
+    unsigned presses = 0;
+    unsigned releases = 0;
+    glm::ivec2 motion{0};
+    unsigned steps = 0;
+};
+
+void cameraAndPlayerSession()
+{
+    using namespace bg2e::scene;
+    auto root = std::make_shared<Node>("Document");
+    auto scene = std::make_shared<Scene>();
+    scene->setSceneRoot(root);
+    auto view = childOf(*root, "Orbit");
+    view->addComponent(new CameraComponent());
+    view->camera()->setProjection(new bg2e::math::PerspectiveProjection());
+    auto orbit = std::make_shared<OrbitCameraComponent>();
+    orbit->setDistance(8);
+    orbit->setWheelSpeed(1);
+    view->addComponent(orbit);
+    scene->setMainCamera(view->camera());
+    auto external = childOf(*root, "External view");
+    auto player = std::make_shared<PlayerControllerComponent>();
+    external->addComponent(player);
+    auto other = childOf(*root, "Own view");
+    auto second = std::make_shared<PlayerControllerComponent>();
+    other->addComponent(second);
+    other->addChild(view->clone());
+    auto cachedView = other->children().front();
+    check(second->camera() == cachedView->camera() && second->camera() == cachedView->camera(),
+        "Player camera lookup failed");
+    cachedView->setDisabled();
+    check(!second->camera(), "Disabled camera remained cached");
+    cachedView->setEnabled();
+    check(second->camera() == cachedView->camera(), "Re-enabled camera was not resolved");
+    other->addComponent(new CameraComponent());
+    check(second->camera() == cachedView->camera(), "Unconfigured camera shadowed a usable view");
+    other->camera()->setProjection(new bg2e::math::PerspectiveProjection());
+    check(second->camera() == other->camera(), "New owner projection did not take precedence");
+    other->removeComponent(other->camera()->shared_from_this());
+    other->removeChild(cachedView);
+    check(!second->camera(), "Detached camera remained cached");
+    other->addChild(cachedView);
+    check(second->camera() == cachedView->camera(), "Reattached camera was not resolved");
+    using bg2e_composer::SceneChoice;
+    using bg2e_composer::command::scene::SetSceneChoice;
+    SetSceneChoice selectPlayer(root, external, SceneChoice::MainPlayer);
+    check(selectPlayer.execute().accepted() && scene->mainPlayer() == player.get() &&
+        selectPlayer.undo().accepted() && !scene->hasPlayerSelection() &&
+        selectPlayer.redo().accepted() && scene->mainPlayer() == player.get(),
+        "Player history lost the automatic selection or the chosen player");
+    SetSceneChoice clearPlayer(root, {}, SceneChoice::NoPlayer);
+    check(clearPlayer.execute().accepted() && scene->hasPlayerSelection() && !scene->mainPlayer() &&
+        clearPlayer.undo().accepted() && scene->mainPlayer() == player.get(),
+        "Undo did not restore the configured player");
+    auto alternate = other->children().front();
+    SetSceneChoice selectCamera(root, alternate, SceneChoice::MainCamera);
+    check(selectCamera.execute().accepted() && scene->mainCamera() == alternate->camera() &&
+        selectCamera.undo().accepted() && scene->mainCamera() == view->camera() &&
+        selectCamera.redo().accepted() && scene->mainCamera() == alternate->camera() &&
+        selectCamera.undo().accepted() && scene->mainCamera() == view->camera(),
+        "Camera history did not restore the configured view");
+    other->setEnabled(false);
+    SetSceneChoice disabledCamera(root, alternate, SceneChoice::MainCamera);
+    check(!disabledCamera.execute().accepted() && scene->mainCamera() == view->camera(),
+        "A camera under a disabled parent replaced the configured view");
+    other->setEnabled(true);
+    auto firstListener = std::make_shared<SimulationListener>();
+    auto secondListener = std::make_shared<SimulationListener>();
+    external->addComponent(firstListener);
+    other->addComponent(secondListener);
+    {
+        bg2e_composer::SimulationSession session(root);
+        auto* running = session.scene();
+        auto* selected = running->configuredMainCamera();
+        check(running->isSimulating() && !scene->isSimulating() && !session.domainCount(),
+            "Isolated simulation should work without domains");
+        check(running->activePlayer() && !running->activePlayer()->camera() && running->mainCamera() == selected,
+            "Player without a camera lost the configured view");
+        auto* controller = selected->ownerNode()->getComponent<OrbitCameraComponent>();
+        check(controller && controller != orbit.get(), "Orbit controller was not isolated");
+        const auto distance = controller->distance();
+        InputVisitor input;
+        input.mouseWheel(session.preview.get(), 0, 1);
+        controller->update(1);
+        check(controller->distance() != distance && orbit->distance() == distance, "Orbit input leaked or was lost");
+        running->setActivePlayer(running->players().at(1));
+        check(running->mainCamera() != selected && running->configuredMainCamera() == selected,
+            "Runtime camera change overwrote document selection");
+        running->setActivePlayer(nullptr);
+        check(running->mainCamera() == selected, "Clearing player lost document camera");
+    }
+    SimulationDelegate simulation;
+    simulation.start(scene);
+    check(scene->activePlayer() == player.get(), "Standalone simulation lost the configured player");
+    using Key = bg2e::app::KeyEvent;
+    simulation.keyDown(Key::KeyEscape);
+    simulation.keyUp(Key::KeyEscape);
+    check(simulation.isRunning(), "Escape was bound by default");
+    InputVisitor notification;
+    notification.mouseCaptureLost(root.get());
+    check(firstListener->losses == 1 && secondListener->losses == 1, "Capture loss missed a listener");
+    simulation.setShortcuts({.stop = {.key = Key::KeyEscape},
+        .releaseCursor = {.key = Key::KeyEscape, .cmdOrCtrlModifier = true}});
+#if defined(__APPLE__)
+    constexpr auto modifier = Key::KeyLeftSuper;
+#else
+    constexpr auto modifier = Key::KeyLeftControl;
+#endif
+    simulation.keyDown(modifier);
+    simulation.keyDown(Key::KeyEscape);
+    simulation.keyUp(modifier);
+    simulation.keyUp(Key::KeyEscape);
+    check(simulation.isRunning() && scene->activePlayer() == player.get(),
+        "Cursor release stopped the session or changed players");
+    simulation.relativeMouseMove(4, -2);
+    simulation.update(2 * WorldSettings{}.stepSeconds);
+    check(firstListener->motion == glm::ivec2(4, -2) && secondListener->motion == firstListener->motion &&
+        firstListener->steps == 2 && secondListener->steps == 2, "Graph listeners missed input or fixed updates");
+    simulation.keyDown(Key::KeyEscape);
+    simulation.keyUp(Key::KeyEscape);
+    check(!simulation.isRunning() && firstListener->presses == 4 && firstListener->releases == 4 &&
+        secondListener->presses == 4 && secondListener->releases == 4,
+        "Shortcut dispatch bypassed the graph or failed to stop");
+    check(!scene->isSimulating() && !scene->activePlayer(), "Stop retained simulation state");
+    check(firstListener->starts == 1 && secondListener->starts == 1 &&
+        firstListener->stops == 1 && secondListener->stops == 1, "Unbalanced component lifecycle");
+    secondListener->failStart = true;
+    rejects([&]
+    {
+        simulation.start(scene);
+    });
+    check(!scene->isSimulating() && firstListener->stops == 2 && secondListener->stops == 2,
+        "Failed startup did not unwind both listeners");
+    secondListener->failStart = false;
+    simulation.start(scene);
+    check(simulation.releaseIfNeeded() && !simulation.captureSuspended() &&
+        simulation.restoreCapture() && !simulation.mouseInputCaptured(), "An uncaptured session acquired the cursor");
+    simulation.stop();
+}
+
 void visitorSession()
 {
     using Controller = bg2e::scene::CharacterControllerComponent;
@@ -824,7 +1013,7 @@ void visitorSession()
     root->addComponent(controller);
     root->addComponent(input);
     rejects([&] { controller->configuration(); });
-    rejects([&] { input->eyes(); });
+    check(!input->eyes(), "Camera-less player unexpectedly acquired a view");
     auto piece = childOf(*root, "Capsule", {0, 0.9f, 0});
     auto collider = std::make_shared<Collider>();
     piece->addComponent(collider);
@@ -853,20 +1042,40 @@ void visitorSession()
     check(loaded->getComponent<Controller>() && loaded->getComponent<Input>() &&
         loaded->getComponent<Input>()->settings().jumpKey == Input::JumpKey::J &&
         loaded->getComponent<Controller>()->configuration().capsule.height == 1.8f, "Lost visitor settings");
+    // Drive the same character without a player, Composer or input events.
+    loaded->removeComponent(loaded->getComponent<Input>()->shared_from_this());
+    auto* npc = loaded->getComponent<Controller>();
+    SimulationDelegate standalone;
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        standalone.start(scene);
+        check(!scene->activePlayer(), "Standalone NPC unexpectedly selected a player");
+        const auto dt = standalone.world(0).stepSeconds();
+        const auto x = loaded->worldPosition().x;
+        npc->setDesiredVelocity({1, 0});
+        standalone.update(4 * dt);
+        const auto moved = loaded->worldPosition().x;
+        npc->stop();
+        standalone.update(dt);
+        check(moved > x && std::abs(loaded->worldPosition().x - moved) < 1e-4f,
+            "NPC locomotion required a player or ignored stop");
+        standalone.stop();
+        check(!scene->isSimulating(), "Standalone stop left the scene running");
+    }
     {
         bg2e_composer::SimulationSession session(fixture.root);
         auto* visitor = session.visitor();
         auto* camera = session.preview->scene()->mainCamera()->ownerNode();
-        check(visitor && visitor != root.get() && !session.preview->camera() && camera->parent() == visitor, "Visitor camera not isolated");
+        check(visitor && visitor != root.get() && session.preview->camera() && camera->parent() == visitor, "Visitor camera not isolated");
         const auto dt = session.world(0).stepSeconds();
-        session.visitorInput({1, -1}, {90, -120}, false);
+        visitor->getComponent<Input>()->applyInput({1, -1}, {90, -120}, false);
         check(camera->transform()->matrix()[1].z > 0.98f && visitor->transform()->matrix()[2].x < -0.99f,
             "Look did not apply before the first tick");
         session.advance(4 * dt);
         const auto before = visitor->worldPosition();
         check(std::abs(before.x - 0.14142f) < 0.005f && std::abs(before.z - 0.14142f) < 0.005f &&
             before.y < 2 && visitor->transform()->matrix()[2].x < -0.99f, "Diagonal speed or look sampling failed");
-        session.clearVisitorInput();
+        visitor->getComponent<Controller>()->stop();
         session.transfer(*visitor, 1);
         check(glm::distance(before, visitor->worldPosition()) < 1e-4f, "Visitor transfer changed position");
         session.advance(dt);
@@ -875,9 +1084,9 @@ void visitorSession()
         session.teleportVisitor({0, 3, 0});
         check(visitor->transform()->translation().y == 3, "Visitor teleport failed");
         session.teleportVisitor({0, 0, 0});
-        session.visitorInput({0, 0}, {0, 0}, true);
+        visitor->getComponent<Input>()->applyInput({0, 0}, {0, 0}, true);
         session.advance(0);
-        session.visitorInput({0, 0}, {0, 0}, false);
+        visitor->getComponent<Input>()->applyInput({0, 0}, {0, 0}, false);
         session.advance(4 * dt);
         check(visitor->transform()->translation().y > 0.2f, "Jump edge lost before the next domain tick");
     }
@@ -1197,6 +1406,7 @@ int main()
         movingPlatform();
         locomotion(runtime);
         characterPlatform(runtime);
+        cameraAndPlayerSession();
         visitorSession();
         std::cout << "Physics probe passed with " << (runtime.usesDoublePositions() ? "double" : "float")
                   << " positions\n";

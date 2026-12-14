@@ -42,7 +42,9 @@ projected catalog. Later registrations do not repopulate it.
 
 `bindShortcuts(app::Shortcuts&)` installs the current catalog; rebind after
 registering more actions. The router allows one live collection at a time.
-On key release, the managed binding dispatches at most one action
+During relative mouse input a modified shortcut that shares a key with a
+plain action runs on key-down. Its key-up cannot trigger the plain action.
+Other shortcuts normally run on key release. The managed binding dispatches at most one action
 matching the active slot, honoring action availability and
 `allowInTextInput`. The binding follows activation without re-registration.
 Projected toolbars do not add independent shortcut handlers. Existing

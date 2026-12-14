@@ -27,7 +27,7 @@ namespace bg2e_composer {
 
 class EvaluatedSceneSnapshot {
   public:
-    explicit EvaluatedSceneSnapshot(std::shared_ptr<bg2e::scene::Node> source);
+    explicit EvaluatedSceneSnapshot(std::shared_ptr<bg2e::scene::Node> source, bool simulation = false);
 
     bool advance();
 
@@ -38,6 +38,7 @@ class EvaluatedSceneSnapshot {
   private:
     using Node = std::shared_ptr<bg2e::scene::Node>;
     Node sourceRoot;
+    bool _simulation;
     std::vector<std::pair<Node, Node>> pending;
 };
 

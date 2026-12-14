@@ -17,6 +17,8 @@
  */
 
 #include <bg2e/scene/Scene.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/FindNodeVisitor.hpp>
 #include <bg2e/scene/FindCameraVisitor.hpp>
 #include <bg2e/scene/FindNodeComponentVisitor.hpp>
@@ -24,9 +26,44 @@
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/base/Log.hpp>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 
 namespace bg2e::scene {
+
+namespace {
+bool enabledInScene(Node* node, Node* root)
+{
+    for (; node && node->enabled(); node = node->parent())
+    {
+        if (node == root)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+PlayerControllerComponent* resolvePlayer(PlayerControllerComponent* player, const Scene* scene)
+{
+    if (!player)
+    {
+        return nullptr;
+    }
+    auto* node = player->ownerNode();
+    if (node && node->scene() == scene)
+    {
+        for (const auto& component : node->orderedComponents())
+        {
+            if (component.get() == player)
+            {
+                return node->getComponent<PlayerControllerComponent>();
+            }
+        }
+    }
+    throw std::invalid_argument("Player must belong to this scene");
+}
+}
 
 Scene::~Scene()
 {
@@ -56,7 +93,7 @@ std::shared_ptr<Scene> Scene::deserialize(std::shared_ptr<json::JsonNode> jsonDa
     // Create root node
     auto sceneRoot = std::make_shared<Node>("scene root");
 
-    // Deserialize nodes from scene array
+    std::unordered_map<std::string, Node*> references;
     if (auto sceneList = reader.getArray("scene"))
     {
         for (std::size_t i = 0; i < sceneList->size(); ++i)
@@ -67,13 +104,50 @@ std::shared_ptr<Scene> Scene::deserialize(std::shared_ptr<json::JsonNode> jsonDa
                 throw std::invalid_argument("Invalid scene node representation");
             }
             auto node = std::make_shared<Node>();
-            node->deserialize(nodeData->node(), basePath, progress);
+            node->deserializeTree(nodeData->node(), basePath, progress, references);
             sceneRoot->addChild(node);
         }
     }
 
     auto scene = std::make_shared<Scene>();
     scene->setSceneRoot(sceneRoot);
+    const auto referencedNode = [&](const std::string& field) -> Node*
+    {
+        const auto id = reader.getString(field);
+        if (!id || id->empty())
+        {
+            return nullptr;
+        }
+        const auto found = references.find(*id);
+        return found == references.end() ? nullptr : found->second;
+    };
+    if (reader.getNode("mainCamera"))
+    {
+        auto* node = referencedNode("mainCamera");
+        if (node && node->camera() && enabledInScene(node, sceneRoot.get()))
+        {
+            scene->setMainCamera(node->camera());
+        }
+        else
+        {
+            bg2e_log_warning << "Invalid mainCamera reference '"
+                << reader.getString("mainCamera").value_or("<invalid ID>")
+                << "'. Looking for the first enabled camera." << bg2e_log_end;
+            scene->configuredMainCamera();
+        }
+    }
+    if (reader.getNode("mainPlayer"))
+    {
+        auto* node = referencedNode("mainPlayer");
+        auto* player = node ? node->getComponent<PlayerControllerComponent>() : nullptr;
+        if (!player && !reader.isNull("mainPlayer"))
+        {
+            bg2e_log_warning << "Invalid mainPlayer reference '"
+                << reader.getString("mainPlayer").value_or("<invalid ID>")
+                << "'. No initial player selected." << bg2e_log_end;
+        }
+        scene->setMainPlayer(player);
+    }
     return scene;
 }
 
@@ -105,6 +179,10 @@ bool Scene::validateScene(Node* rootNode)
 
 void Scene::setSceneRoot(std::shared_ptr<Node> sceneRoot)
 {
+    if (_simulation)
+    {
+        throw std::logic_error("Stop simulation before replacing the scene root");
+    }
     if (!sceneRoot)
     {
         throw std::invalid_argument("Scene::setSceneRoot requires a non-null root");
@@ -127,7 +205,9 @@ void Scene::setSceneRoot(std::shared_ptr<Node> sceneRoot)
     _reloadTextFonts = false;
     invalidateTextFonts();
     _mainEnvironment = nullptr;
-    _mainCameraNode = nullptr;
+    _mainCameraNode.reset();
+    _mainPlayerNode.reset();
+    _playerSelected = false;
     _explicitEnvironment = false;
     _selectedEnvironmentNode.reset();
     _selectedEnvironment.reset();
@@ -137,6 +217,10 @@ void Scene::setSceneRoot(std::shared_ptr<Node> sceneRoot)
 
 std::shared_ptr<Node> Scene::releaseSceneRoot()
 {
+    if (_simulation)
+    {
+        throw std::logic_error("Stop simulation before detaching the scene root");
+    }
     _textFonts.clear();
     _reloadTextFonts = false;
     invalidateTextFonts();
@@ -145,7 +229,9 @@ std::shared_ptr<Node> Scene::releaseSceneRoot()
     {
         root->_scene = nullptr;
     }
-    _mainCameraNode = nullptr;
+    _mainCameraNode.reset();
+    _mainPlayerNode.reset();
+    _playerSelected = false;
     _mainEnvironment = nullptr;
     _lightComponents.clear();
     _explicitEnvironment = false;
@@ -163,10 +249,10 @@ void Scene::setMainCamera(CameraComponent* camera)
         throw std::runtime_error("Scene::setMainCamera() - Invalid camera: nullptr");
     }
     FindNodeVisitor findCamera;
-    if (findCamera.belongsToScene(camera->ownerNode(), _sceneRoot.get()))
+    if (_sceneRoot && findCamera.belongsToScene(camera->ownerNode(), _sceneRoot.get()))
     {
         // The camera belongs to the scene: set main camera
-        _mainCameraNode = camera->ownerNode();
+        _mainCameraNode = camera->ownerNode()->shared_from_this();
     }
     else
     {
@@ -174,27 +260,136 @@ void Scene::setMainCamera(CameraComponent* camera)
     }
 }
 
-CameraComponent* Scene::mainCamera()
+bool Scene::isSimulating() const
 {
-    if (!_mainCameraNode)
-    {
-        FindCameraVisitor findCamera;
-        findCamera.findCameras(_sceneRoot.get());
-        auto camList = findCamera.cameras();
-        if (camList.size() > 0)
-        {
-            if (auto cam = camList[0].lock())
-            {
-                _mainCameraNode = cam->ownerNode();
-            }
-        }
+    return _simulation != nullptr;
+}
 
-        if (!_mainCameraNode)
+std::vector<PlayerControllerComponent*> Scene::players() const
+{
+    std::vector<PlayerControllerComponent*> result;
+    const auto visit = [&](auto&& self, Node* node) -> void
+    {
+        if (!node || node->disabled())
         {
-            throw std::runtime_error("Scenes::mainCamera() - No cameras found in the scene");
+            return;
+        }
+        if (auto* player = node->getComponent<PlayerControllerComponent>())
+        {
+            result.push_back(player);
+        }
+        for (const auto& child : node->children())
+        {
+            self(self, child.get());
+        }
+    };
+    visit(visit, _sceneRoot.get());
+    return result;
+}
+
+bool Scene::hasPlayerSelection() const
+{
+    return _playerSelected;
+}
+
+void Scene::resetMainPlayerSelection()
+{
+    _playerSelected = false;
+    _mainPlayerNode.reset();
+}
+
+PlayerControllerComponent* Scene::mainPlayer() const
+{
+    if (!_playerSelected)
+    {
+        auto available = players();
+        return available.size() == 1 ? available.front() : nullptr;
+    }
+    auto node = _mainPlayerNode.lock();
+    return node && node->scene() == this ? node->getComponent<PlayerControllerComponent>() : nullptr;
+}
+
+void Scene::setMainPlayer(PlayerControllerComponent* player)
+{
+    player = resolvePlayer(player, this);
+    _playerSelected = true;
+    _mainPlayerNode = player ? player->ownerNode()->shared_from_this() : nullptr;
+}
+
+PlayerControllerComponent* Scene::activePlayer() const
+{
+    auto player = _activePlayer.lock();
+    return _simulation && player && enabledInScene(player->ownerNode(), _sceneRoot.get()) ? player.get() : nullptr;
+}
+
+void Scene::setActivePlayer(PlayerControllerComponent* player)
+{
+    if (!_simulation || (player && !enabledInScene(player->ownerNode(), _sceneRoot.get())))
+    {
+        throw std::invalid_argument("Active player requires an enabled node in the running scene");
+    }
+    player = resolvePlayer(player, this);
+    auto previous = _activePlayer.lock();
+    if (previous.get() == player)
+    {
+        return;
+    }
+    if (previous)
+    {
+        _simulation->releaseCursor();
+        previous->deactivated();
+    }
+    _activePlayer.reset();
+    if (player)
+    {
+        _activePlayer = std::dynamic_pointer_cast<PlayerControllerComponent>(player->shared_from_this());
+        try
+        {
+            player->activated();
+        }
+        catch (...)
+        {
+            player->deactivated();
+            _activePlayer.reset();
+            throw;
         }
     }
-    return _mainCameraNode->camera();
+}
+
+CameraComponent* Scene::mainCamera()
+{
+    if (auto* player = activePlayer())
+    {
+        if (auto* camera = player->camera())
+        {
+            return camera;
+        }
+    }
+    return configuredMainCamera();
+}
+
+CameraComponent* Scene::configuredMainCamera()
+{
+    if (auto node = _mainCameraNode.lock(); node && node->camera() && enabledInScene(node.get(), _sceneRoot.get()))
+    {
+        return node->camera();
+    }
+
+    FindCameraVisitor findCamera;
+    findCamera.setIgnoreDisabled(true);
+    if (_sceneRoot)
+    {
+        findCamera.findCameras(_sceneRoot.get());
+    }
+    for (const auto& candidate : findCamera.cameras())
+    {
+        if (auto camera = candidate.lock())
+        {
+            _mainCameraNode = camera->ownerNode()->shared_from_this();
+            return camera.get();
+        }
+    }
+    throw std::runtime_error("Scene::mainCamera() - No enabled cameras found in the scene");
 }
 
 EnvironmentComponent* Scene::mainEnvironment()
@@ -312,9 +507,7 @@ void Scene::updateEnvironment()
 
 void Scene::updateCamera()
 {
-    _mainCameraNode = nullptr;
-    // Force update main camera
-    mainCamera();
+    configuredMainCamera();
 }
 
 void Scene::updateAll()

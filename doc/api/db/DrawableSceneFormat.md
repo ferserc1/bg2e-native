@@ -8,7 +8,7 @@ material images they reference. The JSON keys and enum values are case-sensitive
 
 The document is a JSON object with a required `scene` array of top-level node
 objects. The writer emits `fileType: "bg2e::scene"` and
-`version: { "major": 1, "minor": 0, "rev": 0 }`. The native reader requires the
+`version: { "major": 1, "minor": 1, "rev": 0 }`. The native reader requires the
 array, allows an absent `fileType`, rejects any other supplied `fileType`,
 and treats the version as informational. It attaches every top-level node
 to a synthetic root. A malformed top-level entry fails the document import.
@@ -24,6 +24,34 @@ through the existing scene importer.
 Both drawable component types write `priority` as a JSON number. Read it as
 an unsigned 32-bit integer (0 through 4294967295). An absent or invalid
 value leaves the default of 0 on a newly constructed component.
+
+### Node IDs and scene selections
+
+The writer includes a string `id` on every node. The optional document fields
+`mainCamera` and `mainPlayer` sit alongside `scene` and identify **nodes**,
+independently of their names and paths. A single node can supply both selections.
+A typed save writes the configured camera and initial player when their components
+are part of the output. Runtime overrides and simulation state stay in memory.
+
+| Input | Typed load behavior |
+| --- | --- |
+| Missing node `id` | Use the UUID generated when the node was created. |
+| Repeated node `id` | Warn and keep the first occurrence as the reference target. Each later node keeps its own fresh UUID. |
+| Missing `mainCamera` | Resolve the first enabled camera in depth-first order when needed. |
+| Invalid `mainCamera`, missing target, disabled branch or target without a camera | Warn and select the first enabled camera. Resolution fails if none exists. |
+| Missing `mainPlayer` | Automatically select the sole enabled player, if there is exactly one. |
+| Explicit `mainPlayer: null` | Start without a player, even if only one is available. |
+| Invalid `mainPlayer`, missing target or target without a controller | Warn and start without a player. |
+| Multiple player controllers on the target node | Use the first in component order. The inspector warns that behavior can be unpredictable. |
+
+References use a temporary map local to the file. The loader builds the graph
+before resolving either selection. It never searches later occurrences of a
+duplicate ID for a better match. Loading the same subtree twice produces distinct
+runtime UUIDs. The next typed save writes those UUIDs and the corresponding
+references. Raw JSON reads and writes preserve the input as supplied.
+
+A prefab without a camera can be imported as a subtree. Opening a document in
+Composer requires an enabled camera. See [Scene selection](../scene/Scene.md#camera-and-player-selection).
 
 ### Drawable owner
 
@@ -82,6 +110,7 @@ reports a recipe diagnostic while keeping available baked geometry.
 | `Collider` | `kind` (`Box`, `Sphere`, `Capsule`, `Cylinder`, `ConvexHull` or `TriangleMesh`), `size`, `radius`, `height`, `offset`, `rotation` in degrees, `friction`, `restitution` and optional `bakedSurface` |
 | `RigidBody` | `mode` (`Dynamic` or `Kinematic`), `useDensity`, `mass`, `density`, `friction`, `restitution`, `linearDamping`, `angularDamping`, `allowSleep`, `linearVelocity`, `angularVelocity` |
 | `CharacterController` | `maxSlopeDegrees`, `stepHeight`, `jumpSpeed` |
+| `PlayerController` | Common component fields only. Provides player selection and optional camera lookup. |
 | `FirstPersonController` | `speed`, `sensitivity`, `pitchLimit`, `jumpKey` (`Space`, `E` or `J`) |
 
 A generated `bakedSurface` stores `version` 1 and two strings. `positions` concatenates eight hexadecimal digits per binary32 coordinate bit pattern. `triangles` uses the same width per unsigned 32-bit vertex index. Each triple occupies 24 digits. The surface stays local to the node. Runtime handles, contact data and preview poses are transient. See the [codec](../../../lib/src/bg2e/scene/PhysicsComponents.cpp).
@@ -275,12 +304,13 @@ project/
   "fileType": "bg2e::scene",
   "version": {
     "major": 1,
-    "minor": 0,
+    "minor": 1,
     "rev": 0
   },
   "scene": [
     {
       "type": "Node",
+      "id": "432fe317-7e13-42cb-b026-b86ea9ef1e69",
       "name": "Example",
       "enabled": true,
       "steady": false,
@@ -288,6 +318,7 @@ project/
       "children": [
         {
           "type": "Node",
+          "id": "12d065e0-53fa-4a2d-b985-4d66245d1914",
           "name": "West chair",
           "enabled": true,
           "steady": false,

@@ -1,9 +1,18 @@
-# Scene text resources
+# Scene selection and text resources
 
 **Header:** `<bg2e/scene/Scene.hpp>` · **Namespace:** `bg2e::scene`
 
-For graph/camera/environment ownership see the [scene index](index.md). This page
-documents Scene's CPU font registry used by [TextComponent](TextComponent.md).
+See the [scene index](index.md) for graph ownership and the [scene format](../db/DrawableSceneFormat.md#node-ids-and-scene-selections) for JSON recovery rules.
+
+## Camera and player selection
+
+- `setMainCamera(camera)` selects a camera belonging to the scene. `configuredMainCamera()` returns the saved view. `updateCamera()` preserves a valid selection. A missing, detached or disabled camera triggers a depth-first search for the first enabled camera. If none exists, resolution throws.
+- `mainCamera()` returns the configured camera during editing. While `isSimulating()` is true it first asks the active player for a camera. No active player or a null result uses the configured view. A camera-less player can still control a character.
+- `players()` enumerates one controller per enabled player node. `setMainPlayer(player)` selects the owning node. `mainPlayer()` resolves the first controller on that node in component order. Keep different players on separate nodes. Multiple controllers on one node produce [compatibility warnings](ComponentIssues.md) and can make behavior unpredictable.
+- `setMainPlayer(nullptr)` explicitly selects no initial player. `resetMainPlayerSelection()` restores automatic selection of the sole enabled player. `hasPlayerSelection()` distinguishes explicit selection, including null, from automatic mode.
+- During playback `setActivePlayer(player)` switches input and camera control to an enabled player in the scene. `setActivePlayer(nullptr)` clears the runtime selection. Neither operation changes the saved selections. The [simulation delegate](../physics/index.md#simulation-shortcuts-and-cursor-control) activates an eligible initial player and clears it on stop.
+
+The scene holds weak references to the selected nodes. Renaming or reparenting a node within the graph preserves its identity. Replacing the controller on a selected node changes which component resolves. Stop playback before releasing or replacing the root.
 
 ## Text font registry
 

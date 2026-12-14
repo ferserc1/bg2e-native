@@ -501,6 +501,10 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                             _inputManager.mouseButtonUp(button, x, y);
                         }
                     }
+                    else if (InputDelegate::relativeMouseMode())
+                    {
+                        _inputManager.relativeMouseMove(event.motion.xrel, event.motion.yrel);
+                    }
                     else
                     {
                         _inputManager.mouseMove(x, y);

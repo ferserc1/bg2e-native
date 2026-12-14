@@ -19,6 +19,8 @@
 #pragma once
 
 #include <bg2e/draw/Drawable.hpp>
+#include <bg2e/draw/DrawableCache.hpp>
+#include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/BoundingBox.hpp>
 #include <bg2e/scene/Node.hpp>
@@ -71,6 +73,44 @@ inline void runDrawableResourceProbe(Engine& engine)
     auto settings = std::make_shared<base::Texture>();
     texture->load(settings, image);
     source->drawMaterial(0)->setTexture(TextureSlot::Albedo, texture);
+    struct Pixel final : base::ProceduralTextureGenerator {
+        Pixel() : ProceduralTextureGenerator(1, 1, 4)
+        {
+        }
+
+        uint8_t* generate() override
+        {
+            return new uint8_t[4]{40, 90, 150, 255};
+        }
+
+        std::string imageIdentifier() override
+        {
+            return "drawable-resource-probe-pixel";
+        }
+    };
+    auto procedural = std::make_shared<MaterialBase>(&engine);
+    procedural->materialAttributes().setAlbedoTexture(std::make_shared<base::Texture>(std::make_shared<Pixel>()));
+    procedural->setUseTextureCache(true);
+    procedural->updateTextures();
+    for (const auto& material : {source->drawMaterial(0), procedural})
+    {
+        const auto previous = material->useTextureCache();
+        const auto original = material->albedoTexture();
+        for (int pass = 0; pass < 3; ++pass)
+        {
+            material->setUseTextureCache(true);
+            auto preview = material->snapshot();
+            preview->setUseTextureCache(true);
+            preview->updateTextures();
+            material->setUseTextureCache(previous);
+            if (preview->albedoTexture()->image() != original->image() ||
+                preview->materialAttributes().albedoTexture() == material->materialAttributes().albedoTexture() ||
+                material->useTextureCache() != previous)
+            {
+                throw std::runtime_error("Material snapshot lost a non-file image or shared editable settings");
+            }
+        }
+    }
     const auto originalRaster = source->drawMesh();
     const auto originalTracing = source->rayTracingMeshes();
     source->setRayTracingEnabled(false); // Already-built geometry must still clone.
@@ -163,6 +203,39 @@ inline void runDrawableResourceProbe(Engine& engine)
     if (const auto cleared = component->clearDrawable(); !cleared.ok())
     {
         throw std::runtime_error("Could not clear the original drawable: " + cleared.message);
+    }
+    source->drawMaterial(0)->setTexture(TextureSlot::Albedo, texture);
+    source->drawMaterial(1)->setTexture(TextureSlot::Albedo, procedural->albedoTexture());
+    auto cache = engine.createDrawableCache();
+    auto registered = cache->registerProcedural(source, "drawable-resources-preview");
+    if (!registered)
+    {
+        throw std::runtime_error(registered.diagnostic.message);
+    }
+    for (int pass = 0; pass < 3; ++pass)
+    {
+        source->drawMaterial(0)->setUseTextureCache(true);
+        source->drawMaterial(1)->setUseTextureCache(true);
+        scene::DrawableInstanceComponent instance;
+        if (const auto bound = instance.setResource(*cache, registered.handle); !bound.ok())
+        {
+            throw std::runtime_error(bound.message);
+        }
+        instance.setMaterial(source->material(0), 0);
+        instance.setMaterial(source->material(1), 1);
+        instance.prepareResources(engine);
+        if (!instance.resourcesLoaded() || instance.drawMaterial(0)->albedoTexture()->image() != texture->image() ||
+            instance.drawMaterial(0)->albedoTexture()->sampler() == texture->sampler() ||
+            instance.drawMaterial(1)->albedoTexture()->base()->type() != base::Texture::TypeProcedural)
+        {
+            throw std::runtime_error("Instance lost its memory-backed or procedural texture");
+        }
+        source->drawMaterial(0)->setUseTextureCache(false);
+        source->drawMaterial(1)->setUseTextureCache(false);
+    }
+    if (!cache->unload(registered.handle))
+    {
+        throw std::runtime_error("A preview retained shared geometry after destruction");
     }
     source->cleanup();
     copy->cleanup();

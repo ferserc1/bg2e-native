@@ -41,4 +41,40 @@ bg2e::physics::BodyState dropSphere()
 }
 ```
 
+## Scene simulation
+
+Use `#include <bg2e/physics/SimulationDelegate.hpp>` for scene-driven playback. Given a loaded `std::shared_ptr<bg2e::scene::Scene>` named `scene`, register the delegate during application initialization.
+
+```cpp
+auto simulation = std::make_shared<bg2e::physics::SimulationDelegate>();
+simulation->start(scene);
+setSimulationDelegate(simulation);
+```
+
+The render loop advances the registered delegate before scene updates. The delegate also forwards input through the graph when the application has no custom input delegate. Forward viewport input and focus loss from a custom delegate to the simulation delegate exactly once. It invokes the scene input visitor. For manual stepping, call `simulation->update(seconds)` outside the registered render loop. Call `stop()` before replacing the scene root.
+
+Use [`Scene::setMainPlayer()`](../scene/Scene.md#camera-and-player-selection) for document selection and `Scene::setActivePlayer()` during playback. A null active player selects the configured camera. A player without a usable camera also uses that view. A character accepts domain-local XZ velocities through `setDesiredVelocity()`, a single jump request through `jump()` and cancellation through `stop()`.
+
 See the [CPU regression probe](../../../tests/physics/world.cpp), [architecture](../../architecture/physics.md) and [Composer walkthrough](../../apps/composer/simulation.md).
+
+## Simulation shortcuts and cursor control
+
+A standalone delegate starts without keyboard shortcuts. To opt in, configure local bindings before playback.
+
+```cpp
+using Key = bg2e::app::KeyEvent;
+simulation->setShortcuts({
+    .stop = {.key = Key::KeyEscape},
+    .releaseCursor = {.altModifier = true, .key = Key::KeyEscape}
+});
+```
+
+The graph receives the original input. During relative input, a modified shortcut with a competing plain-key action runs on key-down. The matching key-up does not fire either action again. Use `setShortcuts({})` to clear them. Composer registers these chords through its workspace actions once. Its stop action queues a workspace transition so preview cleanup happens at the frame boundary.
+
+Call `captureCursor()` or `releaseCursor()` on the running delegate. Both return a success flag. A component can call `setRelativeMouseMode(false)` when opening a menu and request capture again with `setRelativeMouseMode(true)`. During playback these requests use the same delegate. Override `mouseCaptureLost() noexcept` to clear held input without treating the window as unfocused.
+
+To temporarily show a menu, call `releaseIfNeeded()`. It remembers an existing capture. Repeated calls leave that decision intact. `mouseInputCaptured()` reports the current state and `captureSuspended()` reports a pending restoration. Call `restoreCapture()` on a viewport click or when the menu closes. It succeeds without taking capture if there is nothing to restore. Any subsequent explicit capture or release takes precedence, including an explicit release when the cursor is already free. The application decides which clicks should restore capture.
+
+### Component lifecycle
+
+Override `Component::simulationStarted()` and `Component::simulationStopped() noexcept` for per-session initialization and cleanup. The delegate selects the initial player before invoking start callbacks on enabled participants in traversal order. The active FPS requests capture at this point. The delegate does not impose a new capture policy after startup. Stop invokes callbacks in reverse order, including the participant that threw during a failed start. A cleanup callback must handle partial initialization. The delegate releases any remaining capture on exit.

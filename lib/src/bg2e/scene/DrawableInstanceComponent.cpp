@@ -34,6 +34,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -507,7 +508,35 @@ bool DrawableInstanceComponent::prepareResources(draw::Engine& engine) noexcept
         {
             auto material = i < _state->materials.size() ? _state->materials[i]->snapshot() :
                 std::make_shared<draw::MaterialBase>(&engine);
-            material->setMaterialAttributes(_state->submeshes[i].material);
+            const auto source = resource->drawMaterial(i);
+            material->setUseTextureCache(source->useTextureCache());
+            const auto& attributes = _state->submeshes[i].material;
+            material->setMaterialAttributes(attributes);
+            if (material->useTextureCache())
+            {
+                // A pathless GPU image has no file cache key. Borrow only the
+                // corresponding resource image, with an independent sampler.
+                for (size_t slot = 0; slot < std::size(TextureGetters); ++slot)
+                {
+                    const auto settings = (attributes.*TextureGetters[slot])();
+                    if (!settings || settings->type() != base::Texture::TypeFilesystem ||
+                        !settings->imageFilePath().empty())
+                    {
+                        continue;
+                    }
+                    const auto binding = static_cast<draw::TextureSlot>(slot);
+                    const auto original = source->texture(binding);
+                    if (!original || !original->base() || !original->base()->imageFilePath().empty() ||
+                        original->base()->type() != base::Texture::TypeFilesystem ||
+                        !(source->materialAttributes().*TextureGetters[slot])())
+                    {
+                        throw std::runtime_error("Missing in-memory image for instance material");
+                    }
+                    auto texture = std::make_shared<draw::Texture>(&engine);
+                    texture->load(settings, original->imageResource());
+                    material->setTexture(binding, std::move(texture));
+                }
+            }
             material->updateTextures(images);
             (void)draw::packMaterial(*material);
             materials.push_back(std::move(material));

@@ -212,7 +212,11 @@ class KeyEvent {
             }
         }
 
-        return KeyEvent(key);
+        KeyEvent result(key);
+        result._modifiers = e.key.keysym.mod;
+        result._native = true;
+        result._repeat = e.key.repeat != 0;
+        return result;
     }
 
     inline Key key() const
@@ -403,6 +407,12 @@ class KeyEvent {
 
   protected:
     Key _key;
+
+  private:
+    friend class Shortcuts;
+    uint16_t _modifiers = 0;
+    bool _native = false;
+    bool _repeat = false;
 };
 
 }

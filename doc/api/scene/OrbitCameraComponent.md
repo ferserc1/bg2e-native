@@ -4,6 +4,11 @@ Header `<bg2e/scene/OrbitCameraComponent.hpp>`. The controller normally
 handles scene input through `mouseButtonDown`, `mouseMove`, `mouseButtonUp`,
 `mouseWheel` and the keyboard callbacks.
 
+The scene graph delivers the same events to other listeners during playback.
+An orbit controller acts only when its node owns the effective camera or is
+an ancestor of that camera. Switching away cancels pending gestures. With a
+camera-less player the configured camera can still use orbit controls.
+
 A tool that owns pointer capture can delay navigation until it decides
 that a press is a drag. Forward the original press with
 `mouseButtonDown(button, pressX, pressY)`, route subsequent motion with

@@ -20,9 +20,20 @@
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/scene/Scene.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
 #include <stdexcept>
 
 namespace bg2e::scene {
+
+bool Component::setRelativeMouseMode(bool enabled)
+{
+    auto* owner = scene();
+    if (owner && owner->_simulation)
+    {
+        return enabled ? owner->_simulation->captureCursor() : owner->_simulation->releaseCursor();
+    }
+    return app::InputDelegate::setRelativeMouseMode(enabled);
+}
 
 void Component::setPriority(uint32_t newPriority)
 {

@@ -1,6 +1,6 @@
 # Physics implementation progress
 
-Current state — [step 08](step_08.md) is validated. [Step 09](step_09.md) awaits programmer confirmation of the [fresh-document walkthrough](../../doc/apps/composer/simulation.md#build-a-drop-test).
+Current state — [step 10](step_10.md) is awaiting validation of reference recovery and component warnings. The latest explicit capture request takes precedence.
 
 | Steps | Status | Programmer validation |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ Current state — [step 08](step_08.md) is validated. [Step 09](step_09.md) awai
 | 07 | Validated | The programmer reported passing tests and successful Composer checks. |
 | 08 | Validated | The programmer confirmed everything works after the sleeping table and fixture folder corrections. No separate platform matrix was supplied. |
 | 09 | Awaiting programmer validation | Documentation and source checks complete. Fresh-document walkthrough pending. |
+| 10 | Awaiting programmer validation | Inspector, preview and Option+Escape confirmed. Reference recovery and component warnings await verification. |
 
 ## 2026-12-12 — Step 01
 
@@ -165,8 +166,8 @@ The programmer confirmed the follow-up works correctly. Step 06 is complete. Ste
 ## 2026-12-12 — Step 07
 
 - physics/all.hpp and World.cpp add world-owned character handles, device-independent planar intent, jump edges, state queries and teleportation. Jolt CharacterVirtual remains private. The world refreshes contacts after preparing kinematic velocities, integrates gravity, uses walkable support for takeoff and retains platform motion in flight. ExtendedUpdate handles steps and slopes. Feet and up are domain-local.
-- CharacterControllerComponent.hpp, FirstPersonControllerComponent.hpp, scene/all.hpp, PhysicsComponents.cpp, ColliderGeometry.cpp and SceneResourceManager.cpp add editable settings, cloning, persistence and placement diagnostics. Composer SceneRetention, ComponentCommands and TransformInteractions use the existing history and preview paths. Use a node composition with one enabled first-person visitor. Other characters can run without input. The capsule must be centered above the feet and independent of camera pitch.
-- SimulationSession consumes the capsule without creating a duplicate static collider. Only the visitor camera is cloned when active because RendererDeferred chooses the first camera in traversal order. Transfers stage a new controller, rotate motion independently of input, project heading onto the destination horizontal plane, refresh support and preserve local +Y. SimulationBody and EditorUi add a rising platform, visitor transfer and teleport controls. AppDelegate, SimulationLifecycle and TransformInteractions reuse routed input and SDL relative motion. No public input API change.
+- CharacterControllerComponent.hpp, FirstPersonControllerComponent.hpp, scene/all.hpp, PhysicsComponents.cpp, ColliderGeometry.cpp and SceneResourceManager.cpp add editable settings, cloning, persistence and placement diagnostics. Composer SceneRetention, ComponentCommands and TransformInteractions use the existing history and preview paths. Step 10 extends this composition to multiple player nodes with one active player. Other characters can run without input. The capsule must be centered above the feet and independent of camera pitch.
+- SimulationSession consumes the capsule without creating a duplicate static collider. Step 10 supersedes the original visitor-only camera copy. All cameras are retained and RendererDeferred resolves the scene view every frame. Transfers stage a new controller, rotate motion independently of input, project heading onto the destination horizontal plane, refresh support and preserve local +Y. SimulationBody and EditorUi add a rising platform, visitor transfer and teleport controls. AppDelegate, SimulationLifecycle and TransformInteractions reuse routed input and SDL relative motion. No public input API change.
 - Extended the registered physics_world probe in tests/physics/world.cpp. locomotion covers falling, jump gating, edge consumption, steps, a steep slope and teleport. characterPlatform checks horizontal and vertical support velocity and takeoff. visitorSession covers invalid composition, registration, persistence, isolated camera selection, diagonal speed, pitch, multi-tick look, transfer, input clearing, teleport, queued jump and authored poses.
 - No CMake edits or new targets. Regenerate the tests-enabled Xcode project to include both new headers in the engine file list. No new compilation units. Source review and whitespace checks only. The programmer runs configuration, builds, tests and interactive checks. Resolve any failures here before starting step 08.
 
@@ -179,7 +180,7 @@ ctest --test-dir build-tests -C Debug -R '^(app_workspace_transition|draw_compos
 ```
 
 1. In Scene create a floor with its top at Y = 0. Under Physics Domain add a direct child named Visitor at Y = 0.05, with unit scale and yaw only. Add Character Controller, First Person Controller and a Capsule Collider with radius 0.3 m, height 1.8 m and offset (0, 0.9, 0). Add a Camera child at (0, 1.6, 0) with a perspective projection. Check diagnostics for a second collider or a rigid body, then undo. Change the jump key, undo and redo, save and reopen.
-2. Enter Simulation and click the viewport. Walk diagonally through a doorway with WASD while looking up. Check normalized speed, pitch limits and steps of 0.18 m in both directions. Try a steep ramp. Jump with Space, E or J as configured. Holding the key must not repeat jumps. Switch focus while holding W and recapture with the key released.
+2. Enter Simulation with the FPS active. Walk diagonally through a doorway with WASD while looking up. Check normalized speed, pitch limits and steps of 0.18 m in both directions. Try a steep ramp. Jump with Space, E or J as configured. Holding the key must not repeat jumps. Switch focus while holding W and recapture with the key released.
 3. Right-click to release the mouse. In Preview controls move or raise a kinematic platform under the visitor, recapture and jump during ascent. Check carry, landing and stepping off without reparenting. Teleport up and transfer to a second yawed domain with a floor. Expect continuous position on transfer and support from the new floor only.
 4. Stop with Escape or the toolbar. Check cursor, camera, transforms, authored settings, save identity and redo history. Repeat entry to check for stale input.
 
@@ -267,3 +268,20 @@ ctest --test-dir build-tests -C Debug -R '^(physics_world|geobuild_volume_public
 ```
 
 Next action for the programmer is to follow the walkthrough from New Scene through edit, save, undo, Simulation, Stop and folder reopen. Verify the cube settles, the original view, selection, pose, redo and save identity return on Stop and the saved outputs reopen. Check visitor controls with the documented hierarchy. Report discrepancies with platform, configuration and backend. Keep step 09 pending until the programmer confirms the walkthrough.
+
+## 2026-12-14 — Step 10
+
+The programmer confirmed the previous Composer build, scene loading, simulation exit, inspector selection and history. One 500 MB scene used less than 10 MB of additional memory during preview. The programmer confirmed Option+Escape releases the cursor on macOS. Memory measurements remain manual.
+
+- Scene loading keeps the first file ID mapping, warns on duplicates and saves distinct UUIDs. Invalid camera references fall back to the first enabled camera. Invalid player references select no player. Multiple controllers on one node produce inspector warnings and the first controller in component order wins. The registered draw_composer_schema test covers these cases.
+- Node and PlayerControllerComponent cache the first usable camera and invalidate the result on graph changes. The physics probe covers changing projections, detached views, repeated standalone NPC sessions and simultaneous graph listeners.
+- MaterialBase and DrawableInstanceComponent handle pathless GPU images during sampler changes and instance preparation. The device probe exercises memory-backed and procedural textures, independent settings and repeated instance disposal.
+- SimulationDelegate handles configurable local shortcuts and conditional cursor suspension. The active FPS requests capture in simulationStarted() and on subsequent activation. Composer resumes a suspended capture on a viewport click. Tests cover start failure cleanup, SDL modifier masks, conditional restoration, and explicit component overrides.
+- Composer registers Release Cursor and Stop Simulation through actions/Simulation.cpp. It forwards input once to the delegate and keeps workspace transitions at the frame boundary. Modified chords with a plain-key counterpart survive early modifier release.
+- The programmer authorized the input and simulation changes. No CMake edits or new targets. Source checks only. Rebuild the existing bg2e_composer, draw_composer_schema, scene_component_issues, physics_world, app_workspace_shortcuts, test_window_probes and test_device_probes targets. Run the existing tests in the configured build tree.
+
+```sh
+ctest --test-dir build-tests -C Debug -R '^(physics_world|app_workspace_shortcuts|draw_editor_tools|draw_drawable_resources|draw_composer_schema|scene_component_issues)$' --output-on-failure
+```
+
+In Composer enter Simulation with an FPS. Confirm immediate capture, walk and release the cursor with Alt+Escape (Option+Escape on macOS) while holding W. Check menu access, stopped movement and continued physics. Try releasing the modifier first, switching players, losing focus, clicking to resume and pressing plain Escape to restore the editor. Repeat without a player and verify orbit input and a visible cursor.

@@ -24,27 +24,38 @@
 #include <bg2e/scene/LightComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/TransformComponent.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
+#include <bg2e/manipulation/GizmoComponent.hpp>
+#include <bg2e/manipulation/SelectableComponent.hpp>
 #include <chrono>
+#include <stdexcept>
+#include <typeinfo>
 
 namespace bg2e_composer {
 namespace {
-// Capture only evaluated rendering inputs. Controllers and procedural component
-// updates must not modify the snapshot during rendering.
+// Both snapshots share evaluated geometry. Only playback copies behavior.
 std::shared_ptr<bg2e::scene::Node> copyEvaluatedNode(
     const std::shared_ptr<bg2e::scene::Node>& source,
     std::unordered_map<bg2e::scene::Node*, std::shared_ptr<bg2e::scene::Node>>& nodes,
-    std::string& warnings)
+    std::string& warnings, bool simulation)
 {
     auto copy = std::make_shared<bg2e::scene::Node>(source->name());
     nodes.emplace(source.get(), copy);
     copy->setDisabled(source->disabled());
-    if (source->disabled())
+    copy->setSteady(source->steady());
+    if (!simulation && source->disabled())
     {
         return copy;
     }
-    if (source->transform())
+    if (!simulation && source->transform())
     {
         copy->addComponent(std::make_shared<bg2e::scene::TransformComponent>(source->transform()->matrix()));
+    }
+    if (auto* owner = source->drawable(); simulation && owner && owner->isSceneGeometry() &&
+        !owner->resourceHandle().valid() && owner->resourcesLoaded())
+    {
+        // Bind an existing realization to its scene cache before borrowing it.
+        owner->loadResources(*owner->drawEngine());
     }
     if (auto* instance = source->drawableInstance())
     {
@@ -87,7 +98,7 @@ std::shared_ptr<bg2e::scene::Node> copyEvaluatedNode(
         }
         copy->addComponent(std::move(instance));
     }
-    else if (auto* component = source->drawableRender())
+    else if (auto* component = source->drawableRender(); !simulation && component)
     {
         auto drawable = component->drawable();
         auto* text = dynamic_cast<bg2e::scene::TextComponent*>(component);
@@ -95,6 +106,32 @@ std::shared_ptr<bg2e::scene::Node> copyEvaluatedNode(
         {
             copy->addComponent(std::make_shared<bg2e::scene::DrawableComponent>(drawable->clone()));
         }
+    }
+    if (simulation)
+    {
+        for (const auto& component : source->orderedComponents())
+        {
+            // The renderable above is the evaluated output of any geometry builder.
+            if (component.get() == source->drawableInstance() ||
+                (component.get() == source->drawable() && copy->drawableInstance()) ||
+                dynamic_cast<bg2e::scene::GeometryBuilderComponent*>(component.get()) ||
+                dynamic_cast<bg2e::manipulation::GizmoComponent*>(component.get()) ||
+                dynamic_cast<bg2e::manipulation::SelectableComponent*>(component.get()))
+            {
+                continue;
+            }
+            auto cloned = component->clone();
+            const auto* original = component.get();
+            const auto* replica = cloned.get();
+            if (!replica || replica == original || replica->ownerNode() || typeid(*replica) != typeid(*original))
+            {
+                throw std::invalid_argument("Cannot isolate component: " + component->typeName());
+            }
+            cloned->setPriority(component->priority());
+            cloned->setIgnoreSerialization(component->ignoreSerialization());
+            copy->addComponent(std::move(cloned));
+        }
+        return copy;
     }
     if (auto* light = source->light())
     {
@@ -109,7 +146,8 @@ std::shared_ptr<bg2e::scene::Node> copyEvaluatedNode(
 
 }
 
-EvaluatedSceneSnapshot::EvaluatedSceneSnapshot(Node source) : sourceRoot(std::move(source))
+EvaluatedSceneSnapshot::EvaluatedSceneSnapshot(Node source, bool simulation)
+    : sourceRoot(std::move(source)), _simulation(simulation)
 {
     pending.emplace_back(sourceRoot, nullptr);
 }
@@ -125,12 +163,12 @@ bool EvaluatedSceneSnapshot::advance()
     {
         auto [source, parent] = std::move(pending.back());
         pending.pop_back();
-        auto copy = copyEvaluatedNode(source, nodes, warnings);
+        auto copy = copyEvaluatedNode(source, nodes, warnings, _simulation);
         if (parent)
         {
             parent->addChild(copy);
         }
-        if (!source->disabled())
+        if (_simulation || !source->disabled())
         {
             const auto& children = source->children();
             for (auto it = children.rbegin(); it != children.rend(); ++it)

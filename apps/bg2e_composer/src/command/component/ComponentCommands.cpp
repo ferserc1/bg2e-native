@@ -176,7 +176,7 @@ EditMembership::EditMembership(std::shared_ptr<StageScene> stage,
         const bool physicsEdit = dynamic_cast<const bg2e::scene::ColliderComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::RigidBodyComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::CharacterControllerComponent*>(changed) ||
-            dynamic_cast<const bg2e::scene::FirstPersonControllerComponent*>(changed) ||
+            dynamic_cast<const bg2e::scene::PlayerControllerComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::PhysicsDomainComponent*>(changed);
         for (const auto& component : owner->orderedComponents())
         {

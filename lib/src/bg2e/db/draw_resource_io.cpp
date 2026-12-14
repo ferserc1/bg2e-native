@@ -21,6 +21,8 @@
 #include <bg2e/db/image.hpp>
 #include <bg2e/draw/MaterialBase.hpp>
 #include <bg2e/scene/ChainJoint.hpp>
+#include <bg2e/scene/Scene.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/utils/MaterialSerializer.hpp>
@@ -55,13 +57,25 @@ void warn(SceneSaveReport& report, const std::string& message)
 
 using Representations = std::map<const scene::Component*, std::shared_ptr<json::JsonNode>>;
 
+struct SceneReferences {
+    std::set<std::string> identifiers;
+    std::string mainCamera;
+    scene::PlayerControllerComponent* selectedPlayer = nullptr;
+    std::string mainPlayer;
+};
+
 // Keep custom component serializers authoritative, but isolate their failures
 // so one broken resource cannot discard unrelated nodes and authored edits.
 std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
     const std::filesystem::path& base, scene::SceneSaveProgress* progress, SceneSaveReport& report,
-    const Representations* overrides = nullptr)
+    const Representations* overrides, SceneReferences& references, bool enabled)
 {
     using namespace json;
+    enabled = enabled && node.enabled();
+    if (!references.identifiers.insert(node.identifier()).second)
+    {
+        throw std::invalid_argument("Duplicate scene node ID: " + node.identifier());
+    }
     if (progress)
     {
         if (progress->callback)
@@ -93,6 +107,18 @@ std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
                 throw std::runtime_error("Component serializer returned no object");
             }
             components.push_back(value);
+            if (component.get() == references.selectedPlayer)
+            {
+                references.mainPlayer = node.identifier();
+            }
+            if (enabled && references.mainCamera.empty() && component.get() == node.camera())
+            {
+                auto* owner = node.scene();
+                if (!owner || owner->configuredMainCamera() == component.get())
+                {
+                    references.mainCamera = node.identifier();
+                }
+            }
         }
         catch (const std::exception& error)
         {
@@ -106,9 +132,9 @@ std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
     JsonList children;
     for (const auto& child : node.children())
     {
-        children.push_back(serializeRecoverable(*child, base, progress, report, overrides));
+        children.push_back(serializeRecoverable(*child, base, progress, report, overrides, references, enabled));
     }
-    return JSON(JsonObject{{"type", JSON("Node")}, {"name", JSON(node.name())},
+    return JSON(JsonObject{{"type", JSON("Node")}, {"id", JSON(node.identifier())}, {"name", JSON(node.name())},
         {"enabled", JSON(node.enabled())}, {"steady", JSON(node.steady())},
         {"components", JSON(components)}, {"children", JSON(children)}});
 }
@@ -130,10 +156,30 @@ std::shared_ptr<json::JsonNode> sceneDocument(scene::Node& root,
     };
     progress.total = count(count, root);
     using namespace json;
-    auto representation = serializeRecoverable(root, base, callback ? &progress : nullptr, report, overrides);
-    return JSON(JsonObject{{"fileType", JSON("bg2e::scene")},
-        {"version", JSON(JsonObject{{"major", JSON(1)}, {"minor", JSON(0)}, {"rev", JSON(0)}})},
+    SceneReferences references;
+    auto* owner = root.scene();
+    if (owner)
+    {
+        references.selectedPlayer = owner->mainPlayer();
+    }
+    auto representation = serializeRecoverable(root, base, callback ? &progress : nullptr, report,
+        overrides, references, true);
+    auto document = JSON(JsonObject{{"fileType", JSON("bg2e::scene")},
+        {"version", JSON(JsonObject{{"major", JSON(1)}, {"minor", JSON(1)}, {"rev", JSON(0)}})},
         {"scene", JSON(JsonList{representation})}});
+    if (!references.mainCamera.empty())
+    {
+        document->objectValue()["mainCamera"] = JSON(references.mainCamera);
+    }
+    if (!references.mainPlayer.empty())
+    {
+        document->objectValue()["mainPlayer"] = JSON(references.mainPlayer);
+    }
+    else if (owner && owner->hasPlayerSelection() && !references.selectedPlayer)
+    {
+        document->objectValue()["mainPlayer"] = std::make_shared<JsonNode>();
+    }
+    return document;
 }
 
 // Stage every output, install dependencies before the main document, and retain

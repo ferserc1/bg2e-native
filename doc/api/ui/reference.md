@@ -243,7 +243,7 @@ separate licensing terms. [Official GNU GPLv3 text](https://www.gnu.org/licenses
 | `activeSlot()`, `activeWorkspace()` | Read the current bit and layout pointer. |
 | `registerActions(actions, separator)` | Register a validated batch of immutable shared or scoped actions. |
 | `configureToolbar(slot, toolbar, layout[, preferencesPath])` | Project a slot's action catalog, menu and saved or default layout onto a fresh toolbar. |
-| `bindShortcuts(shortcuts)` | Install active-slot key release dispatch for the current catalog. |
+| `bindShortcuts(shortcuts)` | Install active-slot [shortcut dispatch](WorkspaceCollection.md#projection-and-shortcut-binding) for the current catalog. |
 
 ### `Menu` / `MenuItem`
 

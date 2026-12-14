@@ -52,6 +52,8 @@ class EditorUi final : public bg2e::ui::UserInterfaceDelegate, public std::enabl
   private:
     friend class actions::ActionRegistry;
 
+    void releaseSimulationCursor();
+
     std::weak_ptr<AppDelegate> _delegate;
     std::shared_ptr<workspaces::common::SettingsWindows> _settings;
     std::shared_ptr<workspaces::scene::SceneWorkspace> _scene;

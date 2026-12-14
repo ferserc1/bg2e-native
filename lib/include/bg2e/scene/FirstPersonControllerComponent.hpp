@@ -19,11 +19,12 @@
 #pragma once
 
 #include <bg2e/physics/all.hpp>
-#include <bg2e/scene/Component.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
+#include <unordered_set>
 
 namespace bg2e::scene {
 
-class BG2E_API FirstPersonControllerComponent final : public Component {
+class BG2E_API FirstPersonControllerComponent final : public PlayerControllerComponent {
 public:
     BG2E_COMPONENT_TYPE_NAME("FirstPersonController");
 
@@ -43,6 +44,23 @@ public:
     void setSettings(const Settings& settings);
 
     Node* eyes() const;
+    void applyInput(glm::vec2 axes, glm::vec2 mouseDelta, bool jump);
+    void simulationStarted() override;
+    void simulationStopped() noexcept override;
+    void activated() override;
+    void deactivated() noexcept override;
+
+    bool usesRelativeMouse() const override
+    {
+        return true;
+    }
+    void mouseCaptureLost() noexcept override;
+
+    void keyDown(const app::KeyEvent& event) override;
+    void keyUp(const app::KeyEvent& event) override;
+    void relativeMouseMove(int dx, int dy) override;
+    void focusLost() override;
+
     void collectDependencyIssues(const ComponentValidationContext& context,
         std::vector<ComponentIssue>& issues) const override;
 
@@ -52,7 +70,12 @@ public:
     std::shared_ptr<json::JsonNode> serializeReferences(const std::filesystem::path& base) override;
 
 private:
+    void updateMovement(bool jump, glm::vec2 mouseDelta = glm::vec2(0));
+    void clearMovement() noexcept;
+
     Settings _settings;
+    bool _started = false;
+    std::unordered_set<app::KeyEvent::Key> _keys;
 };
 
 }

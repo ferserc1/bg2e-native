@@ -22,6 +22,31 @@
 
 namespace bg2e_composer::command::scene {
 
+class SetSceneChoice final : public bg2e::app::Command {
+  public:
+    SetSceneChoice(std::weak_ptr<bg2e::scene::Node> root, std::weak_ptr<bg2e::scene::Node> target, SceneChoice choice);
+
+    const bg2e::app::CommandInfo& info() const noexcept override;
+    bg2e::app::CommandMemory memory() const override;
+
+    bg2e::app::CommandResult execute() noexcept override;
+    bg2e::app::CommandResult undo() noexcept override;
+    bg2e::app::CommandResult redo() noexcept override;
+
+  private:
+    struct Selection {
+        SceneChoice choice;
+        std::weak_ptr<bg2e::scene::Node> node;
+    };
+    std::weak_ptr<bg2e::scene::Node> _root;
+    Selection _before{SceneChoice::AutomaticPlayer, {}};
+    Selection _after;
+    bool _captured = false;
+    bg2e::app::CommandInfo _info;
+
+    bg2e::app::CommandResult apply(const Selection& selection, bool capture) noexcept;
+};
+
 class RenameNode final : public bg2e::app::Command {
   public:
     RenameNode(std::weak_ptr<bg2e::scene::Node> target, std::string name);

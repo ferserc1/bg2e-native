@@ -20,6 +20,7 @@
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/Scene.hpp>
 #include <bg2e/app/Mouse.hpp>
 #include <bg2e/math/tools.hpp>
 #include <bg2e/geo/AABoundingBox.hpp>
@@ -210,8 +211,32 @@ void OrbitCameraComponent::resizeViewport(const math::Viewport& vp)
     _viewportHeight = static_cast<uint32_t>(vp.height);
 }
 
+namespace {
+bool controlsView(Node* owner)
+{
+    auto* scene = owner ? owner->scene() : nullptr;
+    if (!scene)
+    {
+        return true;
+    }
+    for (auto* node = scene->mainCamera()->ownerNode(); node; node = node->parent())
+    {
+        if (owner == node)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+}
+
 void OrbitCameraComponent::update(float delta)
 {
+    if (!controlsView(ownerNode()))
+    {
+        cancelInput();
+        return;
+    }
     auto transform = ownerNode()->transform();
 
     if (transform && _enabled)
@@ -318,7 +343,7 @@ void OrbitCameraComponent::update(float delta)
 
 void OrbitCameraComponent::mouseButtonDown(int /*button*/, int x, int y)
 {
-    if (!_enabled)
+    if (!_enabled || !controlsView(ownerNode()))
     {
         return;
     }
@@ -328,7 +353,7 @@ void OrbitCameraComponent::mouseButtonDown(int /*button*/, int x, int y)
 
 void OrbitCameraComponent::mouseButtonUp(int /*button*/, int /*x*/, int /*y*/)
 {
-    if (!_enabled)
+    if (!_enabled || !controlsView(ownerNode()))
     {
         return;
     }
@@ -365,7 +390,7 @@ void OrbitCameraComponent::moveCapturedButton(int button, int x, int y)
 
 void OrbitCameraComponent::movePointer(int x, int y, OrbitAction action)
 {
-    if (!_enabled)
+    if (!_enabled || !controlsView(ownerNode()))
     {
         return;
     }
@@ -419,7 +444,7 @@ void OrbitCameraComponent::movePointer(int x, int y, OrbitAction action)
 
 void OrbitCameraComponent::mouseWheel(int /*deltaX*/, int deltaY)
 {
-    if (!_enabled)
+    if (!_enabled || !controlsView(ownerNode()))
     {
         return;
     }
@@ -429,7 +454,7 @@ void OrbitCameraComponent::mouseWheel(int /*deltaX*/, int deltaY)
 
 void OrbitCameraComponent::keyDown(const app::KeyEvent& event)
 {
-    if (!_enabled)
+    if (!_enabled || !controlsView(ownerNode()))
     {
         return;
     }

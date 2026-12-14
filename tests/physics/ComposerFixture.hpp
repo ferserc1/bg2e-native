@@ -186,7 +186,7 @@ inline void simulate(const std::shared_ptr<Node>& stageRoot, StageScene& stage)
         session.raisePlatform(*elevator);
         ticks(60);
         verify(std::abs(visitor->transform()->translation().y - 1.2f) < 0.08f, "Visitor did not ride elevator");
-        session.visitorInput({0, 0}, {15, -12}, true);
+        visitor->getComponent<bg2e::scene::FirstPersonControllerComponent>()->applyInput({0, 0}, {15, -12}, true);
         ticks(25);
         verify(visitor->transform()->translation().y > 2.6f, "Visitor missed ascending jump");
         ticks(100);

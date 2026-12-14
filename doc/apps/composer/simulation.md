@@ -14,24 +14,34 @@ Use a disposable document. Simulation plays a temporary copy. **Stop Simulation*
 
 To test a rejected start, scale Room to 2. Simulation should report a frame error and leave the document available for correction. Undo the scale change.
 
+## Opening an existing scene
+
+Composer uses the saved camera and player references. If the camera reference is broken, the loader warns and uses the first enabled camera. If none exists, use Import to add the prefab to an existing scene. An invalid player reference produces a warning and leaves the initial player unset. With duplicate IDs the first node keeps the file reference. Review the inspector selections and save to write unique IDs. See the [recovery rules](../../api/db/DrawableSceneFormat.md#node-ids-and-scene-selections).
+
 ## Walk and jump
 
 Under Room create a group called Visitor at (0, 0.05, 3) with unit scale and no rotation. Add both controllers to **Visitor**. **Character Controller** resolves motion and ground support. **First Person Controller** reads walking and look settings. Add a **Collider** to Visitor, choose **Capsule**, radius 0.3 m, total height 1.8 m and offset (0, 0.9, 0). The root is at the feet.
 
-Use **Create Node > Camera** and place the camera directly under Visitor at (0, 1.6, 0) with a perspective projection and identity rotation. Keep the capsule outside the camera branch. Use only one enabled first-person visitor. Enter Simulation again.
+In the Scene inspector, select a camera node and choose **Set as main camera** to change the saved editor view. Select a controller node and use **Set as main player** or **Start without a player** to choose the initial input target. These commands participate in undo and redo. An active player override during preview lasts only for that session.
+
+Use separate nodes for different players. Multiple player controllers on the same node cause an inspector warning. The first controller in component order wins and behavior can be unpredictable. A Character Controller and a First Person Controller on the same node are a valid pair.
+
+A player can use the scene camera without owning a camera. For a first-person view, use **Create Node > Camera** and place the camera directly under Visitor at (0, 1.6, 0) with a perspective projection and identity rotation. Keep the capsule outside the camera branch. Enter Simulation again. Use **Active player** to switch between enabled players or select **No player** for the configured scene camera.
 
 | Input | Expected result |
 | --- | --- |
-| Left-click in the viewport | Capture relative mouse input. |
+| Start or activate the FPS | The active FPS requests relative mouse input. |
+| Left-click in the viewport | Restore capture only if Composer temporarily released it. |
 | Mouse | Turn the root and pitch the eye camera within its limit. |
 | W, A, S, D | Walk forward (initially −Z), left, back and right. Diagonals keep the same speed. |
 | Space | Jump from walkable support. Release and press again for another jump after landing. The inspector also offers E and J. |
-| Right-click | Release capture to operate **Preview controls** while simulation continues. |
+| Option+Escape (macOS), Alt+Escape (other platforms) | **Simulation > Release Cursor** keeps playback and the current player active. |
+| Right-click | Release the FPS cursor while simulation continues. |
 | Escape | Stop and return to Scene. |
 
 Back in Scene, change **Walk speed**, undo and redo, then repeat playback with an unsaved change. Stop should preserve that edit and its dirty status. See [character setup](../../api/scene/CharacterControllerComponent.md) and [eye camera requirements](../../api/scene/FirstPersonControllerComponent.md).
 
-The [input routing](../../../apps/bg2e_composer/src/AppDelegate.cpp) uses existing engine events and [relative mouse capture](../../../apps/bg2e_composer/src/SimulationLifecycle.cpp). Losing window focus releases capture and clears held input. Click in the viewport again to resume walking.
+The [input routing](../../../apps/bg2e_composer/src/AppDelegate.cpp) sends viewport events to the scene graph. The [simulation delegate](../../../lib/src/bg2e/physics/SimulationDelegate.cpp) remembers whether the cursor was captured when Composer temporarily released it. A later explicit request by a component supersedes that decision. Losing focus suspends capture and clears held input. Click the viewport again to resume walking. A scene that starts with a free cursor keeps it free when you click.
 
 ## Workshop fixture
 

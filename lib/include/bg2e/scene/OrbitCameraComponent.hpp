@@ -305,6 +305,10 @@ class BG2E_API OrbitCameraComponent : public Component {
 
     // Clear held input without replacing the controller or resetting its pose.
     void cancelInput();
+    void focusLost() override
+    {
+        cancelInput();
+    }
 
     void reset();
     void centerOnTarget(bg2e::scene::Node* target);

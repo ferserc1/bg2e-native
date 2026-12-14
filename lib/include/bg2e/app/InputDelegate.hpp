@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <bg2e/common.hpp>
 #include <bg2e/app/KeyEvent.hpp>
 
 #include <filesystem>
@@ -48,6 +49,13 @@ class InputDelegate {
         return false;
     }
 
+    static BG2E_API bool setRelativeMouseMode(bool enabled);
+    static BG2E_API bool relativeMouseMode();
+
+    virtual void relativeMouseMove(int /* dx */, int /* dy */)
+    {
+    }
+
     virtual void mouseMove([[maybe_unused]] int x, [[maybe_unused]] int y)
     {
     }
@@ -67,6 +75,10 @@ class InputDelegate {
     virtual void fileDropped([[maybe_unused]] const std::filesystem::path&)
     {
     }
+
+  protected:
+    // Successful requests include an explicit release of an already free cursor.
+    static BG2E_API uint64_t relativeMouseRevision();
 };
 
 }

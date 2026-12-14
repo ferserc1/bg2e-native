@@ -5,7 +5,7 @@ For the on-disk owner and instance component schemas, see the
 
 Headers: `<bg2e/scene/Scene.hpp>`, `<bg2e/scene/Node.hpp>`, `<bg2e/scene/Component.hpp>` and `<bg2e/scene/ComponentFactoryRegistry.hpp>`. Scene parsing is graphics-free; resource realization accepts an explicit draw Engine. Production Engine overloads, scene native Drawables and scene::vk bindings are removed.
 
-`Scene::releaseSceneRoot()` transfers the complete shared root, clears its Scene back-pointer/caches and leaves `rootNode()` null. Consumers may unwrap one synthetic single-root level; preserve multi-root containers. `Node::getComponent<T>()` prefers exact type then compatible subclass. `Node::clone()` rejects null, shared, already-owned or sliced component clones. Mutable draw geometry/material realizations and camera projections must remain independent; custom component/projection subclasses override clone with their concrete type.
+`Scene::releaseSceneRoot()` transfers the complete shared root, clears its Scene back-pointer/caches and leaves `rootNode()` null. Consumers may unwrap one synthetic single-root level; preserve multi-root containers. `Node::getComponent<T>()` normally prefers an exact type, then a compatible subclass. For `PlayerControllerComponent` the first compatible controller in component order wins. `Node::clone()` rejects null, shared, already-owned or sliced component clones. Mutable draw geometry/material realizations and camera projections must remain independent; custom component/projection subclasses override clone with their concrete type.
 
 Custom schema factories construct detached instances with the registered typeName. Implement graphics-free `deserialize`/`serializeReferences` and separate `loadResources(draw::Engine&, progress)`. Unknown/unregistered types and invalid nonobject entries warn/skip; registered parser/resource errors remain distinct. Typed saves omit skipped data; raw document IO preserves unknown JSON. See [schema/reference IO](../db/SceneReferences.md) and [complete resource IO](../db/DrawResourceIO.md).
 
@@ -13,14 +13,19 @@ Custom schema factories construct detached instances with the registered typeNam
 
 Applications own dirty state, history/bake invalidation and document/job identities. Queue mutations at stopped boundaries and validate membership when they execute. Graph primitives do not supply Composer's camera restrictions, worker services or batch transactions. See [safe updates](../../safe_update_scene.md) and [Composer](../../apps/draw_composer.md).
 
+## Node identity and view selection
+
+`Node::identifier()` returns a read-only UUID for the node lifetime. Cloning assigns new UUIDs throughout the copied subtree. See [selection and camera fallback](Scene.md#camera-and-player-selection) and [file-local references](../db/DrawableSceneFormat.md#node-ids-and-scene-selections).
+
 ## Physics components
 
-These registered components support detached cloning, reference serialization and dependency diagnostics. Use `collectDependencyIssues` to check placement after assembling the tree. The four components with nested `Settings` expose `const Settings& settings() const` and `void setSettings(const Settings& settings)`. Copy the settings, edit the copy and submit it together. Invalid values raise `std::invalid_argument`. See the [implementation](../../../lib/src/bg2e/scene/PhysicsComponents.cpp), [schema](../db/DrawableSceneFormat.md#physics-components) and [CPU runtime](../physics/index.md).
+These registered components support detached cloning, reference serialization and dependency diagnostics. Use `validateNodeComponents()` to collect both placement and compatibility diagnostics after assembling the tree. The four components with nested `Settings` expose `const Settings& settings() const` and `void setSettings(const Settings& settings)`. Copy the settings, edit the copy and submit it together. Invalid values raise `std::invalid_argument`. See the [implementation](../../../lib/src/bg2e/scene/PhysicsComponents.cpp), [schema](../db/DrawableSceneFormat.md#physics-components) and [CPU runtime](../physics/index.md).
 
 - [PhysicsDomainComponent](PhysicsDomainComponent.md) establishes the local frame.
 - [ColliderComponent](ColliderComponent.md) supplies a collision piece.
 - [RigidBodyComponent](RigidBodyComponent.md) groups pieces and specifies motion.
 - [CharacterControllerComponent](CharacterControllerComponent.md) resolves the walking capsule.
+- [PlayerControllerComponent](Scene.md#camera-and-player-selection) provides activation and optional camera lookup.
 - [FirstPersonControllerComponent](FirstPersonControllerComponent.md) configures visitor input and eye placement.
 
 ## Geometry builders and captured camera input

@@ -32,7 +32,7 @@ a private builder draft through the same viewport. Start with
 published owner. See the [Volume workflow](composer/volume.md) and
 [workspace architecture](../architecture/workspaces.md).
 
-**Simulation** runs a disposable copy. Use **Window > Workspace > Simulation** to enter and **Escape** to stop. See the [drop test, first-person controls and workshop fixture](composer/simulation.md). Configure [collider outlines](../api/ui/Settings_Windows.md#collider-outlines) in **Window > Settings > User Interface**. They disappear during playback.
+**Simulation** runs a disposable copy. Use **Window > Workspace > Simulation** to enter and **Escape** to stop. **Simulation > Release Cursor** (Option+Escape on macOS, Alt+Escape elsewhere) temporarily releases an existing capture. Click the viewport to resume it. See the [drop test, first-person controls and workshop fixture](composer/simulation.md). Configure [collider outlines](../api/ui/Settings_Windows.md#collider-outlines) in **Window > Settings > User Interface**. They disappear during playback.
 
 Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup.
 It resolves `<documents>` through `PlatformTools::documentsPath()`, which falls
@@ -133,7 +133,7 @@ warning and suggested solution in its section. For example, adding **Text** to
 a node with **Drawable** keeps both components. Expand **Text** to see the
 overlap warning. Move the text to a child node to resolve it.
 
-Shift-click extends selection in the hierarchy, viewport and submesh list. Structural actions use the primary node. Drag reparenting preserves the local transform. A removed Transform is not silently recreated by tools. Scene edits require at least one enabled camera and at most eight enabled authored lights. Only the active camera's authored orbit controller receives viewport input; static cameras still render. Framing and viewpoint analysis require supported controller/parent transforms and report unsupported cases. Floor/fill fixtures start disabled and are excluded from authored output.
+Shift-click extends selection in the hierarchy, viewport and submesh list. Structural actions use the primary node. Drag reparenting preserves the local transform. A removed Transform is not silently recreated by tools. Scene edits require at least one enabled camera and at most eight enabled authored lights. The scene graph delivers viewport input to enabled components. Orbit controls act only on the current view. Use **Set as main camera**, **Set as main player** or **Start without a player** in the inspector to edit the saved selections. The runtime **Active player** choice lasts for the preview. Framing and viewpoint analysis require supported controller/parent transforms and report unsupported cases. Floor/fill fixtures start disabled and are excluded from authored output.
 
 On fresh Open, the first enabled depth-first Environment is selected. Later additions cannot replace a valid active component. Removing it restores renderer defaults without promoting previously ignored components; a newly eligible component can fill an empty selection. Select the active node to edit procedural RGB, assign floating-point `.hdr`/`.exr`, or Clear its HDR reference. Stored colors survive HDR assignment and become visible after clearing. Browse cancellation preserves the path. Errors remain visible in status/inspector and retain last-good GPU resources. See [Environment selection and generation](../api/draw/Environment.md).
 

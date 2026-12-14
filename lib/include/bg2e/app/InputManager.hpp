@@ -37,6 +37,7 @@ class BG2E_API InputManager {
     void keyDown(const KeyEvent& event);
     void keyUp(const KeyEvent& event);
     void mouseMove(int x, int y);
+    void relativeMouseMove(int dx, int dy);
     void mouseButtonDown(int button, int x, int y);
     void mouseButtonUp(int button, int x, int y);
     void mouseWheel(int deltaX, int deltaY);

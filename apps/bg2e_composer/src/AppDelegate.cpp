@@ -48,6 +48,7 @@ AppDelegate::AppDelegate(std::shared_ptr<bg2e::manipulation::GizmoAndSelectionRe
       _snappingPreferences(bg2e::app::PreferencesStore::instance().preferences("draw.bg2e_composer.snapping")),
       _volumeOverlay(std::move(volumeOverlay))
 {
+    _input.setIgnoreDisabled(true);
     _overlay->setCollidersEnabled(true);
     setContinuousRendering(true);
 }
@@ -223,7 +224,7 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
 {
     if (_simulation)
     {
-        visitorKey(keyEvent.key(), true);
+        _simulation->keyDown(keyEvent);
         return;
     }
     // Capture modifiers before deferring input: they may have been released by
@@ -276,10 +277,7 @@ void AppDelegate::keyDown(const bg2e::app::KeyEvent& keyEvent)
         }
         if ((!_volume || !_volume->handleDrag) && !_selection->sceneInputBlocked())
         {
-            if (auto controller = _stage->orbitCamera(); controller && controller->enabled())
-            {
-                controller->keyDown(keyEvent);
-            }
+            _input.keyDown(scene().get(), keyEvent);
         }
     });
 }
@@ -288,7 +286,7 @@ void AppDelegate::keyUp(const bg2e::app::KeyEvent& keyEvent)
 {
     if (_simulation)
     {
-        visitorKey(keyEvent.key(), false);
+        _simulation->keyUp(keyEvent);
         return;
     }
     const auto key = keyEvent.key();
@@ -306,26 +304,38 @@ void AppDelegate::keyUp(const bg2e::app::KeyEvent& keyEvent)
     }
     queueInput([this, keyEvent]
     {
-        if (auto controller = _stage->orbitCamera())
+        if (keyEvent.key() == KeyEvent::KeySpace)
         {
-            if (keyEvent.key() == KeyEvent::KeySpace)
+            _input.keyUp(scene().get(), KeyEvent(KeyEvent::KeyW));
+            _input.keyUp(scene().get(), KeyEvent(KeyEvent::KeyE));
+            if (!_libraryWorkspaceActive && !_volume)
             {
-                // Stop camera movement routed through Space. Each letter's
-                // press still belongs to the camera until that letter comes up.
-                controller->keyUp(KeyEvent(KeyEvent::KeyW));
-                controller->keyUp(KeyEvent(KeyEvent::KeyE));
-                if (!_libraryWorkspaceActive && !_volume)
-                {
-                    controller->keyUp(KeyEvent(KeyEvent::KeyQ));
-                }
+                _input.keyUp(scene().get(), KeyEvent(KeyEvent::KeyQ));
             }
-            controller->keyUp(keyEvent);
         }
+        _input.keyUp(scene().get(), keyEvent);
     });
+}
+
+void AppDelegate::relativeMouseMove(int dx, int dy)
+{
+    if (_simulation)
+    {
+        _simulation->relativeMouseMove(dx, dy);
+    }
+    else if (scene())
+    {
+        _input.relativeMouseMove(scene().get(), dx, dy);
+    }
 }
 
 void AppDelegate::mouseMove(int x, int y)
 {
+    if (_simulation)
+    {
+        _simulation->mouseMove(x, y);
+        return;
+    }
     queueInput([this, x, y]
     {
         if (volumeSessionActive())
@@ -336,10 +346,7 @@ void AppDelegate::mouseMove(int x, int y)
         const auto p = inputPosition(x, y);
         if (_selection->mouseMove(_stage->sceneObject(), p.x, p.y))
         {
-            if (auto controller = _stage->orbitCamera(); controller && controller->enabled())
-            {
-                controller->mouseMove(x, y);
-            }
+            _input.mouseMove(scene().get(), x, y);
         }
     });
 }
@@ -348,14 +355,17 @@ void AppDelegate::mouseButtonDown(int button, int x, int y)
 {
     if (_simulation)
     {
+        // InputManager only forwards viewport presses while the cursor is free.
+        // Let components handling this click make the final capture decision.
         if (button == 0)
         {
-            captureVisitor();
+            _simulation->restoreCapture();
         }
         else if (button == 2)
         {
-            releaseVisitor();
+            _simulation->releaseIfNeeded();
         }
+        _simulation->mouseButtonDown(button, x, y);
         return;
     }
     queueInput([this, button, x, y]
@@ -368,16 +378,18 @@ void AppDelegate::mouseButtonDown(int button, int x, int y)
         const auto p = inputPosition(x, y);
         if (_selection->mouseButtonDown(_stage->sceneObject(), button, p.x, p.y))
         {
-            if (auto controller = _stage->orbitCamera(); controller && controller->enabled())
-            {
-                controller->mouseButtonDown(button, x, y);
-            }
+            _input.mouseButtonDown(scene().get(), button, x, y);
         }
     });
 }
 
 void AppDelegate::mouseButtonUp(int button, int x, int y)
 {
+    if (_simulation)
+    {
+        _simulation->mouseButtonUp(button, x, y);
+        return;
+    }
     const bool additive = bg2e::app::Keyboard::shiftPressed();
     queueInput([this, button, x, y, additive]
     {
@@ -389,16 +401,18 @@ void AppDelegate::mouseButtonUp(int button, int x, int y)
         const auto p = inputPosition(x, y);
         if (_selection->mouseButtonUp(_stage->sceneObject(), button, p.x, p.y, bg2e::app::Keyboard::shiftPressed()))
         {
-            if (auto controller = _stage->orbitCamera(); controller && controller->enabled())
-            {
-                controller->mouseButtonUp(button, x, y);
-            }
+            _input.mouseButtonUp(scene().get(), button, x, y);
         }
     });
 }
 
 void AppDelegate::mouseWheel(int dx, int dy)
 {
+    if (_simulation)
+    {
+        _simulation->mouseWheel(dx, dy);
+        return;
+    }
     queueInput([this, dx, dy]
     {
         if (_volume && (_volume->gesture.active() || _volume->handleDrag))
@@ -407,10 +421,7 @@ void AppDelegate::mouseWheel(int dx, int dy)
         }
         if (!_selection->sceneInputBlocked())
         {
-            if (auto controller = _stage->orbitCamera(); controller && controller->enabled())
-            {
-                controller->mouseWheel(dx, dy);
-            }
+            _input.mouseWheel(scene().get(), dx, dy);
         }
     });
 }

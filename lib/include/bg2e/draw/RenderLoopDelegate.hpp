@@ -23,6 +23,14 @@
 #include <bg2e/gpu/Common.hpp>
 
 #include <functional>
+#include <memory>
+
+namespace bg2e::app {
+class Application;
+}
+namespace bg2e::physics {
+class SimulationDelegate;
+}
 
 namespace bg2e {
 namespace draw {
@@ -86,6 +94,8 @@ class BG2E_API RenderLoopDelegate {
 
   private:
     friend class RenderLoop;
+    friend class bg2e::app::Application;
+    std::weak_ptr<physics::SimulationDelegate> _simulation;
     std::function<void()> _requestSceneFrame;
 };
 

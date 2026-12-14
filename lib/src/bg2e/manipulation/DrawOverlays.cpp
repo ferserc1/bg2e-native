@@ -283,6 +283,10 @@ std::shared_ptr<draw::Drawable::DrawMesh> GizmoAndSelectionRenderer::lineMesh(co
 
 bool GizmoAndSelectionRenderer::prepareFrame()
 {
+    if (!_enabled)
+    {
+        return false;
+    }
     if (!_overlayInitialized)
     {
         throw std::logic_error("Initialize draw overlay before preparing resources");
@@ -320,6 +324,10 @@ bool GizmoAndSelectionRenderer::prepareFrame()
 
 void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& context)
 {
+    if (!_enabled)
+    {
+        return;
+    }
     const auto& frame = context.frame;
     if (!_overlayInitialized || &frame.engine != _drawEngine || frame.frameSlot >= _overlayFrames.size() ||
         context.sceneRoot != _drawScene.get() || context.queue.engine() != _drawEngine || frame.commandBuffer.hasActiveScope())
@@ -471,6 +479,10 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
 
 void GizmoAndSelectionRenderer::record(const draw::pipeline::OverlayContext& context)
 {
+    if (!_enabled)
+    {
+        return;
+    }
     const auto& frame = context.frame;
     if (!_overlayInitialized || &frame.engine != _drawEngine || frame.frameSlot >= _overlayFrames.size())
     {

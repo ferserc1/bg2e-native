@@ -18,13 +18,36 @@
 
 #include "ActionRegistry.hpp"
 #include "../EditorUi.hpp"
+#include <bg2e/physics/SimulationDelegate.hpp>
 #include "../workspaces/common/WorkspaceSlots.hpp"
 
 namespace bg2e_composer::actions {
 
 void ActionRegistry::registerSimulation()
 {
+    // Workspace dispatch is shared by the menu and keyboard. Do not bind the
+    // same chords a second time on the standalone input path.
+    const bg2e::physics::SimulationDelegate::Shortcuts keys{
+        .stop = {.key = bg2e::app::KeyEvent::KeyEscape},
+        .releaseCursor = {.altModifier = true, .key = bg2e::app::KeyEvent::KeyEscape}
+    };
     _workspaces.registerActions({
+        {
+            .id = "simulation.releaseCursor",
+            .menuLabel = "Release Cursor",
+            .toolLabel = "Release Cursor",
+            .tooltip = "Show the cursor and keep the simulation running.",
+            .execute = [weak = _editor.weak_from_this()]
+            {
+                if (auto ui = weak.lock())
+                {
+                    ui->releaseSimulationCursor();
+                }
+            },
+            .shortcut = keys.releaseCursor,
+            .path = "Simulation",
+            .workspaceMask = workspaces::SimulationSlot
+        },
         {
             .id = "simulation.stop",
             .menuLabel = "Stop Simulation",
@@ -37,7 +60,7 @@ void ActionRegistry::registerSimulation()
                     ui->requestWorkspace(workspaces::SceneSlot);
                 }
             },
-            .shortcut = {.key = bg2e::app::KeyEvent::KeyEscape},
+            .shortcut = keys.stop,
             .path = "Simulation",
             .workspaceMask = workspaces::SimulationSlot
         }

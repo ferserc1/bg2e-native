@@ -18,100 +18,39 @@
 
 #pragma once
 
-#include "SimulationBody.hpp"
-
-#include <bg2e/physics/all.hpp>
-#include <bg2e/scene/Scene.hpp>
-
-#include <unordered_map>
+#include <bg2e/physics/SimulationDelegate.hpp>
 
 namespace bg2e_composer {
 
-class SimulationJobs;
-
-// The document, command dispatcher and selection stay bound to the authored tree.
-// Only the renderer switches roots. No simulated state is copied back.
-class SimulationSession final {
+class SimulationSession final : public bg2e::physics::SimulationDelegate {
 public:
     explicit SimulationSession(std::shared_ptr<bg2e::scene::Node> root);
-    ~SimulationSession();
+    ~SimulationSession() override;
 
     std::shared_ptr<bg2e::scene::Node> authored;
     std::shared_ptr<bg2e::scene::Node> preview;
 
-    size_t domainCount() const
-    {
-        return _domains.size();
-    }
-    bg2e::physics::World& world(size_t index)
-    {
-        return *_domains.at(index).world;
-    }
-
-    bg2e::scene::Node& domainNode(size_t index) const
-    {
-        return *_domains.at(index).node;
-    }
-    bool suspended(size_t index) const
-    {
-        return _domains.at(index).paused;
-    }
-    const std::vector<bg2e::scene::Node*>& rigidOwners() const
-    {
-        return _rigidOwners;
-    }
-
-    // Only the session thread may call these between synchronous steps.
-    void setPlayer(std::weak_ptr<bg2e::scene::Node> player);
-    void transfer(const bg2e::scene::Node& owner, size_t destination);
     void raisePlatform(const bg2e::scene::Node& owner);
-    void drivePlatform(const bg2e::scene::Node& owner);
     void moveDomain(size_t index, float offset, float yawDegrees);
     void moveCamera(float metres);
-
-    bg2e::physics::BodyHandle body(const bg2e::scene::Node& owner) const;
     bg2e::scene::Node* visitor() const;
-    void visitorInput(glm::vec2 axes, glm::vec2 mouseDelta, bool jump);
-    void clearVisitorInput();
     void teleportVisitor(glm::dvec3 feet);
-    void advance(float seconds);
+    void advance(float seconds)
+    {
+        update(seconds);
+    }
 
 private:
-    struct Domain {
-        std::shared_ptr<bg2e::scene::Node> node;
-        std::unique_ptr<bg2e::physics::World> world;
-        std::vector<SimulationBody*> bodies{};
-        double elapsed = 0;
-        bool paused = false;
-        bool due = false;
+    struct MaterialCacheState {
+        ~MaterialCacheState();
+
+        void enable(bg2e::scene::Node& node);
+        void enable(const std::shared_ptr<bg2e::draw::MaterialBase>& material);
+
+        std::unordered_map<std::shared_ptr<bg2e::draw::MaterialBase>, bool> previous;
     };
 
-    struct Character {
-        std::shared_ptr<bg2e::scene::Node> node;
-        size_t domain;
-        bg2e::physics::CharacterSettings settings;
-        bg2e::physics::CharacterHandle handle{};
-        glm::vec3 command{0};
-    };
-
-    void prepareVisitor(Character& character);
-    void publishCharacter(Character& character);
-    void transferCharacter(Character& character, size_t destination);
-
-    std::vector<Character> _characters;
-    bg2e::scene::Node* _eyes = nullptr;
-    glm::vec2 _axes{0};
-    bool _jump = false;
-
-    bg2e::physics::Runtime _runtime;
-    std::shared_ptr<bg2e::scene::Scene> _scene;
-    std::vector<Domain> _domains;
-    std::vector<std::unique_ptr<SimulationBody>> _bodies;
-    std::unordered_map<const bg2e::scene::Node*, SimulationBody*> _owners;
-    std::vector<bg2e::scene::Node*> _rigidOwners;
-    std::weak_ptr<bg2e::scene::Node> _player;
-    std::vector<bg2e::physics::World*> _batch;
-    std::unique_ptr<SimulationJobs> _jobs;
+    MaterialCacheState _materialCache;
 };
 
 }

@@ -145,6 +145,15 @@ bg2e::app::CommandResult AppDelegate::renameNode(std::weak_ptr<bg2e::scene::Node
 }
 
 
+void AppDelegate::setSceneChoice(std::weak_ptr<bg2e::scene::Node> node, SceneChoice choice)
+{
+    const bool camera = choice == SceneChoice::MainCamera;
+    queueSceneCommand([this, node, choice]
+    {
+        return std::make_unique<command::scene::SetSceneChoice>(document()->root, node, choice);
+    }, {.renderHistories = camera, .sceneReferences = camera});
+}
+
 void AppDelegate::setNodeEnabled(std::weak_ptr<bg2e::scene::Node> node, bool enabled)
 {
     command::Effects effects;

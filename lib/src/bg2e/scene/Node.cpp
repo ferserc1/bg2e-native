@@ -21,31 +21,69 @@
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
-#include <bg2e/utils/utils.hpp>
 #include <bg2e/scene/TransformVisitor.hpp>
 
 #include <bg2e/base/Log.hpp>
 #include <bg2e/scene/Scene.hpp>
 
 #include <algorithm>
+#include <random>
 #include <stdexcept>
 #include <typeinfo>
 #include <unordered_set>
 
 namespace bg2e::scene {
 
+namespace {
+std::string nodeUuid()
+{
+    static thread_local std::random_device random;
+    std::uniform_int_distribution<unsigned> byte(0, 255);
+    constexpr char digits[] = "0123456789abcdef";
+    std::string id;
+    id.reserve(36);
+    for (int i = 0; i < 16; ++i)
+    {
+        if (i == 4 || i == 6 || i == 8 || i == 10)
+        {
+            id += '-';
+        }
+        auto value = byte(random);
+        if (i == 6)
+        {
+            value = (value & 0x0f) | 0x40;
+        }
+        else if (i == 8)
+        {
+            value = (value & 0x3f) | 0x80;
+        }
+        id += digits[value >> 4];
+        id += digits[value & 0x0f];
+    }
+    return id;
+}
+}
+
 Node::Node()
-    : _identifier{utils::uniqueId()}
+    : _identifier{nodeUuid()}
 {
 }
 
 Node::Node(const std::string& name)
-    : _name{name}, _identifier{utils::uniqueId()}
+    : _name{name}, _identifier{nodeUuid()}
 {
 }
 
 Node::~Node()
 {
+}
+
+void Node::invalidateCameraSearch() noexcept
+{
+    for (auto* node = this; node; node = node->_parent)
+    {
+        ++node->_cameraRevision;
+    }
 }
 
 void Node::addChild(Node* node)
@@ -58,6 +96,7 @@ void Node::addChild(std::shared_ptr<Node> node)
     auto* previousScene = node->scene();
     _children.push_back(node);
     node->_parent = this;
+    invalidateCameraSearch();
     auto* owner = scene();
     if (owner)
     {
@@ -133,6 +172,10 @@ void Node::setChildLists(std::vector<ChildList> lists)
             child->_parent = list.parent.get();
         }
     }
+    for (const auto& list : lists)
+    {
+        list.parent->invalidateCameraSearch();
+    }
     for (auto* owner : affectedScenes)
     {
         owner->invalidateTextFonts();
@@ -183,6 +226,7 @@ void Node::setComponentsOrdered(const std::vector<std::shared_ptr<Component>>& c
         component->willAddToNode(this);
     }
     _components.swap(next);
+    invalidateCameraSearch();
     _orderedComponents.swap(order);
     _componentsOrderDirty = false;
     for (const auto& component : removed)
@@ -217,6 +261,7 @@ void Node::removeChild(const std::shared_ptr<Node>& node)
     if (it != _children.end())
     {
         _children.erase(it);
+        invalidateCameraSearch();
     }
 
     node->_parent = nullptr;
@@ -280,6 +325,7 @@ void Node::clearChildren()
         child->_parent = nullptr;
     }
     _children.clear();
+    invalidateCameraSearch();
 }
 
 void Node::addComponent(Component* comp)
@@ -343,6 +389,7 @@ void Node::addComponentImpl(std::shared_ptr<Component> comp, bool restoring)
     _components[BG2E_SCENE_COMP_CLASS_NAME(plainPtr)] = comp;
     _componentsOrderDirty = true;
     comp->_owner = this;
+    invalidateCameraSearch();
     comp->didAddToNode(this);
 
     sortComponents();
@@ -361,6 +408,7 @@ void Node::removeComponent(std::shared_ptr<Component> comp)
     if (it != _components.end())
     {
         _components.erase(it);
+        invalidateCameraSearch();
         _componentsOrderDirty = true;
 
         comp->_owner = nullptr;
@@ -460,10 +508,27 @@ Node* Node::sceneRoot()
 
 void Node::deserialize(std::shared_ptr<json::JsonNode> jsonData, const std::filesystem::path& basePath, SceneLoadProgress* progress)
 {
+    std::unordered_map<std::string, Node*> references;
+    deserializeTree(jsonData, basePath, progress, references);
+}
+
+void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::filesystem::path& basePath,
+    SceneLoadProgress* progress, std::unordered_map<std::string, Node*>& references)
+{
     json::ObjectReader reader(jsonData);
     if (!reader.isValid())
     {
         throw std::invalid_argument("Node representation must be a JSON object");
+    }
+
+    // File IDs are local to the document. Importing it twice creates independent nodes.
+    if (auto id = reader.getString("id"); id && !id->empty() && !references.emplace(*id, this).second)
+    {
+        // Keep the first file reference. This node already owns a fresh UUID,
+        // which will replace the duplicate in the next saved document.
+        bg2e_log_warning << "Duplicate scene node ID '" << *id
+            << "'. References keep the first node. Using new UUID " << _identifier
+            << " for the duplicate." << bg2e_log_end;
     }
 
     // Read basic node properties
@@ -484,7 +549,7 @@ void Node::deserialize(std::shared_ptr<json::JsonNode> jsonData, const std::file
 
     if (auto enabled = reader.getBool("enabled"))
     {
-        _disabled = !*enabled;
+        setEnabled(*enabled);
     }
     if (auto steady = reader.getBool("steady"))
     {
@@ -522,7 +587,7 @@ void Node::deserialize(std::shared_ptr<json::JsonNode> jsonData, const std::file
                 continue;
             }
             auto childNode = std::make_shared<Node>();
-            childNode->deserialize(childData->node(), basePath, progress);
+            childNode->deserializeTree(childData->node(), basePath, progress, references);
             addChild(childNode);
         }
     }
@@ -603,6 +668,7 @@ std::shared_ptr<json::JsonNode> Node::serializeReferences(const std::filesystem:
     auto& obj = result->objectValue();
 
     obj["type"] = JSON("Node");
+    obj["id"] = JSON(identifier());
     obj["name"] = JSON(name());
     obj["enabled"] = JSON(enabled());
     obj["steady"] = JSON(steady());

@@ -50,7 +50,9 @@ restores it through the selection manager.
 
 ## Active references and replacement
 
-Commands snapshot and restore selection plus known active camera/environment,
+`SetSceneChoice` records the configured camera or initial player, including the distinction between automatic selection and explicitly starting without a player. Changing the runtime player leaves document history untouched.
+
+Commands snapshot and restore selection plus the configured camera, player, environment,
 floor/fill-light and child-list relationships where applicable. Replace keeps
 the old branch while publishing the candidate at the same slot. Publication
 validates enabled-camera and light-count constraints and refreshes scene

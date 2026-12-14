@@ -8,6 +8,8 @@ fields/components, without constructing a graph or opening referenced assets.
 `loadScene(path)` builds typed CPU attributes and unresolved references;
 `saveSceneReferences(root, path)` serializes references without GPU export.
 
+Typed loads resolve [node IDs and scene selections](DrawableSceneFormat.md#node-ids-and-scene-selections) after building the tree. Duplicate IDs produce a warning and distinct runtime UUIDs. The first occurrence remains the reference target. Typed saves persist the configured camera and player with the output node IDs.
+
 Its signature is `bool saveSceneReferences(scene::Node* root,
 const std::filesystem::path& filePath, scene::SceneProgressCallback onProgress = nullptr) noexcept`.
 Check false before reporting success. It writes a private staged representation
@@ -58,13 +60,13 @@ See [draw resources](../draw/Resources.md).
 ## Detached scene roots and custom component copies
 
 `scene::Scene::releaseSceneRoot()` returns the entire root as a shared pointer,
-clears its Scene back-pointer and the old Scene's camera/environment/light caches,
+clears its Scene back-pointer and the old Scene's camera, player, environment and light references,
 and leaves `rootNode()` null. Adopt the result into another Scene/container before
 using Scene update or camera APIs again. Single-root consumers may detach exactly
 one synthetic wrapper level; multiple-root files retain the complete container.
 
 `Node::getComponent<T>()` prefers an exact type, then an ordered compatible
-subclass. Schema constructors must produce detached objects with the registered
+subclass. Player controller lookup uses the first compatible controller in component order, including the base class. Schema constructors must produce detached objects with the registered
 `typeName`; the draw route still invokes graphics-free deserialize followed by
 `loadResources(draw::Engine&)`, never a production creator. `Node::clone()` rejects
 null/shared/owned/sliced component copies and preserves common priority/serialization

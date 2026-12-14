@@ -17,13 +17,13 @@
  */
 
 #include "SimulationBody.hpp"
-#include "DomainTransfer.hpp"
+#include <bg2e/physics/DomainTransfer.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace bg2e_composer {
+namespace bg2e::physics {
 namespace {
 
 using namespace bg2e;
@@ -60,7 +60,7 @@ SimulationBody::SimulationBody(bg2e::physics::World& world, std::shared_ptr<bg2e
 {
     if (_owner->getComponent<RigidBody>() && !_owner->transform())
     {
-        // Identity is implicit in authored nodes. Only the preview needs a writer.
+        // Publish the simulated pose through an explicit transform.
         _owner->addComponent(new bg2e::scene::TransformComponent());
     }
 }
@@ -264,7 +264,7 @@ void SimulationBody::transfer(bg2e::physics::World& destination, std::shared_ptr
     auto* transform = _owner->transform();
     if (!transform)
     {
-        throw std::invalid_argument("Missing preview body transform");
+        throw std::invalid_argument("Missing simulated body transform");
     }
     DomainTransfer frame(*source, *parent);
     const auto state = _world->state(_handle);
