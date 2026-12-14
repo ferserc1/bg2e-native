@@ -216,7 +216,8 @@ SDK history; resetUpscaler remains a forwarding compatibility hook.
 
 [FinalProcessor/SMAAProcessor](SMAAProcessor.md) runs only after current final color,
 once per rendered frame when temporal reconstruction was not applied, before
-overlays/UI. Successful FSR/MetalFX reconstruction bypasses it; final color
+overlays/UI. Successful FSR or MetalFX Temporal reconstruction bypasses it.
+MetalFX Spatial retains it. Final color
 conversion itself still runs. See [signal/quality/surface contracts](../../architecture/draw_advanced_lighting.md)
 and [settings](Settings.md) for actual modes/diagnostic IDs.
 
@@ -374,7 +375,7 @@ recordLinear's reconstruction/effect/denoise and transparent view calculations.
 See [TemporalAccumulator](TemporalAccumulator.md#expected-previous-surface-consumption-p23)
 for the 352-byte ABI, previous-camera tolerance, local compatibility switches,
 explicit camera-cut requirement and validation limits. Opaque motion is also
-consumed by the current FSR and MetalFX integrations.
+consumed by FSR and MetalFX Temporal.
 
 ## P2.4 opaque upscaler input
 
@@ -383,7 +384,7 @@ before transparent passes, with matching strong owners. FsrUpscaler produces a
 complete motion field by selecting finite object vectors at nonzero tokens and the
 unchanged camera/depth result elsewhere. Replay remains default off and FSR does
 not enable it automatically. Transparent/refraction motion remains approximate.
-MetalFX uses the same opaque/camera selection contract.
+MetalFX Spatial only samples color.
 See [Upscaler](Upscaler.md#opaque-object-motion-for-fsr-p24) for ownership, validation,
 SDK units/jitter conventions and native acceptance limits.
 
@@ -406,7 +407,8 @@ work is implemented_unverified; compile/native/visual/performance checks have no
 See [Upscaler](Upscaler.md) for the full API and [Settings](Settings.md) for live
 method/mode changes. A null configuration upscaler retains a disabled FSR instance
 on Vulkan or MetalFX instance on Metal. `ResamplingUpscaler` is independently
-initialized as the fallback. The method selects None/FSR/MetalFX; the mode selects
+initialized as the fallback. The method selects None, FSR, MetalFX Spatial
+or MetalFX Temporal. The mode selects
 100/60/55/50/35 percent per dimension. These are separate from effect quality.
 Initialization resolves the internal extent before creating layer targets.
 

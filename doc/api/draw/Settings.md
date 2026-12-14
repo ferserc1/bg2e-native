@@ -50,7 +50,7 @@ Use ResourcePicker for HDR selection and clear preview owners before teardown.
 
 ## Resolution and optional reconstruction
 
-`RendererDeferred` exposes `UpscaleMethod::{None, FSR, MetalFX}` and
+`RendererDeferred` exposes `UpscaleMethod::{None, FSR, MetalFXSpatial, MetalFXTemporal}` and
 `UpscaleMode::{Native, Quality, Balanced, Performance, UltraPerformance}`. The
 unified method/mode controls own internal resolution on Vulkan and Metal.
 Initialization enables `ResolutionSettings` and sets scale to 1.0 for None, or to
@@ -61,7 +61,7 @@ those standalone defaults do not describe the initialized deferred renderer.
 
 Preset dimensions use exact integer percentages, rounded down independently with a
 one-pixel minimum. None retains the selected mode while rendering at scale 1.0.
-Native requests same-size temporal AA if supported. These ratios are engine
+Native requests same-size AA for the selected method. These ratios are engine
 presets, not the SDKs' standard quality labels. See [the resolution example and
 pipeline](../../deferred_render_model.md#three-resolution-domains).
 
@@ -87,9 +87,11 @@ reconstruction bypasses the optional final processor, including SMAA; bilinear
 fallback may run an explicitly injected processor.
 
 FSR uses the optional Vulkan FidelityFX bridge (at most four queued SDK frames).
-MetalFX uses the native Metal temporal scaler on supported macOS 13+ devices and
-checks the requested scale; native AA and UltraPerformance are not guaranteed.
-Both use preserved opaque depth, camera motion and optional valid opaque object
+MetalFX Spatial applies SMAA at internal resolution before spatial scaling on supported
+macOS 13+ devices. Native mode applies SMAA at full resolution without scaling.
+The legacy MetalFX option and built-in Metal presets select Spatial. MetalFX Temporal
+is separately selectable on supported devices.
+FSR and MetalFX Temporal use preserved opaque depth, camera motion and optional valid opaque object
 motion. Conventional finite perspective cameras are supported; unsupported
 projections use unjittered fallback. Receiver replay is opt-in/default off.
 Transparency/refraction and reflected motion remain approximate. No DLSS or frame

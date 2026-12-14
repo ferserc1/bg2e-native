@@ -501,9 +501,13 @@ void RenderSettingsPreferences::bind(Renderer& renderer, std::shared_ptr<scene::
             {
                 method.enumValue("FSR", RendererDeferred::UpscaleMethod::FSR);
             }
-            if (deferred->supportsUpscaleMethod(RendererDeferred::UpscaleMethod::MetalFX))
+            if (deferred->supportsUpscaleMethod(RendererDeferred::UpscaleMethod::MetalFXSpatial))
             {
-                method.enumValue("MetalFX", RendererDeferred::UpscaleMethod::MetalFX);
+                method.enumValue("MetalFX Spatial", RendererDeferred::UpscaleMethod::MetalFXSpatial);
+            }
+            if (deferred->supportsUpscaleMethod(RendererDeferred::UpscaleMethod::MetalFXTemporal))
+            {
+                method.enumValue("MetalFX Temporal", RendererDeferred::UpscaleMethod::MetalFXTemporal);
             }
             upscale.property("mode", &RendererDeferred::upscaleMode, &RendererDeferred::setUpscaleMode)
                 .displayName("Mode").enumValue("Native (AA)", RendererDeferred::UpscaleMode::Native)

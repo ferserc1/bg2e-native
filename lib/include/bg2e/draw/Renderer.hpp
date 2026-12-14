@@ -41,7 +41,14 @@ class FinalProcessor;
 // Describes a resolved single-sample rendering surface, not a window size.
 // Resolution policy is implemented later; minimized windows skip rendering.
 enum class IndirectLightingMode { IBL, AmbientOcclusion, GlobalIllumination };
-enum class UpscaleMethod { None = 0, FSR = 1, MetalFX = 2 };
+enum class UpscaleMethod
+{
+    None = 0,
+    FSR = 1,
+    MetalFXSpatial = 2,
+    MetalFX = MetalFXSpatial, // Preserve existing settings, presets and source references.
+    MetalFXTemporal = 3
+};
 enum class UpscaleMode { Native = 0, Quality, Balanced, Performance, UltraPerformance };
 struct RendererConfiguration {
     gpu::Size2D outputExtent;

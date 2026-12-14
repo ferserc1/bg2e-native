@@ -55,6 +55,10 @@ class BG2E_API MetalFXBridge {
     bool record(const MetalFXDispatch& dispatch);
 
   private:
+    friend struct MetalFXSpatialDispatch;
+    bool initializeImpl(gpu::Device&, Size2D internal, Size2D output, uint32_t frameSlots, bool spatial);
+    bool recordImpl(const struct MetalFXSpatialDispatch& color, const MetalFXDispatch* temporal);
+
     struct State;
     std::unique_ptr<State> _state;
     std::string _status = "Not initialized";

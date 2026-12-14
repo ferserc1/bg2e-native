@@ -23,6 +23,7 @@
 #include <bg2e/gpu/metal/Image.hpp>
 #import <MetalFX/MetalFX.h>
 #include "Diagnostics.hpp"
+#include "MetalFXSpatialDispatch.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -90,7 +91,8 @@ struct MetalFXBridge::State {
         }
     };
     gpu::Device* device = nullptr;
-    id<MTLFXTemporalScaler> scaler = nil;
+    id<MTLFXTemporalScaler> temporal = nil;
+    id<MTLFXSpatialScaler> spatial = nil;
     Size2D internal, output;
     std::vector<std::unique_ptr<Slot>> slots;
     bool encodingFailed = false;
@@ -99,7 +101,8 @@ struct MetalFXBridge::State {
     ~State()
     {
         bg2e_deep_trace("metal", "metalfx.destroy", "generation=" << generation);
-        [scaler release];
+        [temporal release];
+        [spatial release];
     }
 };
 
@@ -163,7 +166,35 @@ bool MetalFXBridge::supportsDevice(const gpu::Device& device)
     return false;
 }
 
+bool MetalFXSpatialDispatch::sdkAvailable()
+{
+    if (@available(macOS 13.0, *))
+    {
+        return NSClassFromString(@"MTLFXSpatialScalerDescriptor") != Nil;
+    }
+    return false;
+}
+
+bool MetalFXSpatialDispatch::supportsDevice(const gpu::Device& device)
+{
+    const auto* native = dynamic_cast<const metal::Device*>(&device);
+    if (!native || !native->isValid() || !sdkAvailable())
+    {
+        return false;
+    }
+    if (@available(macOS 13.0, *))
+    {
+        return [MTLFXSpatialScalerDescriptor supportsDevice:reinterpret_cast<id<MTLDevice>>(native->handle())];
+    }
+    return false;
+}
+
 bool MetalFXBridge::initialize(gpu::Device& device, Size2D internal, Size2D output, uint32_t frameSlots)
+{
+    return initializeImpl(device,internal,output,frameSlots,false);
+}
+
+bool MetalFXBridge::initializeImpl(gpu::Device& device, Size2D internal, Size2D output, uint32_t frameSlots, bool spatial)
 {
     cleanup();
     struct InitializationTrace {
@@ -174,9 +205,9 @@ bool MetalFXBridge::initialize(gpu::Device& device, Size2D internal, Size2D outp
             bg2e_deep_trace("metal", "metalfx.initialize.return", "status=" << bridge->status());
         }
     } initializationTrace{this};
-    if (!supportsDevice(device))
+    if (!(spatial ? MetalFXSpatialDispatch::supportsDevice(device) : supportsDevice(device)))
     {
-        _status = "MetalFX temporal scaling requires macOS 13+ and a supported Metal device; bilinear reconstruction active";
+        _status = "MetalFX requires macOS 13+ and a supported Metal device; bilinear reconstruction active";
         return false;
     }
     if (internal.isZero() || output.isZero() || !frameSlots || internal.width > output.width || internal.height > output.height)
@@ -193,66 +224,104 @@ bool MetalFXBridge::initialize(gpu::Device& device, Size2D internal, Size2D outp
                 state->device = &device;
                 state->internal = internal;
                 state->output = output;
-                bg2e_deep_trace("metal", "metalfx.initialize", "generation=" << state->generation
-                    << " input=" << internal.width << 'x' << internal.height << " output=" << output.width << 'x' << output.height
-                    << " slots=" << frameSlots << " autoExposure=1 inputContentProperties=0 formats=RGBA16F,R32F,RG16F,RGBA16F");
                 id<MTLDevice> native = reinterpret_cast<id<MTLDevice>>(dynamic_cast<metal::Device&>(device).handle());
-                // Scale is output / input. Older OS versions expose no limits;
-                // admit the conservative 1x..2x range and still require creation to succeed.
-                float minimum = 1.0f, maximum = 2.0f;
-                if (@available(macOS 14.0, *))
+                if (spatial)
                 {
-                    minimum = [MTLFXTemporalScalerDescriptor supportedInputContentMinScaleForDevice:native];
-                    maximum = [MTLFXTemporalScalerDescriptor supportedInputContentMaxScaleForDevice:native];
+                    bg2e_deep_trace("metal", "metalfx.initialize", "generation=" << state->generation
+                        << " input=" << internal.width << 'x' << internal.height << " output=" << output.width << 'x' << output.height
+                        << " slots=" << frameSlots << " mode=spatial colorProcessing=HDR formats=RGBA16F,RGBA16F");
+                    MTLFXSpatialScalerDescriptor* descriptor = [[MTLFXSpatialScalerDescriptor alloc] init];
+                    @try
+                    {
+                        descriptor.inputWidth = internal.width;
+                        descriptor.inputHeight = internal.height;
+                        descriptor.outputWidth = output.width;
+                        descriptor.outputHeight = output.height;
+                        descriptor.colorTextureFormat = MTLPixelFormatRGBA16Float;
+                        descriptor.outputTextureFormat = MTLPixelFormatRGBA16Float;
+                        descriptor.colorProcessingMode = MTLFXSpatialScalerColorProcessingModeHDR;
+                        bg2e_deep_trace("metal", "metalfx.create.enter", "generation=" << state->generation);
+                        state->spatial = [descriptor newSpatialScalerWithDevice:native];
+                        bg2e_deep_trace("metal", "metalfx.create.return", "generation=" << state->generation << " valid=" << (state->spatial != nil));
+                    }
+                    @finally
+                    {
+                        [descriptor release];
+                    }
+                    if (!state->spatial)
+                    {
+                        _status = "MetalFX Spatial rejected the requested extent or format; bilinear reconstruction active";
+                        return false;
+                    }
                 }
-                const double x = double(output.width) / internal.width;
-                const double y = double(output.height) / internal.height;
-                if (!std::isfinite(minimum) || !std::isfinite(maximum) || minimum <= 0 || maximum < minimum ||
-                    x < minimum || y < minimum || x > maximum || y > maximum)
+                else
                 {
-                    _status = "MetalFX requested scale (" + std::to_string(x) + "x, " + std::to_string(y) +
-                        "x) is outside device limits [" + std::to_string(minimum) + ", " + std::to_string(maximum) +
-                        "]; selected extent retained, unjittered bilinear reconstruction active";
-                    return false;
+                    bg2e_deep_trace("metal", "metalfx.initialize", "generation=" << state->generation
+                        << " input=" << internal.width << 'x' << internal.height << " output=" << output.width << 'x' << output.height
+                        << " slots=" << frameSlots << " mode=temporal autoExposure=1 inputContentProperties=0 formats=RGBA16F,R32F,RG16F,RGBA16F");
+                    // Scale is output / input. Older OS versions expose no limits;
+                    // admit the conservative 1x..2x range and still require creation to succeed.
+                    float minimum = 1.0f, maximum = 2.0f;
+                    if (@available(macOS 14.0, *))
+                    {
+                        minimum = [MTLFXTemporalScalerDescriptor supportedInputContentMinScaleForDevice:native];
+                        maximum = [MTLFXTemporalScalerDescriptor supportedInputContentMaxScaleForDevice:native];
+                    }
+                    const double x = double(output.width) / internal.width;
+                    const double y = double(output.height) / internal.height;
+                    if (!std::isfinite(minimum) || !std::isfinite(maximum) || minimum <= 0 || maximum < minimum ||
+                        x < minimum || y < minimum || x > maximum || y > maximum)
+                    {
+                        _status = "MetalFX requested scale (" + std::to_string(x) + "x, " + std::to_string(y) +
+                            "x) is outside device limits [" + std::to_string(minimum) + ", " + std::to_string(maximum) +
+                            "]; selected extent retained, unjittered bilinear reconstruction active";
+                        return false;
+                    }
+                    MTLFXTemporalScalerDescriptor* descriptor = [[MTLFXTemporalScalerDescriptor alloc] init];
+                    descriptor.inputWidth = internal.width;
+                    descriptor.inputHeight = internal.height;
+                    descriptor.outputWidth = output.width;
+                    descriptor.outputHeight = output.height;
+                    descriptor.colorTextureFormat = MTLPixelFormatRGBA16Float;
+                    descriptor.depthTextureFormat = MTLPixelFormatR32Float;
+                    descriptor.motionTextureFormat = MTLPixelFormatRG16Float;
+                    descriptor.outputTextureFormat = MTLPixelFormatRGBA16Float;
+                    descriptor.autoExposureEnabled = YES;
+                    // Fixed extents; no dynamic input-content range is required.
+                    descriptor.inputContentPropertiesEnabled = NO;
+                    @try
+                    {
+                        bg2e_deep_trace("metal", "metalfx.create.enter", "generation=" << state->generation);
+                        state->temporal = [descriptor newTemporalScalerWithDevice:native];
+                        bg2e_deep_trace("metal", "metalfx.create.return", "generation=" << state->generation << " valid=" << (state->temporal != nil));
+                    }
+                    @finally
+                    {
+                        [descriptor release];
+                    }
+                    if (!state->temporal)
+                    {
+                        _status = "MetalFX rejected the requested fixed extent/format configuration (including native AA); bilinear reconstruction active";
+                        return false;
+                    }
                 }
-                MTLFXTemporalScalerDescriptor* descriptor = [[MTLFXTemporalScalerDescriptor alloc] init];
-                descriptor.inputWidth = internal.width;
-                descriptor.inputHeight = internal.height;
-                descriptor.outputWidth = output.width;
-                descriptor.outputHeight = output.height;
-                descriptor.colorTextureFormat = MTLPixelFormatRGBA16Float;
-                descriptor.depthTextureFormat = MTLPixelFormatR32Float;
-                descriptor.motionTextureFormat = MTLPixelFormatRG16Float;
-                descriptor.outputTextureFormat = MTLPixelFormatRGBA16Float;
-                descriptor.autoExposureEnabled = YES;
-                // Fixed extents; no dynamic input-content range is required.
-                descriptor.inputContentPropertiesEnabled = NO;
-                @try
-                {
-                    bg2e_deep_trace("metal", "metalfx.create.enter", "generation=" << state->generation);
-                    state->scaler = [descriptor newTemporalScalerWithDevice:native];
-                    bg2e_deep_trace("metal", "metalfx.create.return", "generation=" << state->generation << " valid=" << (state->scaler != nil));
-                }
-                @finally
-                {
-                    [descriptor release];
-                }
-                if (!state->scaler)
-                {
-                    _status = "MetalFX rejected the requested fixed extent/format configuration (including native AA); bilinear reconstruction active";
-                    return false;
-                }
+                const auto colorUsage = spatial ? state->spatial.colorTextureUsage : state->temporal.colorTextureUsage;
+                const auto outputUsage = spatial ? state->spatial.outputTextureUsage : state->temporal.outputTextureUsage;
                 for (uint32_t index = 0; index < frameSlots; ++index)
                 {
                     auto slot = std::make_unique<State::Slot>();
-                    const auto prefix = "metalfx-generation-" + std::to_string(state->generation) + "-slot-" + std::to_string(index);
+                    const auto prefix = std::string(spatial ? "metalfx-spatial-" : "metalfx-temporal-") +
+                        "generation-" + std::to_string(state->generation) + "-slot-" + std::to_string(index);
                     // Query actual native requirements instead of imposing them
                     // on every renderer-owned texture. All copies stay on GPU.
-                    slot->color = makeTexture(native,internal,MTLPixelFormatRGBA16Float,state->scaler.colorTextureUsage,prefix + "-input-color");
-                    slot->depth = makeTexture(native,internal,MTLPixelFormatR32Float,state->scaler.depthTextureUsage,prefix + "-input-depth");
-                    slot->motion = makeTexture(native,internal,MTLPixelFormatRG16Float,state->scaler.motionTextureUsage,prefix + "-input-motion");
-                    slot->output = makeTexture(native,output,MTLPixelFormatRGBA16Float,state->scaler.outputTextureUsage,prefix + "-output-color");
-                    if (!slot->color || !slot->depth || !slot->motion || !slot->output)
+                    slot->color = makeTexture(native,internal,MTLPixelFormatRGBA16Float,colorUsage,prefix + "-input-color");
+                    slot->output = makeTexture(native,output,MTLPixelFormatRGBA16Float,outputUsage,prefix + "-output-color");
+                    if (!spatial)
+                    {
+                        slot->depth = makeTexture(native,internal,MTLPixelFormatR32Float,state->temporal.depthTextureUsage,prefix + "-input-depth");
+                        slot->motion = makeTexture(native,internal,MTLPixelFormatRG16Float,state->temporal.motionTextureUsage,prefix + "-input-motion");
+                    }
+                    if (!slot->color || !slot->output || (!spatial && (!slot->depth || !slot->motion)))
                     {
                         _status = "MetalFX private texture allocation failed; bilinear reconstruction active";
                         return false;
@@ -261,7 +330,8 @@ bool MetalFXBridge::initialize(gpu::Device& device, Size2D internal, Size2D outp
                     state->slots.push_back(std::move(slot));
                 }
                 _state = std::move(state);
-                _status = "MetalFX temporal reconstruction available: linear HDR, auto exposure, unjittered input-pixel motion";
+                _status = spatial ? "MetalFX Spatial available with linear HDR color" :
+                    "MetalFX temporal reconstruction available: linear HDR, auto exposure, unjittered input-pixel motion";
                 return true;
             }
             @catch (NSException* exception)
@@ -282,7 +352,7 @@ void MetalFXBridge::cleanup()
 
 bool MetalFXBridge::available() const
 {
-    return _state && _state->scaler && !_state->encodingFailed && !_state->failed->load();
+    return _state && (_state->spatial || _state->temporal) && !_state->encodingFailed && !_state->failed->load();
 }
 
 const std::string& MetalFXBridge::status() const
@@ -293,16 +363,29 @@ const std::string& MetalFXBridge::status() const
 
 bool MetalFXBridge::record(const MetalFXDispatch& dispatch)
 {
+    return recordImpl({dispatch.command,dispatch.color,dispatch.output,dispatch.slot},&dispatch);
+}
+
+bool MetalFXBridge::recordImpl(const MetalFXSpatialDispatch& dispatch, const MetalFXDispatch* temporal)
+{
     if (!available())
     {
         return false;
     }
+    if (bool(temporal) != bool(_state->temporal))
+    {
+        throw std::logic_error("MetalFX dispatch must match the initialized scaler");
+    }
+    if (temporal && (!std::isfinite(temporal->jitterX) || !std::isfinite(temporal->jitterY)))
+    {
+        throw std::invalid_argument("MetalFX requires finite jitter");
+    }
     auto* command = dynamic_cast<metal::CommandBuffer*>(&dispatch.command);
     const auto recording = dispatch.command.recordingCompletion();
     if (!command || !command->isValid() || !recording || command->hasActiveScope() ||
-        dispatch.slot >= _state->slots.size() || !std::isfinite(dispatch.jitterX) || !std::isfinite(dispatch.jitterY))
+        dispatch.slot >= _state->slots.size())
     {
-        throw std::invalid_argument("MetalFX requires a valid recording outside encoder scopes and a valid acquired slot/jitter");
+        throw std::invalid_argument("MetalFX requires a valid recording outside encoder scopes and a valid acquired slot");
     }
     const auto generation = _state->generation;
     const auto slotIndex = dispatch.slot;
@@ -316,8 +399,12 @@ bool MetalFXBridge::record(const MetalFXDispatch& dispatch)
     const auto internal = _state->internal;
     const auto output = _state->output;
     id<MTLTexture> color = texture(dispatch.color,_state->device,internal,PixelFormat::R16G16B16A16_SFLOAT);
-    id<MTLTexture> depth = texture(dispatch.depth,_state->device,internal,PixelFormat::R32_SFLOAT);
-    id<MTLTexture> motion = texture(dispatch.motion,_state->device,internal,PixelFormat::R16G16_SFLOAT);
+    id<MTLTexture> depth = nil, motion = nil;
+    if (temporal)
+    {
+        depth = texture(temporal->depth,_state->device,internal,PixelFormat::R32_SFLOAT);
+        motion = texture(temporal->motion,_state->device,internal,PixelFormat::R16G16_SFLOAT);
+    }
     id<MTLTexture> result = texture(dispatch.output,_state->device,output,PixelFormat::R16G16B16A16_SFLOAT);
     id<MTLCommandBuffer> native = reinterpret_cast<id<MTLCommandBuffer>>(command->handle());
     if ([native device] != [color device])
@@ -333,8 +420,11 @@ bool MetalFXBridge::record(const MetalFXDispatch& dispatch)
             @try
             {
                 dispatch.command.transition(&dispatch.color,ImageLayout::TransferSrc);
-                dispatch.command.transition(&dispatch.depth,ImageLayout::TransferSrc);
-                dispatch.command.transition(&dispatch.motion,ImageLayout::TransferSrc);
+                if (temporal)
+                {
+                    dispatch.command.transition(&temporal->depth,ImageLayout::TransferSrc);
+                    dispatch.command.transition(&temporal->motion,ImageLayout::TransferSrc);
+                }
                 id<MTLBlitCommandEncoder> upload = [native blitCommandEncoder];
                 if (!upload)
                 {
@@ -346,30 +436,47 @@ bool MetalFXBridge::record(const MetalFXDispatch& dispatch)
                 {
                     upload.label = @"metalfx-input-copy-encoder";
                     copy(upload,color,slot.color,internal);
-                    copy(upload,depth,slot.depth,internal);
-                    copy(upload,motion,slot.motion,internal);
+                    if (temporal)
+                    {
+                        copy(upload,depth,slot.depth,internal);
+                        copy(upload,motion,slot.motion,internal);
+                    }
                 }
                 @finally
                 {
                     [upload endEncoding];
                 }
-                id<MTLFXTemporalScaler> scaler = _state->scaler;
-                scaler.colorTexture = slot.color;
-                scaler.depthTexture = slot.depth;
-                scaler.motionTexture = slot.motion;
-                scaler.outputTexture = slot.output;
-                scaler.inputContentWidth = internal.width;
-                scaler.inputContentHeight = internal.height;
-                scaler.preExposure = 1.0f; // Input is linear HDR, with no pre-exposure multiplier.
-                scaler.jitterOffsetX = dispatch.jitterX;
-                scaler.jitterOffsetY = dispatch.jitterY;
-                scaler.motionVectorScaleX = 1.0f;
-                scaler.motionVectorScaleY = 1.0f;
-                scaler.depthReversed = NO;
-                scaler.reset = dispatch.reset;
-                bg2e_deep_trace("metal", "metalfx.encode.enter", "generation=" << generation << " slot=" << slotIndex
-                    << " command=" << commandIdentity << " reset=" << dispatch.reset << " jitter=" << dispatch.jitterX << ',' << dispatch.jitterY);
-                [scaler encodeToCommandBuffer:native];
+                if (temporal)
+                {
+                    id<MTLFXTemporalScaler> scaler = _state->temporal;
+                    scaler.colorTexture = slot.color;
+                    scaler.depthTexture = slot.depth;
+                    scaler.motionTexture = slot.motion;
+                    scaler.outputTexture = slot.output;
+                    scaler.inputContentWidth = internal.width;
+                    scaler.inputContentHeight = internal.height;
+                    scaler.preExposure = 1.0f; // Input is linear HDR, with no pre-exposure multiplier.
+                    scaler.jitterOffsetX = temporal->jitterX;
+                    scaler.jitterOffsetY = temporal->jitterY;
+                    scaler.motionVectorScaleX = 1.0f;
+                    scaler.motionVectorScaleY = 1.0f;
+                    scaler.depthReversed = NO;
+                    scaler.reset = temporal->reset;
+                    bg2e_deep_trace("metal", "metalfx.encode.enter", "generation=" << generation << " slot=" << slotIndex
+                        << " command=" << commandIdentity << " mode=temporal reset=" << temporal->reset << " jitter=" << temporal->jitterX << ',' << temporal->jitterY);
+                    [scaler encodeToCommandBuffer:native];
+                }
+                else
+                {
+                    id<MTLFXSpatialScaler> scaler = _state->spatial;
+                    scaler.colorTexture = slot.color;
+                    scaler.outputTexture = slot.output;
+                    scaler.inputContentWidth = internal.width;
+                    scaler.inputContentHeight = internal.height;
+                    bg2e_deep_trace("metal", "metalfx.encode.enter", "generation=" << generation << " slot=" << slotIndex
+                        << " command=" << commandIdentity << " mode=spatial");
+                    [scaler encodeToCommandBuffer:native];
+                }
                 bg2e_deep_trace("metal", "metalfx.encode.return", "generation=" << generation << " slot=" << slotIndex << " command=" << commandIdentity);
                 dispatch.command.transition(&dispatch.output,ImageLayout::TransferDst);
                 id<MTLBlitCommandEncoder> download = [native blitCommandEncoder];
@@ -389,8 +496,11 @@ bool MetalFXBridge::record(const MetalFXDispatch& dispatch)
                     [download endEncoding];
                 }
                 dispatch.command.transition(&dispatch.color,ImageLayout::ShaderReadOnly);
-                dispatch.command.transition(&dispatch.depth,ImageLayout::ShaderReadOnly);
-                dispatch.command.transition(&dispatch.motion,ImageLayout::ShaderReadOnly);
+                if (temporal)
+                {
+                    dispatch.command.transition(&temporal->depth,ImageLayout::ShaderReadOnly);
+                    dispatch.command.transition(&temporal->motion,ImageLayout::ShaderReadOnly);
+                }
                 dispatch.command.transition(&dispatch.output,ImageLayout::ShaderReadOnly);
                 auto failed = _state->failed;
                 [native addCompletedHandler:^(id<MTLCommandBuffer> completed)

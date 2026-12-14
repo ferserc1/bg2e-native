@@ -347,12 +347,13 @@ void RendererDeferred::initialize(Engine& engine, RendererConfiguration configur
     if (!configuration.upscaleMethod)
     {
         configuration.upscaleMethod = fsr && fsr->enabled() ? UpscaleMethod::FSR :
-            metalFX && metalFX->enabled() ? UpscaleMethod::MetalFX : UpscaleMethod::None;
+            metalFX && metalFX->enabled() ? metalFX->selectedMethod() : UpscaleMethod::None;
     }
     const auto method = *configuration.upscaleMethod;
-    if ((method != UpscaleMethod::None && method != UpscaleMethod::FSR && method != UpscaleMethod::MetalFX) ||
+    const bool usesMetalFX = method == UpscaleMethod::MetalFXSpatial || method == UpscaleMethod::MetalFXTemporal;
+    if ((method != UpscaleMethod::None && method != UpscaleMethod::FSR && !usesMetalFX) ||
         (method == UpscaleMethod::FSR && (engine.backendType() != gpu::BackendType::Vulkan || (configuration.upscaler && !fsr))) ||
-        (method == UpscaleMethod::MetalFX && (engine.backendType() != gpu::BackendType::Metal || (configuration.upscaler && !metalFX))))
+        (usesMetalFX && (engine.backendType() != gpu::BackendType::Metal || (configuration.upscaler && !metalFX))))
     {
         throw std::invalid_argument("Upscale method is incompatible with the configured backend/upscaler");
     }
@@ -396,9 +397,7 @@ void RendererDeferred::initialize(Engine& engine, RendererConfiguration configur
         }
         else
         {
-            auto metalFX = std::make_shared<MetalFXUpscaler>();
-            metalFX->setEnabled(method == UpscaleMethod::MetalFX);
-            _configuration.upscaler = metalFX;
+            _configuration.upscaler = std::make_shared<MetalFXUpscaler>();
         }
     }
     if (auto retainedFsr = std::dynamic_pointer_cast<FsrUpscaler>(_configuration.upscaler))
@@ -407,7 +406,7 @@ void RendererDeferred::initialize(Engine& engine, RendererConfiguration configur
     }
     if (auto retainedMetalFX = std::dynamic_pointer_cast<MetalFXUpscaler>(_configuration.upscaler))
     {
-        retainedMetalFX->setEnabled(method == UpscaleMethod::MetalFX);
+        retainedMetalFX->selectMethod(method);
     }
     if (_configuration.upscaler->identifier().empty() || _configuration.upscaler->label().empty())
     {
@@ -1996,11 +1995,12 @@ bool RendererDeferred::supportsUpscaleMethod(UpscaleMethod value) const
     case UpscaleMethod::FSR:
         return _engine && _engine->backendType() == gpu::BackendType::Vulkan &&
             bool(std::dynamic_pointer_cast<FsrUpscaler>(_configuration.upscaler));
-    case UpscaleMethod::MetalFX:
+    case UpscaleMethod::MetalFXSpatial:
+    case UpscaleMethod::MetalFXTemporal:
     {
         const auto metalFX = std::dynamic_pointer_cast<MetalFXUpscaler>(_configuration.upscaler);
         return _engine && _engine->backendType() == gpu::BackendType::Metal &&
-            metalFX && metalFX->backendSupported();
+            metalFX && metalFX->supportsMethod(value);
     }
     default: return false;
     }
@@ -2018,7 +2018,7 @@ void RendererDeferred::setUpscaleMethod(UpscaleMethod value)
     }
     if (auto metalFX = std::dynamic_pointer_cast<MetalFXUpscaler>(_configuration.upscaler))
     {
-        metalFX->setEnabled(value == UpscaleMethod::MetalFX);
+        metalFX->selectMethod(value);
     }
     _configuration.upscaleMethod = value;
     setUpscaleMode(_configuration.upscaleMode);

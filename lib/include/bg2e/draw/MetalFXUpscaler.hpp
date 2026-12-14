@@ -23,6 +23,8 @@
 #include <vector>
 
 namespace bg2e::draw {
+enum class UpscaleMethod;
+
 class BG2E_API MetalFXUpscaler : public Upscaler {
   public:
     std::string identifier() const override;
@@ -49,6 +51,23 @@ class BG2E_API MetalFXUpscaler : public Upscaler {
     void reset() override;
 
   private:
+    friend class RendererDeferred;
+    UpscaleMethod selectedMethod() const;
+    bool supportsMethod(UpscaleMethod method) const;
+    void selectMethod(UpscaleMethod method);
+
+    void initializeSpatial();
+    void initializeTemporal();
+    bool recordSpatial(const UpscalerInput& input);
+    bool recordTemporal(const UpscalerInput& input);
+    void reportRecording(const UpscalerInput& input, const char* mode, bool smaa);
+    void releaseResources();
+
+    struct InputAA;
+    std::shared_ptr<InputAA> _inputAA;
+    bool _temporal = false, _builtTemporal = false, _reported = false;
+    bool _spatialSupported = false, _temporalSupported = false;
+
     struct Slot {
         std::shared_ptr<gpu::Image> motion, depth;
         std::vector<UpscalerOpaqueMotion> inputs;
@@ -64,7 +83,7 @@ class BG2E_API MetalFXUpscaler : public Upscaler {
     std::shared_ptr<const gpu::detail::RecordingCompletion> _previousRecording;
     glm::mat4 _previousViewProjection{1}, _previousProjection{1}, _recordedProjection{1};
     bool _enabled = true, _builtEnabled = true, _reset = true, _failed = false;
-    bool _backendSupported = false, _cameraSupported = true, _opaqueMotionReady = false;
+    bool _cameraSupported = true, _opaqueMotionReady = false;
     uint64_t _lastSceneFrame = 0;
     std::string _error, _opaqueMotionStatus = "Not initialized";
 };
