@@ -32,6 +32,8 @@ a private builder draft through the same viewport. Start with
 published owner. See the [Volume workflow](composer/volume.md) and
 [workspace architecture](../architecture/workspaces.md).
 
+Use **Create Node** to add a physics domain, a first-person player with its own camera, or a box collider. See the [physics presets and toolbar labels](composer/simulation.md#create-physics-nodes).
+
 **Simulation** runs a disposable copy. Use **Window > Workspace > Simulation** to enter and **Escape** to stop. **Simulation > Release Cursor** (Option+Escape on macOS, Alt+Escape elsewhere) temporarily releases an existing capture. Click the viewport to resume it. See the [drop test, first-person controls and workshop fixture](composer/simulation.md). Configure [collider outlines](../api/ui/Settings_Windows.md#collider-outlines) in **Window > Settings > User Interface**. They disappear during playback.
 
 Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup.

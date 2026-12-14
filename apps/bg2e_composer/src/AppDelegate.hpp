@@ -70,6 +70,10 @@ namespace bg2e_composer {
 
 namespace command::library { class LibraryBrowserState; }
 
+namespace scene_item {
+enum Kind : unsigned { Group, Camera, Light, Environment, Text, PhysicsDomain, Player, BoxCollider };
+}
+
 class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     public bg2e::app::InputDelegate, public std::enable_shared_from_this<AppDelegate> {
   public:

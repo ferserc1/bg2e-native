@@ -20,7 +20,12 @@
 #include "command/scene/StructureCommands.hpp"
 #include "command/component/ComponentCommands.hpp"
 
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <iterator>
 #include <stdexcept>
 #include <bg2e/app/CompositeCommand.hpp>
 #include <bg2e/scene/TextComponent.hpp>
@@ -29,6 +34,31 @@
 
 namespace bg2e_composer {
 namespace {
+void configurePlayer(bg2e::scene::Node& player)
+{
+    using namespace bg2e::scene;
+    player.transform()->setTranslation(0.0f, 0.05f, 3.0f);
+    player.addComponent(std::make_shared<CharacterControllerComponent>());
+    player.addComponent(std::make_shared<FirstPersonControllerComponent>());
+
+    // Keep the node origin at the feet and the camera at eye level.
+    ColliderComponent::Settings capsule;
+    capsule.kind = ColliderComponent::Kind::Capsule;
+    capsule.height = 1.8f;
+    capsule.radius = 0.3f;
+    capsule.offset = {0.0f, capsule.height * 0.5f, 0.0f};
+    auto collider = std::make_shared<ColliderComponent>();
+    collider->setSettings(capsule);
+    player.addComponent(collider);
+
+    auto eyes = std::make_shared<Node>("Camera");
+    eyes->addComponent(TransformComponent::makeTranslated(0.0f, 1.6f, 0.0f));
+    auto camera = std::make_shared<CameraComponent>();
+    camera->setProjection(std::make_shared<bg2e::math::PerspectiveProjection>());
+    eyes->addComponent(camera);
+    player.addChild(eyes);
+}
+
 std::vector<std::shared_ptr<bg2e::scene::Node>> lockTargets(const std::vector<std::weak_ptr<bg2e::scene::Node>>& targets)
 {
     std::vector<std::shared_ptr<bg2e::scene::Node>> result;
@@ -117,7 +147,10 @@ void AppDelegate::reparentNode(std::weak_ptr<bg2e::scene::Node> node, std::weak_
 
 void AppDelegate::addSceneItem(unsigned kind)
 {
-    if (!document() || kind > 4)
+    static constexpr const char* names[] = {
+        "Group", "Camera", "Light", "Environment", "Text", "Physics Domain", "Player", "Box Collider"
+    };
+    if (!document() || kind >= std::size(names))
     {
         return;
     }
@@ -126,27 +159,39 @@ void AppDelegate::addSceneItem(unsigned kind)
     queueSceneCommand([this, parent, kind]() -> std::unique_ptr<bg2e::app::Command>
     {
         using namespace bg2e::scene;
-        auto child = std::make_shared<Node>(kind == 1 ? "Camera" : kind == 2 ? "Light" : kind == 3 ? "Environment" : kind == 4 ? "Text" : "Group");
+        auto child = std::make_shared<Node>(names[kind]);
         child->addComponent(std::make_shared<TransformComponent>());
-        if (kind == 1)
+        if (kind == scene_item::Camera)
         {
             auto camera = std::make_shared<CameraComponent>();
             camera->setProjection(_stage->camera()->projection()->clone());
             child->addComponent(camera);
         }
-        else if (kind == 2)
+        else if (kind == scene_item::Light)
         {
             child->addComponent(std::make_shared<LightComponent>());
         }
-        else if (kind == 3)
+        else if (kind == scene_item::Environment)
         {
             child->addComponent(std::make_shared<EnvironmentComponent>());
         }
-        else if (kind == 4)
+        else if (kind == scene_item::Text)
         {
             auto text = std::make_shared<TextComponent>();
             text->text().setContent("Hello World");
             child->addComponent(text);
+        }
+        else if (kind == scene_item::PhysicsDomain)
+        {
+            child->addComponent(std::make_shared<PhysicsDomainComponent>());
+        }
+        else if (kind == scene_item::Player)
+        {
+            configurePlayer(*child);
+        }
+        else if (kind == scene_item::BoxCollider)
+        {
+            child->addComponent(std::make_shared<ColliderComponent>());
         }
         try
         {
@@ -156,7 +201,10 @@ void AppDelegate::addSceneItem(unsigned kind)
             {
                 throw std::invalid_argument("The insertion parent expired");
             }
-            _stage->placeNewNode(*child, *destination);
+            if (kind != scene_item::PhysicsDomain && kind != scene_item::Player)
+            {
+                _stage->placeNewNode(*child, *destination);
+            }
             _stage->retainForCommand(child);
         }
         catch (...)
@@ -165,8 +213,8 @@ void AppDelegate::addSceneItem(unsigned kind)
             throw;
         }
         return std::make_unique<command::scene::EditNodes>(_stage, _selection,
-            command::scene::NodeEdit::Insert, std::vector{child}, parent, kind == 4 ? "Create text" : "Create scene node",
-            std::shared_ptr<Node>{}, kind == 4);
+            command::scene::NodeEdit::Insert, std::vector{child}, parent, kind == scene_item::Text ? "Create text" : "Create scene node",
+            std::shared_ptr<Node>{}, kind == scene_item::Text);
     });
 }
 

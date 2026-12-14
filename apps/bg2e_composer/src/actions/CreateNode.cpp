@@ -63,7 +63,7 @@ void ActionRegistry::registerCreateNode()
             {
                 if (auto owner = weakDelegate.lock())
                 {
-                    owner->addSceneItem(0);
+                    owner->addSceneItem(scene_item::Group);
                 }
             },
             .path = "Create Node",
@@ -79,7 +79,7 @@ void ActionRegistry::registerCreateNode()
             {
                 if (auto owner = weakDelegate.lock())
                 {
-                    owner->addSceneItem(1);
+                    owner->addSceneItem(scene_item::Camera);
                 }
             },
             .path = "Create Node",
@@ -95,7 +95,7 @@ void ActionRegistry::registerCreateNode()
             {
                 if (auto owner = weakDelegate.lock())
                 {
-                    owner->addSceneItem(2);
+                    owner->addSceneItem(scene_item::Light);
                 }
             },
             .path = "Create Node",
@@ -111,7 +111,7 @@ void ActionRegistry::registerCreateNode()
             {
                 if (auto owner = weakDelegate.lock())
                 {
-                    owner->addSceneItem(3);
+                    owner->addSceneItem(scene_item::Environment);
                 }
             },
             .path = "Create Node",
@@ -127,7 +127,7 @@ void ActionRegistry::registerCreateNode()
             {
                 if (auto owner = weakDelegate.lock())
                 {
-                    owner->addSceneItem(4);
+                    owner->addSceneItem(scene_item::Text);
                 }
             },
             .path = "Create Node",
@@ -252,6 +252,57 @@ void ActionRegistry::registerCreateNode()
             {
                 const auto owner = weakDelegate.lock();
                 return owner && owner->canCreateDrawableInstanceFromOwner();
+            },
+            .path = "Create Node",
+            .workspaceMask = workspaces::SceneSlot
+        }
+    }, MenuSeparator::AfterAction);
+
+    _workspaces.registerActions({
+        {
+            .id = "create.physics-domain",
+            .menuLabel = "Physics Domain",
+            .toolLabel = "Create Physics Domain",
+            .iconPath = icons / "create-physics-domain.png",
+            .tooltip = "Create a physics domain at the local origin.",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->addSceneItem(scene_item::PhysicsDomain);
+                }
+            },
+            .path = "Create Node",
+            .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "create.player",
+            .menuLabel = "Player",
+            .toolLabel = "Create Player",
+            .iconPath = icons / "create-player.png",
+            .tooltip = "Add a first-person character with a capsule collider and a camera under the selected physics domain.",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->addSceneItem(scene_item::Player);
+                }
+            },
+            .path = "Create Node",
+            .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "create.box-collider",
+            .menuLabel = "Box Collider",
+            .toolLabel = "Create Box Collider",
+            .iconPath = icons / "create-box-collider.png",
+            .tooltip = "Add a unit box collider without visible geometry.",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->addSceneItem(scene_item::BoxCollider);
+                }
             },
             .path = "Create Node",
             .workspaceMask = workspaces::SceneSlot

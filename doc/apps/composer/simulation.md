@@ -2,9 +2,21 @@
 
 Use a disposable document. Simulation plays a temporary copy. **Stop Simulation** returns to the authored scene, including the editor camera, selection and undo history.
 
+## Create physics nodes
+
+The last group in **Create Node** contains three physics presets. You can also add their icons to the Scene toolbar when customizing it.
+
+| Menu item | Toolbar label | Result |
+| --- | --- | --- |
+| **Physics Domain** | **Create Physics Domain** | Creates a domain with an identity local transform and default gravity. |
+| **Player** | **Create Player** | Creates a first-person character with a capsule collider and a child camera. See [Walk and jump](#walk-and-jump) for the dimensions and offsets. |
+| **Box Collider** | **Create Box Collider** | Places a node in front of the editor camera with a 1 × 1 × 1 m box collider and no visible geometry. Use it as a static obstacle and adjust its transform and collider in the inspector. |
+
+New nodes go under the selected node, or under the scene root when nothing is selected. Select a physics domain before creating a player or a standalone collider so they belong to that domain. Each preset can be undone in one step.
+
 ## Build a drop test
 
-1. Choose **File > New Scene**. Keep the editor camera. Choose **Create Node > Group**, name it Room and use **Add Component > Physics Domain** in the inspector. Leave its transform at identity and gravity at (0, −9.8, 0).
+1. Choose **File > New Scene**. Keep the editor camera. Choose **Create Node > Physics Domain** and name it Room. Leave its transform at identity and gravity at (0, −9.8, 0).
 2. Create a [Volume](volume.md#output) with **Create Node > Volume**. Use the seed cube to make a floor 10 × 1 × 10 m. Use **Center All**, choose **Drawable + Collider** and **Triangle mesh (static)**, then **Apply**. In the Scene tree drag the floor under Room if necessary. Set its local Y to −0.5 m so its top is at zero.
 3. Make another Volume with a centered unit cube, **Drawable + Collider** and **Convex hull**. Apply, place it directly under Room at (0, 3, 0) and add **Rigid Body** in **Dynamic** mode. Frame both objects in the viewport. A triangle mesh on the moving cube would prevent simulation.
 4. Open **Window > Settings > User Interface**. Under **Collider Outlines**, compare 1 and 8 pixels at different zoom levels. The outlines follow the objects even when deselected. Restore your [preferences](../../api/ui/Settings_Windows.md#collider-outlines).
@@ -20,13 +32,15 @@ Composer uses the saved camera and player references. If the camera reference is
 
 ## Walk and jump
 
-Under Room create a group called Visitor at (0, 0.05, 3) with unit scale and no rotation. Add both controllers to **Visitor**. **Character Controller** resolves motion and ground support. **First Person Controller** reads walking and look settings. Add a **Collider** to Visitor, choose **Capsule**, radius 0.3 m, total height 1.8 m and offset (0, 0.9, 0). The root is at the feet.
+Select Room, choose **Create Node > Player** and rename the new node Visitor. Composer creates the entire branch in one undo step. The root starts at (0, 0.05, 3) with unit scale and no rotation. **Character Controller** resolves motion and ground support. **First Person Controller** reads walking and look settings. The capsule collider has a radius of 0.3 m, a total height of 1.8 m and an offset of (0, 0.9, 0), placing the root at the feet.
+
+The Camera child uses a perspective projection, identity rotation and local position (0, 1.6, 0). Keep the capsule on Visitor so looking up or down only tilts the camera.
 
 In the Scene inspector, select a camera node and choose **Set as main camera** to change the saved editor view. Select a controller node and use **Set as main player** or **Start without a player** to choose the initial input target. These commands participate in undo and redo. An active player override during preview lasts only for that session.
 
 Use separate nodes for different players. Multiple player controllers on the same node cause an inspector warning. The first controller in component order wins and behavior can be unpredictable. A Character Controller and a First Person Controller on the same node are a valid pair.
 
-A player can use the scene camera without owning a camera. For a first-person view, use **Create Node > Camera** and place the camera directly under Visitor at (0, 1.6, 0) with a perspective projection and identity rotation. Keep the capsule outside the camera branch. Enter Simulation again. Use **Active player** to switch between enabled players or select **No player** for the configured scene camera.
+To use the scene camera for this player, remove the Camera child. Enter Simulation again. Use **Active player** to switch between enabled players or select **No player** for the configured scene camera.
 
 | Input | Expected result |
 | --- | --- |
