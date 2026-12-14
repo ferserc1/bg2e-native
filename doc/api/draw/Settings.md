@@ -33,6 +33,14 @@ attachment and persistence of successful queued edits/imports; install it before
 attachment when that restore is wanted. Enabling it requires a borrowed
 Preferences service. Explicit settings documents bypass stored
 defaults; absent properties retain current live values.
+`hasStoredSettings()` checks for a nonempty graphics document in the facade's
+configured preference scope and key. With automatic persistence enabled,
+`setUseDefaultQualityPreset(true)` applies Medium on first attachment if the
+document is absent. This works without a settings window and does not save the
+startup fallback. An explicit `queueLoadDefaults()` overlays the preset on the
+renderer baseline and saves the result. Preset selection is centralized in
+`defaultQualityPreset()`.
+
 Preferences retains its existing log-only disk durability reporting.
 
 Use `SettingsCodec::readFile`, `exportFile`, `parse` and `stringify` for strict

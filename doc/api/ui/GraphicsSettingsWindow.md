@@ -62,19 +62,20 @@ the standard renderer preserve temporal/denoiser histories and are queued as CPU
 value updates; pyramid changes retire safely per acquired frame slot. Unsupported
 bloom controls are hidden; availability/status remain diagnostics.
 
-Quality profiles are defined entirely by `graphicsQualityPresets` in the window
-header. Each entry supplies its name, preferred supported upscaling methods
-(MetalFX, then FSR), and exact typed values for every quality setting, including
-hidden fields. Add or edit entries in this array to change the presets; drawing
-and application enumerate the array without depending on preset indices.
-Bloom and color correction are deliberately absent from the profiles.
+Quality profiles are defined by `graphicsQualityPresets` in
+`bg2e/draw/GraphicsQualityPresets.hpp`. Each entry supplies its name, preferred
+upscaling methods (MetalFX, then FSR), and typed values for quality settings,
+including hidden fields. Bloom and color correction are outside the profiles.
 
-The quality selector follows file import/export and acts only when selected.
-It can reapply the same profile after manual edits or file import. Profile edits
-use one validated, generation-checked import transaction through the existing
-facade; no renderer setter runs during drawing. The selector does not reset
-settings on window creation, bind, or subsequent frames. If neither MetalFX nor
-FSR is supported, application reports the failure without applying the profile.
+The quality selector queues one validated, generation-checked settings update
+through the renderer facade. It can reapply a profile after manual edits or
+file import. Medium uses native resolution when neither MetalFX nor FSR is
+available. Other profiles require a supported upscaling method.
+
+**Reset to defaults** restores the renderer's initial configuration and saves
+it. Applications that enable the default quality preset, such as bg2e_player,
+also apply that preset as part of the reset. Authored scene settings are outside
+the reset scope.
 
 AO and GI controls appear only for their selected indirect lighting mode.
 Selecting either mode also enables that effect. Their enable toggles and all

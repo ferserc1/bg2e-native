@@ -20,11 +20,20 @@
 
 #include <bg2e/app/Application.hpp>
 
+#include <memory>
+
+namespace bg2e::draw {
+class RenderSettingsPreferences;
+}
+
 namespace bg2e_player {
 
 class Application final : public bg2e::app::Application {
 public:
     void init(int argc, char** argv) override;
+
+private:
+    std::shared_ptr<bg2e::draw::RenderSettingsPreferences> _graphicsPreferences;
 };
 
 }

@@ -56,13 +56,19 @@ class BG2E_API RenderSettingsPreferences : public std::enable_shared_from_this<R
         SettingsUpdateSynchronization synchronization = SettingsUpdateSynchronization::Conservative);
     void queueImport(const json::JsonNode& document, UnknownSettingPolicy policy = UnknownSettingPolicy::Reject,
         Completion completion = {});
+    void queueQualityPreset(size_t index, Completion completion = {});
     bool hasPersistence() const;
+    bool hasStoredSettings() const;
     // Opt-in application defaults: restore once on first attachment and save
     // successfully applied queued edits/imports. Scene bindings are excluded.
     void setAutomaticPersistence(bool enabled);
     void setExcludeSceneSettingsFromAutomaticPersistence(bool enabled);
     void queueRestore(UnknownSettingPolicy policy = UnknownSettingPolicy::Reject, Completion completion = {});
-    // Apply the first attachment's renderer configuration and save it.
+    // Use the default quality preset when automatic restore has no saved settings,
+    // and when resetting renderer defaults. Configure before first attachment.
+    void setUseDefaultQualityPreset(bool enabled);
+    // Apply the first attachment's renderer configuration, with the default
+    // quality preset if enabled, and save it.
     // Authored scene settings are outside the reset scope.
     void queueLoadDefaults(Completion completion = {});
     void persist() const;
@@ -83,6 +89,7 @@ class BG2E_API RenderSettingsPreferences : public std::enable_shared_from_this<R
     uint64_t _rendererGeneration = 0;
     bool _automaticPersistence = false;
     bool _restored = false;
+    bool _useDefaultQualityPreset = false;
     bool _excludeSceneSettingsFromPersistence = false;
 };
 }

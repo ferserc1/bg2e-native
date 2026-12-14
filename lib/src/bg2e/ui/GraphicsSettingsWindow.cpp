@@ -508,45 +508,8 @@ void GraphicsSettingsWindow::applyPreset(size_t index)
     {
         return;
     }
-    const auto& preset = graphicsQualityPresets[index];
-    const auto descriptors = _preferences->catalog().properties(true);
-    std::vector<draw::SettingChange> changes;
-    for (const auto& setting : preset.settings)
-    {
-        const auto found = std::find_if(descriptors.begin(), descriptors.end(), [&](const auto& descriptor)
-        {
-            return descriptor.handle.component == setting.component && descriptor.property.name == setting.property;
-        });
-        if (found != descriptors.end() && found->available && !found->property.isReadOnly())
-        {
-            changes.push_back({found->handle, std::visit([](auto value) -> std::any
-            {
-                return value;
-            }, setting.value)});
-        }
-    }
-    const auto method = std::find_if(descriptors.begin(), descriptors.end(), [](const auto& descriptor)
-    {
-        return descriptor.handle.component == "upscaling" && descriptor.property.name == "method";
-    });
-    if (method != descriptors.end())
-    {
-        const auto& options = method->property.metadata.enumOptions;
-        const auto supported = std::find_if(preset.upscaleMethods.begin(), preset.upscaleMethods.end(), [&](auto candidate)
-        {
-            return std::any_of(options.begin(), options.end(), [&](const auto& option)
-            {
-                return option.second == candidate;
-            });
-        });
-        if (supported == preset.upscaleMethods.end())
-        {
-            report("upscaling_unavailable", "This device supports neither MetalFX nor FSR; the preset was not applied.");
-            return;
-        }
-        changes.push_back({method->handle, *supported});
-    }
-    queueChanges(std::move(changes));
+    cancelInteraction();
+    _preferences->queueQualityPreset(index, completion());
 }
 
 
@@ -647,8 +610,9 @@ void GraphicsSettingsWindow::drawContents()
     }
     Group::pushId(int(_state->generation & 0x7fffffff));
     Group::beginDisabled(pending());
-    if (_preferences->hasPersistence() && Button::button("Load defaults"))
+    if (_preferences->hasPersistence() && Button::button("Reset to defaults"))
     {
+        cancelInteraction();
         _preferences->queueLoadDefaults(completion());
     }
     if (Button::button("Restore preferences from file"))

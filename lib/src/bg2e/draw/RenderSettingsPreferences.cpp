@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/draw/RenderSettingsPreferences.hpp>
+#include <bg2e/draw/GraphicsQualityPresets.hpp>
 #include <bg2e/scene/Scene.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
 #include <bg2e/draw/FsrUpscaler.hpp>
@@ -433,6 +434,57 @@ std::string hexDecode(const std::string& input)
     return result;
 }
 
+constexpr size_t MediumQualityPresetIndex = 1;
+
+const GraphicsQualityPreset& defaultQualityPreset()
+{
+    return graphicsQualityPresets[MediumQualityPresetIndex];
+}
+
+std::vector<SettingChange> qualityPresetChanges(const SettingsCatalog& catalog,
+    const GraphicsQualityPreset& preset, bool allowNativeResolution)
+{
+    const auto descriptors = catalog.properties();
+    std::vector<SettingChange> changes;
+    for (const auto& setting : preset.settings)
+    {
+        const auto found = std::find_if(descriptors.begin(), descriptors.end(), [&](const auto& descriptor)
+        {
+            return descriptor.handle.component == setting.component && descriptor.property.name == setting.property;
+        });
+        if (found != descriptors.end() && !found->property.isReadOnly())
+        {
+            changes.push_back({found->handle, std::visit([](auto value) -> std::any
+            {
+                return value;
+            }, setting.value)});
+        }
+    }
+    const auto method = std::find_if(descriptors.begin(), descriptors.end(), [](const auto& descriptor)
+    {
+        return descriptor.handle.component == "upscaling" && descriptor.property.name == "method" &&
+            !descriptor.property.isReadOnly();
+    });
+    if (method != descriptors.end())
+    {
+        const auto& options = method->property.metadata.enumOptions;
+        const auto supported = std::find_if(preset.upscaleMethods.begin(), preset.upscaleMethods.end(), [&](auto candidate)
+        {
+            return std::any_of(options.begin(), options.end(), [&](const auto& option)
+            {
+                return option.second == candidate;
+            });
+        });
+        if (supported == preset.upscaleMethods.end() && !allowNativeResolution)
+        {
+            throw std::invalid_argument("This device supports neither MetalFX nor FSR.");
+        }
+        const auto native = static_cast<int64_t>(RendererDeferred::UpscaleMethod::None);
+        changes.push_back({method->handle, supported == preset.upscaleMethods.end() ? native : *supported});
+    }
+    return changes;
+}
+
 void excludeSceneSettings(json::JsonNode& document)
 {
     auto componentsNode = document.objectValue().at("components");
@@ -688,10 +740,12 @@ void RenderSettingsPreferences::connect(const std::shared_ptr<DefaultRenderLoopD
                 if (owner->_automaticPersistence && !owner->_restored)
                 {
                     owner->_restored = true;
-                    const auto result = owner->restore(nullptr, UnknownSettingPolicy::SkipUnknownOrUnavailable);
+                    const auto result = owner->_useDefaultQualityPreset && !owner->hasStoredSettings()
+                        ? owner->_catalog.apply(qualityPresetChanges(owner->_catalog, defaultQualityPreset(), true))
+                        : owner->restore(nullptr, UnknownSettingPolicy::SkipUnknownOrUnavailable);
                     for (const auto& issue : result.issues)
                     {
-                        std::cerr << "WARN: Could not restore graphics preferences: " << issue.message << std::endl;
+                        std::cerr << "WARN: Could not load graphics preferences: " << issue.message << std::endl;
                     }
                 }
             }
@@ -879,9 +933,48 @@ void RenderSettingsPreferences::enqueue(SettingsImport plan, Completion completi
     }
 }
 
+void RenderSettingsPreferences::queueQualityPreset(size_t index, Completion completion)
+{
+    if (index >= graphicsQualityPresets.size())
+    {
+        if (completion)
+        {
+            completion(failure("invalid_preset", "Unknown graphics quality preset"));
+        }
+        return;
+    }
+    std::vector<SettingChange> changes;
+    try
+    {
+        changes = qualityPresetChanges(_catalog, graphicsQualityPresets[index], index == MediumQualityPresetIndex);
+    }
+    catch (const std::invalid_argument& error)
+    {
+        if (completion)
+        {
+            completion(failure("upscaling_unavailable", error.what()));
+        }
+        return;
+    }
+    if (changes.empty())
+    {
+        if (completion)
+        {
+            completion({});
+        }
+        return;
+    }
+    enqueue(SettingsCodec::prepare(_catalog, std::move(changes)), std::move(completion));
+}
+
 bool RenderSettingsPreferences::hasPersistence() const
 {
     return _persistence != nullptr;
+}
+
+bool RenderSettingsPreferences::hasStoredSettings() const
+{
+    return _persistence && !_persistence->get(_key, std::string{}).empty();
 }
 
 void RenderSettingsPreferences::setAutomaticPersistence(bool enabled)
@@ -896,6 +989,11 @@ void RenderSettingsPreferences::setAutomaticPersistence(bool enabled)
 void RenderSettingsPreferences::setExcludeSceneSettingsFromAutomaticPersistence(bool enabled)
 {
     _excludeSceneSettingsFromPersistence = enabled;
+}
+
+void RenderSettingsPreferences::setUseDefaultQualityPreset(bool enabled)
+{
+    _useDefaultQualityPreset = enabled;
 }
 
 void RenderSettingsPreferences::queueRestore(UnknownSettingPolicy policy, Completion completion)
@@ -947,6 +1045,26 @@ void RenderSettingsPreferences::queueLoadDefaults(Completion completion)
         return;
     }
     auto plan = SettingsCodec::validate(*defaults->second, _catalog, UnknownSettingPolicy::SkipUnknownOrUnavailable);
+    if (_useDefaultQualityPreset && plan.result().valid())
+    {
+        auto changes = plan.changes();
+        for (auto& setting : qualityPresetChanges(_catalog, defaultQualityPreset(), true))
+        {
+            const auto existing = std::find_if(changes.begin(), changes.end(), [&](const auto& change)
+            {
+                return change.handle.component == setting.handle.component && change.handle.property == setting.handle.property;
+            });
+            if (existing == changes.end())
+            {
+                changes.push_back(std::move(setting));
+            }
+            else
+            {
+                existing->value = std::move(setting.value);
+            }
+        }
+        plan = SettingsCodec::prepare(_catalog, std::move(changes));
+    }
     enqueue(std::move(plan), std::move(completion), true);
 }
 

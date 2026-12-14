@@ -118,14 +118,10 @@ private:
 
 class PlayerUI final : public bg2e::ui::UserInterfaceDelegate {
 public:
-    PlayerUI(const std::shared_ptr<AppDelegate>& delegate, const std::shared_ptr<PlayerSimulation>& simulation)
+    PlayerUI(const std::shared_ptr<bg2e::draw::RenderSettingsPreferences>& preferences,
+        const std::shared_ptr<PlayerSimulation>& simulation)
         : _simulation(simulation)
     {
-        auto& store = bg2e::app::PreferencesStore::instance().preferences("draw.bg2e_player.graphics");
-        auto preferences = std::make_shared<bg2e::draw::RenderSettingsPreferences>(&store);
-        preferences->setAutomaticPersistence(true);
-        preferences->setExcludeSceneSettingsFromAutomaticPersistence(true);
-        preferences->connect(delegate);
         _graphics.bind(preferences);
         _graphics.close();
         _pauseMenu.setTitle("Paused");
@@ -215,7 +211,14 @@ void Application::init(int, char**)
 {
     auto simulation = std::make_shared<PlayerSimulation>();
     auto delegate = std::make_shared<AppDelegate>(simulation);
-    auto ui = std::make_shared<PlayerUI>(delegate, simulation);
+    auto& store = bg2e::app::PreferencesStore::instance().preferences("draw.bg2e_player.graphics");
+    _graphicsPreferences = std::make_shared<bg2e::draw::RenderSettingsPreferences>(&store);
+    _graphicsPreferences->setAutomaticPersistence(true);
+    _graphicsPreferences->setExcludeSceneSettingsFromAutomaticPersistence(true);
+    _graphicsPreferences->setUseDefaultQualityPreset(true);
+    _graphicsPreferences->connect(delegate);
+
+    auto ui = std::make_shared<PlayerUI>(_graphicsPreferences, simulation);
     setSimulationDelegate(simulation);
     setRenderDelegate(delegate);
     setUiDelegate(ui);
