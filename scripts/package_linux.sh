@@ -154,7 +154,7 @@ cmake --install "$build" \
     --component Distribution
 
 # Verify canonical application names before publishing the package.
-for app in bg2e_composer model_edit lightmap_generator; do
+for app in bg2e_composer bg2e_player model_edit lightmap_generator; do
     [[ -x "$staged_package/$app" ]] || die "Missing packaged application: $app"
 done
 

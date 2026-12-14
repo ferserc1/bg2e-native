@@ -1,6 +1,6 @@
 # Supported products
 
-The build registers three applications, 26 draw/GPU examples and four executable
+The build registers four applications, 26 draw/GPU examples and four executable
 probes. Manual fixtures are separate. This catalog describes source registration;
 it does not claim native build or runtime coverage.
 
@@ -8,6 +8,7 @@ it does not claim native build or runtime coverage.
 |---|---|---|
 | `model_edit` | [apps/model_edit](../../apps/model_edit/) | [Guide](draw_model_edit.md) |
 | `bg2e_composer` | [apps/bg2e_composer](../../apps/bg2e_composer/) | [Guide](draw_composer.md) |
+| `bg2e_player` | [apps/bg2e_player](../../apps/bg2e_player/) | [Tutorial](../tutorials/bg2e_player/README.md) |
 | `lightmap_generator` | [apps/lightmap_generator](../../apps/lightmap_generator/) | [Guide](draw_lightmap_generator.md) |
 | `gpu_instance` | [examples/gpu/01_instance](../../examples/gpu/01_instance/) | [Guide](../tutorials/gpu/01_instance.md) |
 | `gpu_device` | [examples/gpu/02_device](../../examples/gpu/02_device/) | [Guide](../tutorials/gpu/02_device.md) |

@@ -66,7 +66,7 @@ status="$(git -C "$repo" status --porcelain=v1 --untracked-files=all)"
 mkdir -- "$package"
 cmake --install "$build" --config "$config" --prefix "$package" --component Distribution
 # Verify canonical bundle and executable names before archiving.
-for app in bg2e_composer model_edit lightmap_generator; do
+for app in bg2e_composer bg2e_player model_edit lightmap_generator; do
     [[ -x "$package/$app.app/Contents/MacOS/$app" ]] || {
         printf 'Missing packaged application: %s\n' "$app" >&2; exit 1;
     }

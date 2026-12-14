@@ -1,5 +1,6 @@
 # Applications
 
+- [bg2e_player](../tutorials/bg2e_player/README.md) runs a saved scene in continuous simulation.
 - [lightmap_generator](lightmap_generator/index.md): headless model/prefab baking, CLI reference, output policy and interruption.
 - [Composer Library workspace](draw_composer.md#scene-volume-library-and-simulation-workspaces)
 - [Composer Simulation and first-person controls](composer/simulation.md)
@@ -24,8 +25,8 @@
 
 - [Draw lightmap generator CLI](draw_lightmap_generator.md) — headless model/prefab AO/GI batches with typed bake settings and manifest publication.
 
-Build all three canonical applications with the platform generator; see
+Build all four canonical applications with the platform generator; see
 [build/distribution](../architecture/build_and_distribution.md). Numbered draw
-programs above are examples, distinct from the three editor/CLI applications.
+programs above are examples, distinct from the four applications.
 
 - [Complete registered product catalog](products.md)

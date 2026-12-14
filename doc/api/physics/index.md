@@ -57,6 +57,13 @@ Use [`Scene::setMainPlayer()`](../scene/Scene.md#camera-and-player-selection) fo
 
 See the [CPU regression probe](../../../tests/physics/world.cpp), [architecture](../../architecture/physics.md) and [Composer walkthrough](../../apps/composer/simulation.md).
 
+For a windowed application that loads resources after graphics initialization,
+register the idle delegate in `Application::init` and call `start` after
+resource loading as in [bg2e_player](../../tutorials/bg2e_player/README.md).
+The registered delegate receives one update per refreshed scene frame and
+`RenderLoop` stops it before render delegate cleanup. Leave local shortcuts
+unbound for uninterrupted playback.
+
 ## Simulation shortcuts and cursor control
 
 A standalone delegate starts without keyboard shortcuts. To opt in, configure local bindings before playback.

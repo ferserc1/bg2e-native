@@ -38,7 +38,7 @@ Linux's explicit --overwrite, which removes those named outputs before building.
 Each invocation retains a fresh temporary build tree for diagnostics and builds
 bg2e_distribution with examples/tests OFF and BG2E_PACKAGE_APPS ON. No previous
 bin/ binaries or stale shaders are package inputs. CMake recursively collects
-executable targets under apps/: model_edit, bg2e_composer and lightmap_generator.
+executable targets under apps/: model_edit, bg2e_composer, bg2e_player and lightmap_generator.
 Their presence is checked after Distribution install. The camera export tool is
 an example and is not included by these default application-package scripts.
 
@@ -204,11 +204,11 @@ refresh both trees on shader-only rebuilds. Flat legacy shaders and old example
 sources/compiler frontends have been retired. Reconfigure existing build trees
 before building after this source removal.
 
-Applications live directly in `apps/bg2e_composer`, `apps/model_edit` and
-`apps/lightmap_generator`. Packaging scripts verify that all three installed
+Applications live directly in `apps/bg2e_composer`, `apps/bg2e_player`, `apps/model_edit` and
+`apps/lightmap_generator`. Packaging scripts verify that all four installed
 executables are present (inside their app bundles on macOS).
 
-New packages collect the three registered `model_edit`, `bg2e_composer`
+New packages collect the four registered `model_edit`, `bg2e_composer`, `bg2e_player`
 and `lightmap_generator` products. Their IDs/preferences/server behavior are
 unchanged. Non-Apple install rules copy the authoritative assets and paired engine
 trees, plus any target-specific shader directory; stale flat build outputs are

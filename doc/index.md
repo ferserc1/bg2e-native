@@ -7,6 +7,7 @@ Draw is the production scene renderer over Vulkan or Metal. Start with the
 [API index](api/index.md), [draw tutorials](tutorials/draw/index.md) and
 [applications](apps/index.md). GPU tutorials cover lower-level resources.
 
+- [Build and customize bg2e_player](tutorials/bg2e_player/README.md) to play a Composer scene directly.
 - [CPU physics](api/physics/index.md), [simulation architecture](architecture/physics.md) and [Composer walkthrough](apps/composer/simulation.md)
 
 - [Plugin tutorials](tutorials/plugins/index.md): [automatic component plugins](tutorials/plugins/plugin.md) and the [raw dynamic-library example](tutorials/plugins/dynamic_library.md)

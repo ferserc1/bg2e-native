@@ -38,7 +38,7 @@ See [ShaderLibraries](../api/gpu/ShaderLibraries.md).
 ## Distribution and external applications
 
 [Packaging scripts](../../scripts/PACKAGING.md) build fresh distribution trees
-and register the three canonical apps: model_edit, bg2e_composer and
+and include four applications by default, model_edit, bg2e_composer, bg2e_player and
 lightmap_generator. They require a valid SDK, an external destination and a
 clean checkout by default; use only flags supported by the selected script.
 

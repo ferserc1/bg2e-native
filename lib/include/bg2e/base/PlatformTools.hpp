@@ -68,6 +68,10 @@ class BG2E_API PlatformTools {
     // bundle directory on macOS.
     static std::filesystem::path applicationPath();
 
+    // Search application-relative locations for name/name.json. Return its
+    // absolute directory, or an empty path if no regular file is found.
+    static std::filesystem::path defaultScenePath(const std::string& sceneName);
+
     static std::filesystem::path shaderPath();
     static std::filesystem::path assetPath();
     static std::filesystem::path pluginPath();

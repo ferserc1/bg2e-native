@@ -10,6 +10,7 @@ Returned paths do not generally imply that a file or directory exists.
 |--------|--------|
 | `currentPlatform()` | `Platform::macOS`, `Platform::Windows`, or `Platform::Linux`. |
 | `applicationPath()` | Executable directory on Linux/Windows; application bundle directory on macOS. Independent of working directory. |
+| [`defaultScenePath(sceneName)`](#defaultscenepath) | First application-relative scene directory containing the matching JSON file, or an empty path. |
 | `shaderPath()` | `applicationPath()/shaders`, or `Contents/Resources/shaders` inside the macOS bundle. |
 | `assetPath()` | Corresponding `assets` directory. |
 | `pluginPath()` | Executable-sibling `plugins` on Linux/Windows; `Contents/Resources/plugins` in the macOS application bundle. Does not create the directory. |
@@ -24,6 +25,45 @@ For resource paths, append your resource's relative name to the returned base.
 
 The header also supplies `BG2E_IS_MAC`, `BG2E_IS_WINDOWS`, or `BG2E_IS_LINUX`
 and global `is_mac`, `is_windows`, `is_linux` constants for platform branches.
+
+## defaultScenePath
+
+```cpp
+static std::filesystem::path defaultScenePath(const std::string& sceneName);
+```
+
+Pass a single directory name without adding the JSON suffix. For example,
+`PlatformTools::defaultScenePath("Workshop")` checks for a regular file
+`Workshop/Workshop.json` and returns the absolute path ending in `Workshop`.
+The caller chooses the name. The method neither creates directories nor reads
+the JSON. A file with invalid contents still wins the search.
+
+Let **A** be `applicationPath()`. Each entry below is a base directory to
+which the method appends `Workshop/Workshop.json`, in order.
+
+| Platform | First base | Fallback base |
+|---|---|---|
+| macOS | `A/Contents` inside the bundle | Directory containing the bundle |
+| Linux | `A` | Parent of `A`, including layouts with an executable in `usr/bin` and a scene in `usr/Workshop` |
+| Windows | `A` | None |
+
+An empty name, a path with a parent, `.`, `..` or an embedded null returns
+an empty path. A failed file status query skips that candidate. An empty
+result after the search means no matching regular file was found.
+Errors resolving the application location propagate from `applicationPath()`.
+
+```cpp
+auto folder = bg2e::base::PlatformTools::defaultScenePath("Workshop");
+if (!folder.empty())
+{
+    auto file = bg2e::db::resolveSceneLoadPath(folder);
+    // Pass file to the scene loader.
+}
+```
+
+Include `<bg2e/db/scene_path.hpp>` for the second call. The
+[player tutorial](../../tutorials/bg2e_player/README.md) shows how to
+handle an empty result, load resources and start playback.
 
 ## documentsPath
 

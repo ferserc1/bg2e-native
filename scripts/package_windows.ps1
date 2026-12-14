@@ -51,7 +51,7 @@ if ($status.Count -or $currentCommit -ne $commit) { throw 'Repository changed du
 $null = New-Item -ItemType Directory -Path $package
 Invoke-Checked cmake @('--install', $build, '--config', $Configuration, '--prefix', $package, '--component', 'Distribution')
 # Verify canonical executable names before archiving.
-foreach ($app in @('bg2e_composer', 'model_edit', 'lightmap_generator')) {
+foreach ($app in @('bg2e_composer', 'bg2e_player', 'model_edit', 'lightmap_generator')) {
     if (-not (Test-Path -LiteralPath (Join-Path $package "$app.exe") -PathType Leaf)) {
         throw "Missing packaged application: $app.exe"
     }

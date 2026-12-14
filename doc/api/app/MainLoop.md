@@ -176,6 +176,13 @@ pending until resume. `requestFrame()` alone does not dirty the scene.
 replacement target (for example, after resize). UI preparation/composition keeps
 running. `resumeScene()` requests a scene refresh. Exclusive operations remember whether they acquired the pause and resume only in that case.
 
+For a simulation registered with `Application::setSimulationDelegate()`,
+pausing skips the simulation update together with the scene refresh. The
+draw loop resets accumulated scene time and excludes paused frames. The
+simulation stays initialized. Input routing is independent of scene pause.
+See the [player pause menu](../../tutorials/bg2e_player/README.md#pause-the-simulation-while-keeping-the-ui-responsive)
+for a modal that gates gameplay input while graphics settings remain usable.
+
 See the [window/UI example](../../../examples/draw/README.md).
 
 ## Safe scene updates

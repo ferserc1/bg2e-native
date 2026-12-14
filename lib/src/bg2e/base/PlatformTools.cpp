@@ -116,6 +116,38 @@ std::filesystem::path bg2e::base::PlatformTools::applicationPath()
 
 #endif
 
+std::filesystem::path bg2e::base::PlatformTools::defaultScenePath(const std::string& sceneName)
+{
+    namespace fs = std::filesystem;
+    const fs::path name(sceneName);
+    if (name.empty() || name.has_parent_path() || name == "." || name == ".." ||
+        sceneName.find('\0') != std::string::npos)
+    {
+        return {};
+    }
+
+    const auto findScene = [&](const fs::path& base) -> fs::path
+    {
+        const auto directory = base / name;
+        std::error_code error;
+        return fs::is_regular_file(directory / (sceneName + ".json"), error) ? directory : fs::path{};
+    };
+
+    const auto app = applicationPath();
+#ifdef BG2E_IS_MAC
+    auto result = findScene(app / "Contents");
+#else
+    auto result = findScene(app);
+#endif
+#if defined(BG2E_IS_MAC) || defined(BG2E_IS_LINUX)
+    if (result.empty())
+    {
+        return findScene(app.parent_path());
+    }
+#endif
+    return result;
+}
+
 std::filesystem::path bg2e::base::PlatformTools::shaderPath()
 {
     auto basePath = applicationPath();
