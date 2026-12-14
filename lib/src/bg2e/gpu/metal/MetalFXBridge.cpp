@@ -18,6 +18,8 @@
 
 #include <bg2e/gpu/metal/MetalFXBridge.hpp>
 
+#include "MetalFXSpatialDispatch.hpp"
+
 #ifndef __APPLE__
 namespace bg2e::gpu::metal {
 struct MetalFXBridge::State {};
@@ -56,6 +58,26 @@ bool MetalFXBridge::available() const
 const std::string& MetalFXBridge::status() const
 {
     return _status;
+}
+
+bool MetalFXSpatialDispatch::sdkAvailable()
+{
+    return false;
+}
+
+bool MetalFXSpatialDispatch::supportsDevice(const gpu::Device&)
+{
+    return false;
+}
+
+bool MetalFXBridge::initializeImpl(gpu::Device& device, Size2D internal, Size2D output, uint32_t slots, bool)
+{
+    return initialize(device,internal,output,slots);
+}
+
+bool MetalFXBridge::recordImpl(const MetalFXSpatialDispatch&, const MetalFXDispatch*)
+{
+    return false;
 }
 
 bool MetalFXBridge::record(const MetalFXDispatch&)

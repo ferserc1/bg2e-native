@@ -13,7 +13,8 @@ color. Jitter is a small projection offset, not physical camera motion.
 |---------------|----------------|------------------------|
 | `None` (0) | Bilinear fallback, no SDK history | Built-in selection sets scale 1.0 |
 | `FSR` (1) | `FsrUpscaler`, FidelityFX FSR 3.1 | Vulkan backend, compiled optional SDK, supported formats/device, 1–4 SDK frame slots |
-| `MetalFX` (2) | `MetalFXUpscaler`, native temporal scaler | Metal backend, macOS 13+, supported device and accepted scale/configuration |
+| `MetalFXSpatial` (2) | SMAA 1x and MetalFX Spatial | Metal backend, macOS 13+, supported spatial scaler |
+| `MetalFXTemporal` (3) | MetalFX Temporal | Metal backend, macOS 13+, supported temporal scaler, compatible camera and scale |
 
 This path supplies reconstruction, not SDK frame generation. DLSS is not
 implemented. Public method/mode controls retain a backend implementation rather
@@ -36,7 +37,8 @@ configuration.upscaleMode = bg2e::draw::UpscaleMode::Quality;
 // Supply configuration to DefaultRenderLoopDelegate::setRenderer.
 ```
 
-On a Metal engine choose `UpscaleMethod::MetalFX`. For live edits, enqueue a
+On Metal choose `UpscaleMethod::MetalFXSpatial` or `UpscaleMethod::MetalFXTemporal`.
+For live edits, enqueue a
 conservative renderer operation, use the renderer passed to that callback and
 check `supportsUpscaleMethod` before calling `setUpscaleMethod`/`setUpscaleMode`.
 Extent changes require the delegate's reconfiguration boundary. Do not resize or
@@ -51,18 +53,17 @@ sharpness in [0,1], default 0.5; MetalFX has no corresponding public sharpness c
 
 ## Pipeline and anti-aliasing behavior
 
-Both implementations consume output-before-tone-map RGBA16F color, preserved opaque
-depth and a camera snapshot. They produce output-sized linear HDR RGBA16F. The
+All methods consume RGBA16F color before tone mapping. FSR and MetalFX Temporal also use
+preserved opaque depth and a camera snapshot. They produce output-sized linear HDR RGBA16F. The
 renderer performs tone/color conversion once afterwards. A successful record from
 a jitter-requiring implementation skips the optional `FinalProcessor`, including
 SMAA, for that frame. On bilinear fallback an injected processor can run; the
 renderer does not insert SMAA automatically. Temporal diagnostic images bypass
 SDK reconstruction.
 
-Native mode requests temporal reconstruction at matching input/output sizes; it
-can act as temporal anti-aliasing where accepted. It does not promise that MetalFX
-accepts 1× on every system. Orthographic/identity and other unsupported camera
-projections use an unjittered fallback when detected by `prepare`.
+Native mode requests temporal anti-aliasing with FSR and MetalFX Temporal. MetalFX Spatial bypasses
+scaling at native size and leaves the configured final processor active.
+Unsupported camera projections use unjittered fallback for FSR and MetalFX Temporal.
 
 Opaque receiver replay is explicit (`setTemporalSurfaceEnabled(true)`) and defaults
 off. With replay off or invalid metadata, camera/depth vectors cover the image.
@@ -183,7 +184,7 @@ interleaved preparation, resize, metadata on/off and real transparent/rigid scen
 remain acceptance scenarios for an explicitly authorized run (P2.5).
 
 
-## Native MetalFX temporal reconstruction
+## MetalFX selection and resource lifetime
 
 `<bg2e/draw/MetalFXUpscaler.hpp>` implements `Upscaler` through the low-level
 `gpu::metal::MetalFXBridge`. The bridge contains no draw/scene dependencies and
@@ -191,7 +192,12 @@ keeps Objective-C/MetalFX types private to its macOS Objective-C++ implementatio
 Other platforms build an unavailable stub. The engine weak-links MetalFX and checks
 macOS 13 availability and `supportsDevice` before offering the native selector.
 
-`RendererDeferred::UpscaleMethod` retains None=0 and FSR=1 and adds MetalFX=2.
+The existing `MetalFX` enum name aliases `MetalFXSpatial` (2). Saved method 2
+and the built-in quality presets select Spatial. Temporal (3) is opt-in. The
+renderer checks each descriptor's device support independently. Switching
+methods rebuilds resources at the synchronized resize boundary even at the
+same resolution. The catalog retains one upscaler and its existing reflection
+key across switches.
 `RendererConfiguration::upscaleMethod` and `upscaleMode` carry selection through
 renderer recreation; an unset method derives the initial injected implementation's
 enabled state. Explicit custom upscalers retain their implementation. Graphics
@@ -199,6 +205,32 @@ preferences continue to expose only Upscale and Mode. None uses native extent an
 retains the chosen mode. Native/Quality/Balanced/Performance/Ultra Performance use
 100/60/55/50/35 percent of each output dimension, with exact integer floor and a
 one-pixel minimum for these presets.
+
+### MetalFX Spatial
+
+[MetalFX Spatial](https://developer.apple.com/documentation/metalfx/mtlfxspatialscaler)
+uses linear HDR RGBA16F input and output without depth, motion, jitter or history.
+`MetalFXUpscaler` enables a private SMAA 1x processor at internal resolution.
+It filters HDR color before spatial scaling, following [Apple's input quality
+guidance](https://developer.apple.com/videos/play/wwdc2022/10103/). At native
+size it copies the filtered result directly to the output. This is independent
+of the optional post-tone-map processor, which Composer leaves disabled.
+Neither FSR nor None uses this input filter.
+
+The first successful recording after configuration logs input and output sizes,
+SMAA activity and the selected path. If SMAA initialization reports unavailable,
+scaled modes can still use unfiltered MetalFX Spatial. At native size the
+renderer falls back to 1:1 resampling. A rejected scaler or failed encode uses
+bilinear reconstruction at the selected internal extent.
+
+The bridge allocates tracked private color textures per frame slot using the
+scaler's required usage flags. GPU blits transfer color to and from those
+textures. Cleanup and resize require a drained graphics stream. A command buffer
+error disables scaling until a synchronized rebuild and remains visible to the
+queue's normal error handling.
+
+
+### MetalFX Temporal
 
 On macOS 14+, the bridge checks the device's reported minimum/maximum output/input
 scale independently for each rounded dimension. On macOS 13, it conservatively
@@ -240,7 +272,7 @@ Late predecessor rejection resets native history without changing already record
 jitter. Scaler initialization/allocation/encoding failures preserve the bilinear
 fallback. Asynchronous command errors disable the scaler for later frames until a
 synchronized rebuild; the failed GPU submission itself remains an error handled by
-the existing queue. Only a successful reconstruction sets temporalUpscaleApplied,
+the existing queue. Only a successful temporal reconstruction sets temporalUpscaleApplied,
 which bypasses the final processor for that slot.
 
 Implementation references: [Apple descriptor API](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscalerdescriptor)
