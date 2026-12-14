@@ -209,6 +209,19 @@ public:
     void step();
 
 private:
+    friend class SimulationDelegate;
+
+    struct SensorContact {
+        size_t sensor;
+        size_t participant;
+        bool character;
+    };
+
+    BodyHandle registerBody(const BodySettings& settings, bool sensor);
+    void bindParticipant(BodyHandle body, size_t index);
+    void bindParticipant(CharacterHandle character, size_t index);
+    const std::vector<SensorContact>& sensorContacts() const;
+
     struct Impl;
     std::unique_ptr<Impl> _impl;
 };

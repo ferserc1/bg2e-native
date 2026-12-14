@@ -31,6 +31,9 @@
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
@@ -295,23 +298,66 @@ ShapePtr Runtime::createShape(Geometry geometry) const
     return ShapePtr(new Shape(std::move(geometry)));
 }
 
-struct World::Impl {
+struct World::Impl : JPH::ContactListener {
     struct Slot {
         JPH::BodyID id;
         std::uint64_t token = 0;
         ShapePtr shape;
         bool targeted = false;
         bool consumed = false;
+        bool isSensor = false;
+        size_t participant = SIZE_MAX;
     };
 
     static constexpr JPH::ObjectLayer fixed = 0;
     static constexpr JPH::ObjectLayer moving = 1;
+    static constexpr JPH::ObjectLayer sensor = 2;
+    static constexpr JPH::BroadPhaseLayer sensorLayer{2};
+
+    // Keep sensors out of the virtual character's bounded support contact list.
+    struct SolidFilter final : JPH::ObjectLayerFilter {
+        bool ShouldCollide(JPH::ObjectLayer layer) const override
+        {
+            return layer != sensor;
+        }
+    };
+
+    // Each world runs a single-threaded Jolt job system. Only the worker
+    // solving this world writes its contact list until the batch barrier.
+    std::vector<SensorContact> contacts;
+    size_t sensorCount = 0;
+
+    void recordContact(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold)
+    {
+        if (manifold.mPenetrationDepth >= 0 && (a.IsSensor() || b.IsSensor()))
+        {
+            const auto& volume = a.IsSensor() ? a : b;
+            const auto& body = a.IsSensor() ? b : a;
+            const auto participant = slots[body.GetID().GetIndex()].participant;
+            if (participant != SIZE_MAX)
+            {
+                contacts.push_back({slots[volume.GetID().GetIndex()].participant, participant, false});
+            }
+        }
+    }
+
+    void OnContactAdded(const JPH::Body& a, const JPH::Body& b,
+        const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
+    {
+        recordContact(a, b, manifold);
+    }
+
+    void OnContactPersisted(const JPH::Body& a, const JPH::Body& b,
+        const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
+    {
+        recordContact(a, b, manifold);
+    }
 
     float duration;
     std::vector<Slot> slots;
     std::vector<BodyHandle> targets;
-    JPH::BroadPhaseLayerInterfaceTable layers{2, 2};
-    JPH::ObjectLayerPairFilterTable pairs{2};
+    JPH::BroadPhaseLayerInterfaceTable layers{3, 3};
+    JPH::ObjectLayerPairFilterTable pairs{3};
     std::unique_ptr<JPH::ObjectVsBroadPhaseLayerFilterTable> filter;
     JPH::JobSystemSingleThreaded jobs{JPH::cMaxPhysicsJobs};
     JPH::TempAllocatorMalloc scratch;
@@ -320,6 +366,7 @@ struct World::Impl {
     struct Character {
         JPH::Ref<JPH::CharacterVirtual> controller;
         CharacterSettings settings;
+        size_t participant = SIZE_MAX;
         CharacterIntent intent;
         glm::vec3 momentum{0}; // Excludes the replaceable planar command.
 
@@ -340,7 +387,7 @@ struct World::Impl {
     void refresh(Character& entry)
     {
         entry.controller->RefreshContacts(system.GetDefaultBroadPhaseLayerFilter(moving),
-            system.GetDefaultLayerFilter(moving), {}, {}, scratch);
+            SolidFilter{}, {}, {}, scratch);
     }
 
     void walk(Character& entry)
@@ -369,7 +416,7 @@ struct World::Impl {
         update.mStickToFloorStepDown = -update.mWalkStairsStepUp;
         const auto start = controller.GetPosition();
         controller.ExtendedUpdate(duration, system.GetGravity(), update,
-            system.GetDefaultBroadPhaseLayerFilter(moving), system.GetDefaultLayerFilter(moving),
+            system.GetDefaultBroadPhaseLayerFilter(moving), SolidFilter{},
             {}, {}, scratch);
         if (entry.momentum.y > 0 && !entry.grounded())
         {
@@ -385,9 +432,11 @@ struct World::Impl {
         targets.reserve(settings.maxBodies);
         layers.MapObjectToBroadPhaseLayer(fixed, JPH::BroadPhaseLayer(0));
         layers.MapObjectToBroadPhaseLayer(moving, JPH::BroadPhaseLayer(1));
+        layers.MapObjectToBroadPhaseLayer(sensor, sensorLayer);
+        pairs.EnableCollision(sensor, moving);
         pairs.EnableCollision(fixed, moving);
         pairs.EnableCollision(moving, moving);
-        filter = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(layers, 2, pairs, 2);
+        filter = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(layers, 3, pairs, 3);
         system.Init(settings.maxBodies, 0, 65536, 10240, layers, *filter, pairs);
         system.SetGravity(vectorOf(settings.gravity));
     }
@@ -475,6 +524,26 @@ void World::setGravity(glm::vec3 acceleration)
 
 BodyHandle World::createBody(const BodySettings& settings)
 {
+    return registerBody(settings, false);
+}
+
+void World::bindParticipant(BodyHandle body, size_t index)
+{
+    _impl->lookup(body).participant = index;
+}
+
+void World::bindParticipant(CharacterHandle character, size_t index)
+{
+    _impl->character(character._token).participant = index;
+}
+
+const std::vector<World::SensorContact>& World::sensorContacts() const
+{
+    return _impl->contacts;
+}
+
+BodyHandle World::registerBody(const BodySettings& settings, bool sensor)
+{
     require(settings.shape != nullptr, "Missing body shape");
     auto shape = settings.shape->_impl->native.GetPtr();
     bool fixed = settings.motion == Motion::Static;
@@ -501,6 +570,12 @@ BodyHandle World::createBody(const BodySettings& settings)
     }
     JPH::BodyCreationSettings body(shape, positionOf(settings.pose.position),
         rotationOf(settings.pose.orientation), motion, fixed ? Impl::fixed : Impl::moving);
+    if (sensor)
+    {
+        body.mIsSensor = true;
+        body.mObjectLayer = Impl::sensor;
+        body.mCollideKinematicVsNonDynamic = true;
+    }
     body.mFriction = settings.friction;
     body.mRestitution = settings.restitution;
     body.mLinearDamping = settings.linearDamping;
@@ -547,7 +622,12 @@ BodyHandle World::createBody(const BodySettings& settings)
     BodyHandle handle;
     handle._token = nextToken.fetch_add(1, std::memory_order_relaxed);
     handle._slot = id.GetIndex();
-    _impl->slots[handle._slot] = {id, handle._token, settings.shape};
+    _impl->slots[handle._slot] = {id, handle._token, settings.shape, false, false, sensor};
+    if (sensor)
+    {
+        ++_impl->sensorCount;
+        _impl->system.SetContactListener(_impl.get());
+    }
     return handle;
 }
 
@@ -560,6 +640,14 @@ void World::destroyBody(BodyHandle handle)
         {
             return target._token == handle._token;
         });
+    }
+    if (slot.isSensor)
+    {
+        --_impl->sensorCount;
+        if (!_impl->sensorCount)
+        {
+            _impl->system.SetContactListener(nullptr);
+        }
     }
     _impl->remove(slot.id);
     slot = {};
@@ -693,6 +781,7 @@ void World::step()
     {
         _impl->walk(entry);
     }
+    _impl->contacts.clear();
     auto error = _impl->system.Update(stepSeconds(), 1, &_impl->scratch, &_impl->jobs);
     if (error != JPH::EPhysicsUpdateError::None)
     {
@@ -717,6 +806,18 @@ void World::step()
     for (auto& [token, entry] : _impl->characters)
     {
         _impl->refresh(entry);
+        if (_impl->sensorCount && entry.participant != SIZE_MAX)
+        {
+            JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> hits;
+            const auto& controller = *entry.controller;
+            _impl->system.GetNarrowPhaseQuery().CollideShape(controller.GetShape(), JPH::Vec3::sOne(),
+                controller.GetCenterOfMassTransform(), {}, controller.GetPosition(), hits,
+                JPH::SpecifiedBroadPhaseLayerFilter(Impl::sensorLayer));
+            for (const auto& hit : hits.mHits)
+            {
+                _impl->contacts.push_back({_impl->slots[hit.mBodyID2.GetIndex()].participant, entry.participant, true});
+            }
+        }
         if (entry.grounded())
         {
             entry.momentum = fromVector(entry.controller->GetGroundVelocity());

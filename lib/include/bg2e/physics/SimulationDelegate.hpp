@@ -122,11 +122,18 @@ private:
         bg2e::physics::CharacterSettings settings;
         bg2e::physics::CharacterHandle handle{};
         glm::vec3 command{0};
+        size_t participant = SIZE_MAX;
     };
 
     bool releaseMouse(bool temporary) noexcept;
 
+    struct TriggerState;
+    std::unique_ptr<TriggerState> _triggers;
+
     void initialize();
+    void prepareTriggers(bool initializing);
+    void collectTriggers();
+    void dispatchTriggers();
     void updateParticipantDomain(const scene::Node& root, size_t destination);
     void transferCharacter(Character& character, size_t destination);
     void publishCharacter(Character& character);
@@ -138,6 +145,7 @@ private:
     std::vector<Character> _characters;
     struct Participant {
         std::shared_ptr<scene::Component> component;
+        std::weak_ptr<scene::Node> node;
         size_t domain;
     };
     std::vector<Participant> _participants;

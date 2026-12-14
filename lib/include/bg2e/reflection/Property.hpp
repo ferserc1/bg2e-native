@@ -46,7 +46,8 @@ enum class PropertyType
     Resource,
     Path,
     Object,
-    PolymorphicObject
+    PolymorphicObject,
+    BitMask
 };
 
 enum class PropertyEditor

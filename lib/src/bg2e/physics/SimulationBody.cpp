@@ -180,6 +180,11 @@ void SimulationBody::prepare(const bg2e::physics::Runtime& runtime)
     {
         return;
     }
+    if (rigid)
+    {
+        // Layer edits affect trigger delivery only, including for sleeping bodies.
+        _settings.triggerMask = rigid->settings().triggerMask;
+    }
     const bool rebuild = !live || !rigid || _settings != rigid->settings() ||
         std::ranges::any_of(_pieces, [](const Piece& piece)
         {

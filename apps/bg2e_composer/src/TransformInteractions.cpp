@@ -27,6 +27,7 @@
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
@@ -90,7 +91,7 @@ void AppDelegate::initializeTransformInteractions()
                 const auto& type = typeid(*component);
                 if (type != typeid(TransformComponent) && type != typeid(DrawableComponent) &&
                     type != typeid(DrawableInstanceComponent) && type != typeid(GeometryBuilderComponent) &&
-                    type != typeid(ColliderComponent) && type != typeid(RigidBodyComponent) &&
+                    type != typeid(TriggerComponent) && type != typeid(ColliderComponent) && type != typeid(RigidBodyComponent) &&
                     type != typeid(CharacterControllerComponent) && type != typeid(PlayerControllerComponent) &&
                     type != typeid(FirstPersonControllerComponent) &&
                     type != typeid(PhysicsDomainComponent) &&

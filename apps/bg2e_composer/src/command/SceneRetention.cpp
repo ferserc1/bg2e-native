@@ -22,6 +22,7 @@
 #include "SceneRetention.hpp"
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include "../StageScene.hpp"
 
@@ -377,7 +378,7 @@ bool supportedComponent(const bg2e::scene::Component& component)
     const auto& type = typeid(component);
     return type == typeid(TransformComponent) || type == typeid(DrawableComponent) || type == typeid(DrawableInstanceComponent) ||
         type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
-        type == typeid(ColliderComponent) || type == typeid(RigidBodyComponent) ||
+        type == typeid(TriggerComponent) || type == typeid(ColliderComponent) || type == typeid(RigidBodyComponent) ||
         type == typeid(CharacterControllerComponent) || type == typeid(PlayerControllerComponent) ||
         type == typeid(FirstPersonControllerComponent) ||
         type == typeid(PhysicsDomainComponent) || type == typeid(CameraComponent) || type == typeid(LightComponent) ||

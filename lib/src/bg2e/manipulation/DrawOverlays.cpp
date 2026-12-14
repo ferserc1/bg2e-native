@@ -20,6 +20,7 @@
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <algorithm>
 #include <cmath>
@@ -386,18 +387,26 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         {
             continue;
         }
-        // Collider-only children have neither render queue entries nor gizmos.
-        if (auto* collider = _collidersEnabled && _colliderColor.a > 0 ?
-            node->getComponent<scene::ColliderComponent>() : nullptr)
+        if (_collidersEnabled && _colliderColor.a > 0)
         {
-            const auto& shape = collider->settings();
-            const auto bounds = collider->usesMesh() ? _colliderCache->bounds(*node, *collider) : detail::ColliderBounds{};
-            const auto clip = viewProjection * node->worldMatrix() * scene::detail::colliderTransform(shape);
-            detail::colliderEdges(shape, bounds, [&](glm::vec3 a, glm::vec3 b)
+            const auto outline = [&](const scene::ColliderComponent::Settings& shape, detail::ColliderBounds bounds)
             {
-                detail::appendStroke(draws.strokes, clip * glm::vec4(a, 1), clip * glm::vec4(b, 1),
-                    extent, _colliderThickness);
-            });
+                const auto clip = viewProjection * node->worldMatrix() * scene::detail::colliderTransform(shape);
+                detail::colliderEdges(shape, bounds, [&](glm::vec3 a, glm::vec3 b)
+                {
+                    detail::appendStroke(draws.strokes, clip * glm::vec4(a, 1), clip * glm::vec4(b, 1),
+                        extent, _colliderThickness);
+                });
+            };
+            if (auto* collider = node->getComponent<scene::ColliderComponent>())
+            {
+                const auto bounds = collider->usesMesh() ? _colliderCache->bounds(*node, *collider) : detail::ColliderBounds{};
+                outline(collider->settings(), bounds);
+            }
+            if (auto* trigger = node->getComponent<scene::TriggerComponent>())
+            {
+                outline(trigger->settings().volume(), {});
+            }
         }
         auto* gizmo = node->getComponent<GizmoComponent>();
         if (!gizmo)

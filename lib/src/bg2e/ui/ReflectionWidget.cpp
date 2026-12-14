@@ -31,6 +31,7 @@
 #include <bg2e/app/FileDialog.hpp>
 #include <bg2e/ui/Layout.hpp>
 
+#include <imgui.h>
 #include <any>
 #include <charconv>
 #include <limits>
@@ -62,6 +63,38 @@ std::string labelFor(const reflection::PropertyInfo& prop)
 std::string nameFor(const reflection::PropertyInfo& prop)
 {
     return prop.metadata.displayName.empty() ? prop.name : prop.metadata.displayName;
+}
+
+bool drawBitMask(const reflection::PropertyInfo& property, uint32_t& mask)
+{
+    ImGui::PushID(property.name.c_str());
+    ImGui::BeginGroup();
+    ImGui::TextUnformatted(nameFor(property).c_str());
+    const float gap = ImGui::GetFontSize() * 0.15f;
+    const float size = std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize("88").x + 4 * gap);
+    const int columns = std::clamp(int((ImGui::GetContentRegionAvail().x + gap) / (size + gap)), 1, 32);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    bool changed = false;
+    for (int index = 0; index < 32; ++index)
+    {
+        if (index % columns != 0)
+        {
+            ImGui::SameLine();
+        }
+        const auto bit = uint32_t{1} << index;
+        const auto color = (mask & bit) ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg;
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(color));
+        if (ImGui::Button(std::to_string(index + 1).c_str(), ImVec2(size, size)))
+        {
+            mask ^= bit;
+            changed = true;
+        }
+        ImGui::PopStyleColor();
+    }
+    ImGui::PopStyleVar();
+    ImGui::EndGroup();
+    ImGui::PopID();
+    return changed;
 }
 
 float minOr(const reflection::PropertyMetadata& md, float fallback)
@@ -624,6 +657,15 @@ bool ReflectionWidget::drawScalarProperty(
         if (changed)
         {
             prop.setter(instance, static_cast<int32_t>(v));
+        }
+        break;
+    }
+    case PropertyType::BitMask: {
+        auto mask = std::any_cast<uint32_t>(prop.getter(instance));
+        changed = drawBitMask(prop, mask);
+        if (changed)
+        {
+            prop.setter(instance, mask);
         }
         break;
     }

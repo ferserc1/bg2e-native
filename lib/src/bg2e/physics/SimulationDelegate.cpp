@@ -20,10 +20,12 @@
 #include <bg2e/physics/DomainTransfer.hpp>
 #include <bg2e/scene/CharacterControllerComponent.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include "SimulationBody.hpp"
 #include "SimulationJobs.hpp"
 
 #include <algorithm>
+#include <set>
 #include <utility>
 #include <cmath>
 #include <stdexcept>
@@ -35,8 +37,63 @@ using DomainComponent = bg2e::scene::PhysicsDomainComponent;
 using Controller = bg2e::scene::CharacterControllerComponent;
 using Collider = bg2e::scene::ColliderComponent;
 using RigidBody = bg2e::scene::RigidBodyComponent;
+using Trigger = bg2e::scene::TriggerComponent;
+
+bool enabledInScene(Node* node, const Node* root)
+{
+    while (node && node->enabled())
+    {
+        if (node == root)
+        {
+            return true;
+        }
+        node = node->parent();
+    }
+    return false;
+}
+
+bool sameVolume(const Geometry& a, const Geometry& b)
+{
+    if (const auto* box = std::get_if<Box>(&a))
+    {
+        return std::holds_alternative<Box>(b) && box->size == std::get<Box>(b).size;
+    }
+    if (const auto* sphere = std::get_if<Sphere>(&a))
+    {
+        return std::holds_alternative<Sphere>(b) && sphere->radius == std::get<Sphere>(b).radius;
+    }
+    if (const auto* capsule = std::get_if<Capsule>(&a))
+    {
+        const auto* other = std::get_if<Capsule>(&b);
+        return other && capsule->radius == other->radius && capsule->height == other->height;
+    }
+    const auto* cylinder = std::get_if<Cylinder>(&a);
+    const auto* other = std::get_if<Cylinder>(&b);
+    return cylinder && other && cylinder->radius == other->radius && cylinder->height == other->height;
+}
 
 }
+
+struct SimulationDelegate::TriggerState {
+    struct Sensor {
+        size_t participant;
+        World* world = nullptr;
+        BodyHandle handle{};
+        Pose pose{};
+    };
+
+    // Participant indices survive native body rebuilds and preserve scene order.
+    using Pair = std::pair<size_t, size_t>;
+    struct Event {
+        Pair pair;
+        bool entered;
+    };
+
+    std::vector<Sensor> sensors;
+    std::vector<std::pair<size_t, SimulationBody*>> rigid;
+    std::set<Pair> active;
+    std::vector<Event> events;
+};
 
 SimulationDelegate::SimulationDelegate()
 {
@@ -109,6 +166,7 @@ void SimulationDelegate::stop() noexcept
     }
     _jobs.reset();
     _batch.clear();
+    _triggers.reset();
     _participants.clear();
     _characters.clear();
     _owners.clear();
@@ -278,6 +336,7 @@ void SimulationDelegate::focusLost()
 
 void SimulationDelegate::initialize()
 {
+    _triggers = std::make_unique<TriggerState>();
     // Traverse in authoring order, including nested domains. Only the local
     // gravity enters the solver. Domain-to-scene transport stays in the graph.
     const auto bind = [&](auto&& visit, Node& source, size_t domainIndex,
@@ -311,11 +370,29 @@ void SimulationDelegate::initialize()
             }
             _characters.push_back({node, domainIndex, settings});
         }
+        auto* rigid = source.getComponent<RigidBody>();
+        size_t rigidIndex = SIZE_MAX;
         for (const auto& component : node->orderedComponents())
         {
-            _participants.push_back({component, domainIndex});
+            const size_t index = _participants.size();
+            if (dynamic_cast<Trigger*>(component.get()))
+            {
+                if (domainIndex == SIZE_MAX)
+                {
+                    throw std::invalid_argument("Trigger outside a physics domain: " + source.name());
+                }
+                _triggers->sensors.push_back({index});
+            }
+            else if (component.get() == rigid)
+            {
+                rigidIndex = index;
+            }
+            else if (dynamic_cast<Controller*>(component.get()))
+            {
+                _characters.back().participant = index;
+            }
+            _participants.push_back({component, node, domainIndex});
         }
-        auto* rigid = source.getComponent<RigidBody>();
         auto* collider = source.getComponent<Collider>();
         if (rigid)
         {
@@ -339,6 +416,7 @@ void SimulationDelegate::initialize()
             _bodies.push_back(std::move(entry));
             if (rigid)
             {
+                _triggers->rigid.emplace_back(rigidIndex, target);
                 owner = target;
             }
         }
@@ -365,6 +443,7 @@ void SimulationDelegate::initialize()
         const auto feet = glm::dvec3(character.node->transform()->matrix()[3]);
         character.handle = world(character.domain).createCharacter(character.settings, feet);
     }
+    prepareTriggers(true);
     _batch.reserve(_domains.size());
     _jobs = std::make_unique<SimulationJobs>(_domains.size());
 }
@@ -503,6 +582,173 @@ void SimulationDelegate::transferCharacter(Character& character, size_t destinat
     character.node->getComponent<Controller>()->stop();
 }
 
+void SimulationDelegate::prepareTriggers(bool initializing)
+{
+    if (_triggers->sensors.empty())
+    {
+        return;
+    }
+    // A transfer or a shape edit can replace a native registration between ticks.
+    for (const auto& [index, body] : _triggers->rigid)
+    {
+        auto& domain = _domains.at(_participants[index].domain);
+        if (initializing || domain.due)
+        {
+            domain.world->bindParticipant(body->handle(), index);
+        }
+    }
+    for (const auto& character : _characters)
+    {
+        world(character.domain).bindParticipant(character.handle, character.participant);
+    }
+    for (auto& sensor : _triggers->sensors)
+    {
+        const auto& item = _participants[sensor.participant];
+        auto& domain = _domains.at(item.domain);
+        if (!initializing && !domain.due)
+        {
+            continue;
+        }
+        auto node = item.node.lock();
+        if (!enabledInScene(node.get(), _scene->rootNode()) || item.component->ownerNode() != node.get())
+        {
+            if (sensor.world)
+            {
+                sensor.world->destroyBody(sensor.handle);
+                sensor.world = nullptr;
+            }
+            continue;
+        }
+        auto& target = *domain.world;
+        Pose pose;
+        auto geometry = static_cast<Trigger&>(*item.component).geometry(pose);
+        if (sensor.world == &target && sameVolume(target.shape(sensor.handle)->geometry(), geometry))
+        {
+            if (sensor.pose.position != pose.position || sensor.pose.orientation != pose.orientation)
+            {
+                target.setPose(sensor.handle, pose);
+                sensor.pose = pose;
+            }
+            continue;
+        }
+
+        BodySettings settings;
+        settings.shape = _runtime.createShape(std::move(geometry));
+        settings.motion = Motion::Kinematic;
+        settings.allowSleep = false;
+        settings.pose = pose;
+        auto candidate = target.registerBody(settings, true);
+        target.bindParticipant(candidate, sensor.participant);
+        if (sensor.world)
+        {
+            sensor.world->destroyBody(sensor.handle);
+        }
+        sensor.world = &target;
+        sensor.handle = candidate;
+        sensor.pose = pose;
+    }
+}
+
+void SimulationDelegate::collectTriggers()
+{
+    auto& state = *_triggers;
+    if (state.sensors.empty())
+    {
+        return;
+    }
+    // Added and persisted contacts describe the whole step. Diff logical pairs
+    // so compound subshape changes and native rebuilds do not cause false exits.
+    std::set<TriggerState::Pair> current;
+    for (auto* solved : _batch)
+    {
+        for (const auto& hit : solved->sensorContacts())
+        {
+            const auto& a = _participants.at(hit.sensor);
+            const auto& b = _participants.at(hit.participant);
+            auto other = b.node.lock();
+            if (a.domain != b.domain || !enabledInScene(other.get(), _scene->rootNode()) ||
+                a.component->ownerNode() == other.get() || b.component->ownerNode() != other.get())
+            {
+                continue;
+            }
+            const auto accepted = static_cast<Trigger&>(*a.component).settings().triggerMask;
+            const auto layers = hit.character ? static_cast<Controller&>(*b.component).settings().triggerMask :
+                static_cast<RigidBody&>(*b.component).settings().triggerMask;
+            if (accepted & layers)
+            {
+                current.emplace(hit.sensor, hit.participant);
+            }
+        }
+    }
+    for (const auto& pair : state.active)
+    {
+        const auto domain = _participants[pair.first].domain;
+        if (!_domains[domain].due && domain == _participants[pair.second].domain)
+        {
+            current.insert(pair);
+        }
+        else if (!current.contains(pair))
+        {
+            state.events.push_back({pair, false});
+        }
+    }
+    for (const auto& pair : current)
+    {
+        if (!state.active.contains(pair))
+        {
+            state.events.push_back({pair, true});
+        }
+    }
+    state.active.swap(current);
+}
+
+void SimulationDelegate::dispatchTriggers()
+{
+    std::vector<TriggerState::Event> events;
+    events.swap(_triggers->events);
+    const auto session = _scene;
+    for (const auto& event : events)
+    {
+        const auto a = _participants[event.pair.first].node;
+        const auto b = _participants[event.pair.second].node;
+        const auto notify = [&](std::weak_ptr<Node> self, std::weak_ptr<Node> other)
+        {
+            auto node = self.lock();
+            if (!enabledInScene(node.get(), session->rootNode()))
+            {
+                return;
+            }
+            // Callbacks can change membership. Keep the current recipients alive.
+            const auto components = node->orderedComponents();
+            for (const auto& component : components)
+            {
+                if (_scene != session)
+                {
+                    return;
+                }
+                if (component->ownerNode() != node.get())
+                {
+                    continue;
+                }
+                if (event.entered)
+                {
+                    component->onTriggerEnter(self, other);
+                }
+                else
+                {
+                    component->onTriggerExit(self, other);
+                }
+            }
+        };
+        notify(a, b);
+        notify(b, a);
+        if (_scene != session)
+        {
+            break;
+        }
+    }
+}
+
 void SimulationDelegate::update(float seconds)
 {
     if (!_scene)
@@ -600,7 +846,9 @@ void SimulationDelegate::update(float seconds)
         }
         if (!_batch.empty())
         {
+            prepareTriggers(false);
             _jobs->solve(_batch);
+            collectTriggers();
         }
         for (auto& character : _characters)
         {
@@ -633,6 +881,7 @@ void SimulationDelegate::update(float seconds)
             _globalElapsed -= globalStep;
         }
     }
+    dispatchTriggers();
 }
 
 }

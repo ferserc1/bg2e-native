@@ -262,7 +262,7 @@ void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFi
                 static const std::set<std::string> noFiles{"Transform", "Camera", "LightSource", "Chain",
                     "InputChainJoint", "OutputChainJoint", "PolarTransformController", "FixedScaleTransform",
                     "OrbitCameraController", "PhysicsDomain", "CharacterController",
-                    "FirstPersonController", "Collider", "RigidBody", "GeometryBuilderComponent"};
+                    "FirstPersonController", "Collider", "Trigger", "RigidBody", "GeometryBuilderComponent"};
                 if (!noFiles.contains(type))
                 {
                     result.warnings.push_back("Unsupported component: " + type + "; dependencies may be incomplete.");

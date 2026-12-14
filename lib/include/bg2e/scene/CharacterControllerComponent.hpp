@@ -35,6 +35,7 @@ public:
         float maxSlopeDegrees = 45;
         float stepHeight = 0.3f;
         float jumpSpeed = 5;
+        uint32_t triggerMask = 0xFFFFFFFFu;
     };
 
     const Settings& settings() const

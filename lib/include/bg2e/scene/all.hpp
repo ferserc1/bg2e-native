@@ -47,6 +47,7 @@
 #include <bg2e/scene/OrbitCameraComponent.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/PolarTransformController.hpp>

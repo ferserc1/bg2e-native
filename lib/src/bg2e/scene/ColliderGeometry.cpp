@@ -21,6 +21,7 @@
 #include "ColliderTransform.hpp"
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/scene/Node.hpp>
 
 #include <algorithm>
@@ -379,6 +380,38 @@ void FirstPersonControllerComponent::collectDependencyIssues(const ComponentVali
     {
         issues.push_back({"physics.eyes", ComponentIssueSeverity::Error, error.what(),
             "Attach the player controller to a character node."});
+    }
+}
+
+physics::Geometry TriggerComponent::geometry(physics::Pose& domainPose) const
+{
+    const auto volume = _settings.volume();
+    auto matrix = detail::colliderTransform(volume);
+    for (auto* node = ownerNode(); node; node = node->parent())
+    {
+        if (node->getComponent<PhysicsDomainComponent>())
+        {
+            const auto frame = split(matrix);
+            domainPose = frame.pose;
+            return primitive(volume, frame.scale);
+        }
+        matrix = local(*node) * matrix;
+    }
+    throw std::invalid_argument("Trigger is outside a physics domain");
+}
+
+void TriggerComponent::collectDependencyIssues(const ComponentValidationContext&,
+    std::vector<ComponentIssue>& issues) const
+{
+    try
+    {
+        physics::Pose pose;
+        geometry(pose);
+    }
+    catch (const std::invalid_argument& error)
+    {
+        issues.push_back({"physics.trigger", ComponentIssueSeverity::Error, error.what(),
+            "Use a trigger within a physics domain with compatible dimensions and scale."});
     }
 }
 

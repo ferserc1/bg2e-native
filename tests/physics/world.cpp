@@ -31,6 +31,7 @@
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/reflection/Registry.hpp>
 #include <command/SceneRetention.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
@@ -45,6 +46,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 using namespace bg2e::physics;
@@ -867,6 +869,143 @@ public:
     unsigned steps = 0;
 };
 
+class TriggerListener final : public bg2e::scene::Component {
+public:
+    BG2E_COMPONENT_TYPE_NAME("TriggerListener");
+
+    std::shared_ptr<bg2e::scene::Component> clone() const override
+    {
+        return std::make_shared<TriggerListener>();
+    }
+
+    void afterPhysicsStep(float) override
+    {
+        ++steps;
+        if (disableAfterStep == steps)
+        {
+            auto* trigger = ownerNode()->getComponent<bg2e::scene::TriggerComponent>();
+            auto settings = trigger->settings();
+            settings.triggerMask = 0;
+            trigger->setSettings(settings);
+        }
+    }
+
+    void onTriggerEnter(std::weak_ptr<Node> self, std::weak_ptr<Node> other) override
+    {
+        record(self, other, true);
+    }
+    void onTriggerExit(std::weak_ptr<Node> self, std::weak_ptr<Node> other) override
+    {
+        record(self, other, false);
+    }
+
+    std::vector<std::pair<bool, unsigned>> events;
+    unsigned steps = 0;
+    unsigned disableAfterStep = 0;
+    Node* expected = nullptr;
+
+private:
+    const std::thread::id thread = std::this_thread::get_id();
+
+    void record(std::weak_ptr<Node> self, std::weak_ptr<Node> other, bool entered)
+    {
+        check(thread == std::this_thread::get_id() && self.lock().get() == ownerNode() &&
+            other.lock().get() == expected, "Trigger delivered to the wrong node or thread");
+        events.emplace_back(entered, steps);
+    }
+};
+
+void triggerSession()
+{
+    using Trigger = bg2e::scene::TriggerComponent;
+    using Controller = bg2e::scene::CharacterControllerComponent;
+    auto scene = std::make_shared<bg2e::scene::Scene>();
+    auto root = std::make_shared<Node>("Domain");
+    root->addComponent(new Domain());
+    root->getComponent<Domain>()->setGravity(glm::vec3(0));
+    root->addComponent(new bg2e::scene::CameraComponent());
+    root->camera()->setProjection(new bg2e::math::PerspectiveProjection());
+    scene->setSceneRoot(root);
+    scene->setMainCamera(root->camera());
+    childOf(*root, "Parallel domain")->addComponent(new Domain());
+    auto zone = childOf(*root, "Zone");
+    auto trigger = std::make_shared<Trigger>();
+    zone->addComponent(trigger);
+    auto settings = trigger->settings();
+    settings.triggerMask = 0x80000001u;
+    trigger->setSettings(settings);
+    Trigger restored;
+    restored.deserialize(bg2e::json::JsonParser(trigger->serialize({})->serialize()).parse(), {});
+    const auto* type = bg2e::reflection::TypeRegistry::get().type(trigger->typeName());
+    check(restored.settings() == settings && bg2e_composer::command::supportedComponent(restored) &&
+        type && type->property("triggerMask") &&
+        type->property("triggerMask")->type == bg2e::reflection::PropertyType::BitMask,
+        "Trigger mask lost during serialization or registration");
+
+    auto target = childOf(*root, "Compound");
+    auto body = std::make_shared<RigidBody>();
+    target->addComponent(body);
+    childOf(*target, "Left", {-0.3f, 0, 0})->addComponent(new Collider());
+    childOf(*target, "Right", {0.3f, 0, 0})->addComponent(new Collider());
+    auto visitor = childOf(*root, "Visitor", {5, 0, 0});
+    visitor->addComponent(new Controller());
+    auto capsule = std::make_shared<Collider>();
+    Collider::Settings shape;
+    shape.kind = Collider::Kind::Capsule;
+    capsule->setSettings(shape);
+    childOf(*visitor, "Capsule", {0, 1, 0})->addComponent(capsule);
+    auto a = std::make_shared<TriggerListener>();
+    auto b = std::make_shared<TriggerListener>();
+    zone->addComponent(a);
+    target->addComponent(b);
+    a->expected = target.get();
+    b->expected = zone.get();
+
+    SimulationDelegate simulation;
+    simulation.start(scene);
+    auto& world = simulation.world(0);
+    const auto dt = world.stepSeconds();
+    const auto handle = simulation.body(*target);
+    world.setAwake(handle, false);
+    simulation.update(2 * dt);
+    check(a->events == b->events && a->events.size() == 1 && a->events[0] == std::make_pair(true, 2u),
+        "Sleeping compound must enter once after both ticks");
+    auto motion = body->settings();
+    motion.triggerMask = 2;
+    body->setSettings(motion);
+    simulation.update(dt);
+    check(world.contains(handle) && a->events.size() == 2 && !a->events.back().first,
+        "Mask change failed to exit in place");
+    motion.triggerMask = 0x80000000u;
+    motion.mode = RigidBody::Mode::Kinematic;
+    body->setSettings(motion);
+    simulation.update(dt);
+    check(a->events.size() == 3 && a->events.back().first, "Kinematic trigger missed layer 32");
+    settings.offset.x = 5;
+    trigger->setSettings(settings);
+    auto character = visitor->getComponent<Controller>();
+    auto layers = character->settings();
+    layers.triggerMask = 0;
+    character->setSettings(layers);
+    simulation.update(dt);
+    check(a->events == b->events && a->events.size() == 4 && !a->events.back().first,
+        "Moving trigger failed to exit or ignored character mask");
+    a->expected = visitor.get();
+    layers.triggerMask = 1;
+    character->setSettings(layers);
+    simulation.update(dt);
+    simulation.teleport(*visitor, {10, 0, 0});
+    simulation.update(dt);
+    check(a->events.size() == 6 && a->events[4].first && !a->events[5].first,
+        "Virtual character trigger enter or exit missing");
+
+    simulation.teleport(*visitor, {5, 0, 0});
+    a->disableAfterStep = a->steps + 1;
+    simulation.update(2 * dt);
+    check(a->events.size() == 8 && a->events[6] == std::make_pair(true, a->steps) &&
+        a->events[7] == std::make_pair(false, a->steps), "Lost an enter and exit within one frame");
+}
+
 void cameraAndPlayerSession()
 {
     using namespace bg2e::scene;
@@ -1406,6 +1545,7 @@ int main()
         movingPlatform();
         locomotion(runtime);
         characterPlatform(runtime);
+        triggerSession();
         cameraAndPlayerSession();
         visitorSession();
         std::cout << "Physics probe passed with " << (runtime.usesDoublePositions() ? "double" : "float")

@@ -96,6 +96,15 @@ class BG2E_API Component : public std::enable_shared_from_this<Component> {
     {
     }
 
+    // Delivered after the frame's fixed steps. Each side receives its own node
+    // first. The peer may have expired by the time an exit is delivered.
+    virtual void onTriggerEnter(std::weak_ptr<Node> /* thisNode */, std::weak_ptr<Node> /* otherNode */)
+    {
+    }
+    virtual void onTriggerExit(std::weak_ptr<Node> /* thisNode */, std::weak_ptr<Node> /* otherNode */)
+    {
+    }
+
     bool setRelativeMouseMode(bool enabled);
     virtual void mouseCaptureLost() noexcept
     {

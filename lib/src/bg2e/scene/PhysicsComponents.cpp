@@ -20,6 +20,7 @@
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/json/NodeReader.hpp>
@@ -142,6 +143,40 @@ T read(const json::ObjectReader& reader, const char* key, std::optional<T> value
     return value.value_or(fallback);
 }
 
+uint32_t readMask(const json::ObjectReader& reader)
+{
+    const auto text = read(reader, "triggerMask", reader.getString("triggerMask"), std::string("ffffffff"));
+    uint32_t mask = 0;
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, mask, 16);
+    if (text.size() != 8 || result.ec != std::errc{} || result.ptr != end)
+    {
+        throw std::invalid_argument("Expected eight hexadecimal digits for triggerMask");
+    }
+    return mask;
+}
+
+std::string maskWord(uint32_t mask)
+{
+    std::string text;
+    appendWord(text, mask);
+    return text;
+}
+
+void validateVolume(const Collider::Settings& value)
+{
+    if (static_cast<size_t>(value.kind) >= kinds.size() || !positive(value.radius) ||
+        !positive(value.height) || !positive(value.size.x) || !positive(value.size.y) ||
+        !positive(value.size.z) || !finiteVector(value.offset) || !finiteVector(value.rotation))
+    {
+        throw std::invalid_argument("Collider dimensions must be positive and transforms must be finite");
+    }
+    if (value.kind == Collider::Kind::Capsule && value.height < 2 * value.radius)
+    {
+        throw std::invalid_argument("Capsule height must include both caps");
+    }
+}
+
 template<class Enum, size_t N>
 Enum choice(const json::ObjectReader& reader, const char* key, const std::array<const char*, N>& names)
 {
@@ -179,6 +214,7 @@ reflection::TypeRegistration<CharacterControllerComponent> characterControllerRe
         type.displayName("Character Controller");
         field(type, "maxSlopeDegrees", &S::maxSlopeDegrees).displayName("Maximum slope (degrees)").step(0.01);
         field(type, "stepHeight", &S::stepHeight).displayName("Step height (m)").step(0.01);
+        field(type, "triggerMask", &S::triggerMask).displayName("Trigger layers").bitMask();
         field(type, "jumpSpeed", &S::jumpSpeed).displayName("Jump speed (m/s)").step(0.01);
     });
 
@@ -215,6 +251,22 @@ reflection::TypeRegistration<Collider> colliderRegistration([](reflection::TypeI
     field(type, "restitution", &S::restitution).displayName("Restitution").range(0, 1).category("Static colliders only");
 });
 
+reflection::TypeRegistration<TriggerComponent> triggerRegistration([](reflection::TypeInfoBuilder<TriggerComponent>& type)
+{
+    using S = TriggerComponent::Settings;
+    using K = TriggerComponent::Kind;
+    type.displayName("Trigger");
+    field(type, "kind", &S::kind).displayName("Shape")
+        .enumValue("Box", K::Box).enumValue("Sphere", K::Sphere)
+        .enumValue("Capsule", K::Capsule).enumValue("Cylinder", K::Cylinder);
+    field(type, "size", &S::size).displayName("Full box size (m)");
+    field(type, "radius", &S::radius).displayName("Radius (m)").step(0.01);
+    field(type, "height", &S::height).displayName("Full height (m)").step(0.01);
+    field(type, "offset", &S::offset).displayName("Local offset (m)");
+    field(type, "rotation", &S::rotation).displayName("Rotation XYZ (degrees)");
+    field(type, "triggerMask", &S::triggerMask).displayName("Detected layers").bitMask();
+});
+
 reflection::TypeRegistration<Body> bodyRegistration([](reflection::TypeInfoBuilder<Body>& type)
 {
     using S = Body::Settings;
@@ -230,6 +282,7 @@ reflection::TypeRegistration<Body> bodyRegistration([](reflection::TypeInfoBuild
     field(type, "angularDamping", &S::angularDamping).displayName("Angular damping").range(0, 1);
     field(type, "allowSleep", &S::allowSleep).displayName("Allow sleep").checkbox();
     field(type, "linearVelocity", &S::linearVelocity).displayName("Initial velocity (m/s)");
+    field(type, "triggerMask", &S::triggerMask).displayName("Trigger layers").bitMask();
     field(type, "angularVelocity", &S::angularVelocity).displayName("Initial spin (rad/s)");
 });
 
@@ -320,6 +373,7 @@ void CharacterControllerComponent::deserialize(std::shared_ptr<json::JsonNode> d
     Settings value;
     value.maxSlopeDegrees = read(reader, "maxSlopeDegrees", reader.getNumber("maxSlopeDegrees"), value.maxSlopeDegrees);
     value.stepHeight = read(reader, "stepHeight", reader.getNumber("stepHeight"), value.stepHeight);
+    value.triggerMask = readMask(reader);
     value.jumpSpeed = read(reader, "jumpSpeed", reader.getNumber("jumpSpeed"), value.jumpSpeed);
     setSettings(value);
     deserializeCommon(data);
@@ -331,6 +385,7 @@ std::shared_ptr<json::JsonNode> CharacterControllerComponent::serialize(const st
     auto& obj = data->objectValue();
     obj["maxSlopeDegrees"] = json::JSON(_settings.maxSlopeDegrees);
     obj["stepHeight"] = json::JSON(_settings.stepHeight);
+    obj["triggerMask"] = json::JSON(maskWord(_settings.triggerMask));
     obj["jumpSpeed"] = json::JSON(_settings.jumpSpeed);
     return data;
 }
@@ -401,16 +456,7 @@ void ColliderComponent::setSettings(const Settings& value)
         throw std::invalid_argument("Change the generated collision representation in Volume");
     }
     validateMaterial(value.friction, value.restitution);
-    if (static_cast<size_t>(value.kind) >= kinds.size() || !positive(value.radius) ||
-        !positive(value.height) || !positive(value.size.x) || !positive(value.size.y) ||
-        !positive(value.size.z) || !finiteVector(value.offset) || !finiteVector(value.rotation))
-    {
-        throw std::invalid_argument("Collider dimensions must be positive and transforms must be finite");
-    }
-    if (value.kind == Kind::Capsule && value.height < 2 * value.radius)
-    {
-        throw std::invalid_argument("Capsule height must include both caps");
-    }
+    validateVolume(value);
     _settings = value;
 }
 
@@ -529,6 +575,63 @@ std::shared_ptr<json::JsonNode> ColliderComponent::serializeReferences(const std
 
 BG2E_SCENE_REGISTER_COMPONENT(ColliderComponent);
 
+void TriggerComponent::setSettings(const Settings& value)
+{
+    if (static_cast<size_t>(value.kind) > static_cast<size_t>(Kind::Cylinder))
+    {
+        throw std::invalid_argument("A trigger requires a primitive volume");
+    }
+    validateVolume(value.volume());
+    _settings = value;
+}
+
+std::shared_ptr<Component> TriggerComponent::clone() const
+{
+    auto copy = std::make_shared<TriggerComponent>(*this);
+    copy->_owner = nullptr;
+    return copy;
+}
+
+void TriggerComponent::deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path&)
+{
+    json::ObjectReader reader(data);
+    if (!reader.isValid())
+    {
+        throw std::invalid_argument("Invalid TriggerComponent representation");
+    }
+    Settings value;
+    value.kind = choice<Kind>(reader, "kind", kinds);
+    value.size = read(reader, "size", reader.getGlmVec3("size"), value.size);
+    value.radius = read(reader, "radius", reader.getNumber("radius"), value.radius);
+    value.height = read(reader, "height", reader.getNumber("height"), value.height);
+    value.offset = read(reader, "offset", reader.getGlmVec3("offset"), value.offset);
+    value.rotation = read(reader, "rotation", reader.getGlmVec3("rotation"), value.rotation);
+    value.triggerMask = readMask(reader);
+    setSettings(value);
+    deserializeCommon(data);
+}
+
+std::shared_ptr<json::JsonNode> TriggerComponent::serialize(const std::filesystem::path& base)
+{
+    auto data = Component::serialize(base);
+    auto& obj = data->objectValue();
+    obj["kind"] = json::JSON(kinds[static_cast<size_t>(_settings.kind)]);
+    obj["size"] = json::JSON(_settings.size);
+    obj["radius"] = json::JSON(_settings.radius);
+    obj["height"] = json::JSON(_settings.height);
+    obj["offset"] = json::JSON(_settings.offset);
+    obj["rotation"] = json::JSON(_settings.rotation);
+    obj["triggerMask"] = json::JSON(maskWord(_settings.triggerMask));
+    return data;
+}
+
+std::shared_ptr<json::JsonNode> TriggerComponent::serializeReferences(const std::filesystem::path& base)
+{
+    return serialize(base);
+}
+
+BG2E_SCENE_REGISTER_COMPONENT(TriggerComponent);
+
 std::shared_ptr<Component> RigidBodyComponent::clone() const
 {
     auto copy = std::make_shared<RigidBodyComponent>(*this);
@@ -554,6 +657,7 @@ void RigidBodyComponent::deserialize(std::shared_ptr<json::JsonNode> data, const
     value.angularDamping = read(reader, "angularDamping", reader.getNumber("angularDamping"), value.angularDamping);
     value.allowSleep = read(reader, "allowSleep", reader.getBool("allowSleep"), value.allowSleep);
     value.linearVelocity = read(reader, "linearVelocity", reader.getGlmVec3("linearVelocity"), value.linearVelocity);
+    value.triggerMask = readMask(reader);
     value.angularVelocity = read(reader, "angularVelocity", reader.getGlmVec3("angularVelocity"), value.angularVelocity);
     setSettings(value);
     deserializeCommon(data);
@@ -573,6 +677,7 @@ std::shared_ptr<json::JsonNode> RigidBodyComponent::serialize(const std::filesys
     obj["angularDamping"] = json::JSON(_settings.angularDamping);
     obj["allowSleep"] = json::JSON(_settings.allowSleep);
     obj["linearVelocity"] = json::JSON(_settings.linearVelocity);
+    obj["triggerMask"] = json::JSON(maskWord(_settings.triggerMask));
     obj["angularVelocity"] = json::JSON(_settings.angularVelocity);
     return data;
 }

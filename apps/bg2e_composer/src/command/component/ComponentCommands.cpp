@@ -26,6 +26,7 @@
 #include <bg2e/scene/FixedScaleTransformController.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
@@ -173,7 +174,8 @@ EditMembership::EditMembership(std::shared_ptr<StageScene> stage,
         }
         // Physics membership leaves an existing builder and its drawable intact.
         const auto* changed = original ? original.get() : replacement.get();
-        const bool physicsEdit = dynamic_cast<const bg2e::scene::ColliderComponent*>(changed) ||
+        const bool physicsEdit = dynamic_cast<const bg2e::scene::TriggerComponent*>(changed) ||
+            dynamic_cast<const bg2e::scene::ColliderComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::RigidBodyComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::CharacterControllerComponent*>(changed) ||
             dynamic_cast<const bg2e::scene::PlayerControllerComponent*>(changed) ||

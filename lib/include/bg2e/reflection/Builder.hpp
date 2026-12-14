@@ -212,6 +212,15 @@ class PropertyBuilder {
     {
         return editor(PropertyEditor::Checkbox);
     }
+    PropertyBuilder& bitMask()
+    {
+        if (info().type != PropertyType::UInt)
+        {
+            throw std::logic_error("A bit mask requires a uint32_t property");
+        }
+        info().type = PropertyType::BitMask;
+        return *this;
+    }
     PropertyBuilder& combo()
     {
         return editor(PropertyEditor::Combo);

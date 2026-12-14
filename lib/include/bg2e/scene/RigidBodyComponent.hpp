@@ -41,6 +41,7 @@ public:
         bool allowSleep = true;
         glm::vec3 linearVelocity{0};
         glm::vec3 angularVelocity{0};
+        uint32_t triggerMask = 0xFFFFFFFFu;
 
         bool operator==(const Settings&) const = default;
     };
