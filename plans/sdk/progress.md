@@ -1,14 +1,14 @@
 # SDK implementation progress
 
-**Status** Scripts step 10 implemented. Fixed validation versions selected. macOS arm64 Debug and Release built. Unsigned Player ZIP verified locally. Native acceptance and publication pending.
+**Status** All three implementation phases complete as of 2026-12-16. Engine 4.0.0, SDK 1.0.0 and plugin API 1.1.0 confirmed in [version.json](../../version.json).
 
-**Next action** [Step 10 validation](scripts/step_10.md#developer-validation) — run the extracted unsigned macOS Player on a clean compatible Mac without the SDK or adjacent project and record playback, dialogs and preferences.
+**Deferred verification** The developer will run [Windows and Linux acceptance checks](scripts/step_10.md#developer-validation) later. Clean-machine and signed macOS checks remain open. No implementation steps remain.
 
-| Phase | State | Next boundary |
+| Phase | State | Verification |
 |---|---|---|
-| Versioning | Validated by user | Platform coverage unspecified |
-| Composer | Debug build and automated tests passed on macOS | [Native follow-up](composer/validation.md) |
-| Scripts | macOS local builds and unsigned package verified, full platform acceptance pending | [Step 10](scripts/step_10.md) |
+| Versioning | Complete | Validated by the developer |
+| Composer | Complete | macOS Debug checks passed. [Native follow-up](composer/validation.md) |
+| Scripts | Complete | macOS local builds and unsigned package verified. [Acceptance checklist](scripts/step_10.md) |
 
 ## Handoff log
 
@@ -222,3 +222,9 @@ The engine Distribution install rules include multiple applications and SDK head
 - The developer authorized Release compilation, local testing and unsigned packaging. From Validation with VULKAN_SDK=$HOME/VulkanSDK/1.4.313.1/macOS ran `cmake --preset macos-release`, `cmake --build --preset macos-release --target bg2e_composer bg2e_player --parallel 10` and `bash scripts/package_macos.sh --vulkan-sdk "$VULKAN_SDK"`. Xcode arm64 passed. The first package check failed on an absent optional icon key. Updated scripts/sdk/MacOSRelease.cmake and the installed copy to accept omitted CFBundleIconFile only when no icon is expected. Extended scripts/sdk/TestMacRelease.cmake. Missing, empty and matching entries passed and an unexpected filename was rejected.
 - Output `/private/tmp/bg2e-validation.uZiMzkuu/Validation/dist/Validation_1.0.0_macos_arm64.zip` (SHA-256 `8ce0225c9f2d48af361e3120bf3d72d5533a3868c965fd858c79eddea276ccc3`). Extracted independently under isolated-release. Player --bg2e-verify-package passed with SDK environment removed. The static dependency scanner warned on all three custom types. Loaded the packaged engine, module and scenes using release-check.cpp. The starter cube settled at 0.488 m from 2 m. Direct and Composer preview tests passed for light 0/30/0, lift 0.5/1.975/3.5 m, spinner motion and cross-module cast on Spinner only. See release-build.log, release-package.log, verify-extracted.log and release-check.log next to Validation. TestProject, TestImport, TestMaintenance, TestPayload, TestRelease, TestMacRelease and git diff --check passed.
 - Preserve the temporary project and ZIP. No signing, notarization or public distribution. Headless checks on the development Mac do not establish clean-machine acceptance. Full interactive history, incremental rebuild and transfer trials, signed packaging, legacy regression review and Windows/Linux acceptance remain pending. Resume at the action above.
+
+### 2026-12-16 — Implementation closed
+
+- The developer closed the plan and deferred Windows and Linux testing. The existing version record already matched the requested versions.
+- Added Scene::findTarget for UUID lookup and migrated both triggers in the external Validation project. Both macOS SDK configurations exported the method. The schema probe and Debug trigger tests passed in direct playback and Composer simulation.
+- Added Deactivate all, Activate all and Invert to the mask selector after the last build. This UI change passed static checks only. The earlier unsigned ZIP predates the lookup API and mask controls. Rebuild before release verification.

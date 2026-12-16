@@ -23,7 +23,8 @@ and Player defaults and their configuration search order.
 `Node::identifier()` returns the persistent ID of a node within its tree.
 A new node receives a UUID. The first occurrence of each nonempty string ID keeps its saved value.
 The same UUID may occur in independent trees. Scope lookups and caches to
-the active tree, especially when editing and simulation coexist.
+the active tree with [`Scene::findTarget(uuid)`](Scene.md#find-a-node-by-uuid),
+especially when editing and simulation coexist.
 
 `Node::clone()` assigns new UUIDs throughout the copied subtree.
 `Node::createSnapshotNode()` returns an empty,

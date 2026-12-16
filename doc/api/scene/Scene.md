@@ -4,6 +4,33 @@
 
 See the [scene index](index.md) for graph ownership and the [scene format](../db/DrawableSceneFormat.md#node-ids-and-scene-selections) for JSON recovery rules.
 
+## Find a node by UUID
+
+```cpp
+[[nodiscard]] Node* findTarget(const std::string& uuid) const;
+```
+
+The search compares `Node::identifier()` exactly, starting at the scene root
+and visiting children in depth-first order, including disabled branches.
+It returns the first matching node or `nullptr` for an empty ID, a missing
+target or a scene without a root. The pointer is borrowed. Resolve it again
+after a tree change. A full search visits each node once.
+
+For example, inside a component callback, resolve the target in the component's
+own scene so that simulation changes the preview copy.
+
+```cpp
+auto* current = scene();
+auto* node = current ? current->findTarget(_target) : nullptr;
+if (node && node->light())
+{
+    node->light()->light().setIntensity(_intensity);
+}
+```
+
+Use **Copy ID** in Composer to populate the target string. After import or
+duplication, [check the reference](../../apps/draw_composer.md#node-ids-and-imported-references).
+
 ## Camera and player selection
 
 - `setMainCamera(camera)` selects a camera belonging to the scene. `configuredMainCamera()` returns the saved view. `updateCamera()` preserves a valid selection. A missing, detached or disabled camera triggers a depth-first search for the first enabled camera. If none exists, resolution throws.

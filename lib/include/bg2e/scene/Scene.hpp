@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <vector>
 #include <memory>
+#include <string>
 #include <map>
 #include <unordered_set>
 
@@ -82,6 +83,10 @@ class BG2E_API Scene {
     {
         return _sceneRoot.get();
     }
+
+    // Borrowed first depth-first match, including the root and disabled nodes.
+    // Returns nullptr for an empty ID, a missing node or a scene without a root.
+    [[nodiscard]] Node* findTarget(const std::string& uuid) const;
 
     // Runtime selection can follow a player. Persistence uses configuredMainCamera().
     CameraComponent* mainCamera();

@@ -329,6 +329,34 @@ void ambiguousPlayer()
         "Removing the extra controller did not restore unique selection");
 }
 
+void targetLookup()
+{
+    using namespace bg2e::scene;
+    Scene source;
+    auto root = std::make_shared<Node>("Root");
+    auto branch = std::make_shared<Node>("Branch");
+    auto target = std::make_shared<Node>("Target");
+    const auto id = target->identifier();
+    require(!source.findTarget(id), "An empty scene returned a target");
+    root->addChild(branch);
+    branch->addChild(target);
+    branch->setDisabled(true);
+    source.setSceneRoot(root);
+    require(source.findTarget(root->identifier()) == root.get() && source.findTarget(id) == target.get(),
+        "UUID lookup skipped the root or a disabled branch");
+    require(!source.findTarget("") && !source.findTarget("Target"), "Lookup matched an empty ID or a node name");
+
+    Scene preview;
+    auto copy = target->createSnapshotNode();
+    preview.setSceneRoot(copy);
+    require(preview.findTarget(id) == copy.get() && source.findTarget(id) == target.get(),
+        "Lookup escaped the active scene tree");
+    branch->removeChild(target);
+    require(!source.findTarget(id), "Lookup returned a detached node");
+    preview.releaseSceneRoot();
+    require(!preview.findTarget(id), "Lookup returned a released root");
+}
+
 void cameraSelection(const std::filesystem::path& directory)
 {
     using namespace bg2e;
@@ -673,6 +701,7 @@ int main(int argc, char** argv)
             throw std::invalid_argument("Usage: composer_schema_probe EXISTING_DISPOSABLE_DIRECTORY");
         }
         editableScenePreflight();
+        targetLookup();
         structuralEditing();
         propertyEditing();
         run(argv[1]);

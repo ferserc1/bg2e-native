@@ -1,5 +1,10 @@
 # bg2e application development SDK
 
+**Implementation complete — 2026-12-16.** All three phases are complete.
+The [version record](../../version.json) sets engine 4.0.0, SDK 1.0.0 and
+plugin API 1.1.0. The developer will test Windows and Linux separately.
+See [progress](progress.md) for verification results and remaining release checks.
+
 ## Outcome
 
 A developer can create an independent C++20 CMake project, open it in CLion or Visual Studio Code, author components in one native plugin, edit scenes in Composer and ship the same scenes through a customized Player. The engine is precompiled for each native platform. After a component edit the developer closes the running hosts, builds the selected target and restarts it. Only the module needs compilation and deployment. No hot reload, cross-compilation service or engine checkout is required for daily application work.

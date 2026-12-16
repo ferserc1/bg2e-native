@@ -73,9 +73,33 @@ bool drawBitMask(const reflection::PropertyInfo& property, uint32_t& mask)
     ImGui::TextUnformatted(nameFor(property).c_str());
     const float gap = ImGui::GetFontSize() * 0.15f;
     const float size = std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize("88").x + 4 * gap);
-    const int columns = std::clamp(int((ImGui::GetContentRegionAvail().x + gap) / (size + gap)), 1, 32);
+    const float width = ImGui::GetContentRegionAvail().x;
+    const int columns = std::clamp(int((width + gap) / (size + gap)), 1, 32);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-    bool changed = false;
+    const uint32_t original = mask;
+    float rowWidth = 0.0f;
+    const auto action = [&](const char* label, uint32_t value)
+    {
+        const float buttonWidth = ImGui::CalcTextSize(label).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        if (rowWidth > 0.0f && rowWidth + gap + buttonWidth <= width)
+        {
+            ImGui::SameLine();
+            rowWidth += gap;
+        }
+        else
+        {
+            rowWidth = 0.0f;
+        }
+        if (ImGui::Button(label))
+        {
+            mask = value;
+        }
+        rowWidth += buttonWidth;
+    };
+    action("Deactivate all", 0);
+    action("Activate all", std::numeric_limits<uint32_t>::max());
+    action("Invert", ~original);
+
     for (int index = 0; index < 32; ++index)
     {
         if (index % columns != 0)
@@ -88,14 +112,13 @@ bool drawBitMask(const reflection::PropertyInfo& property, uint32_t& mask)
         if (ImGui::Button(std::to_string(index + 1).c_str(), ImVec2(size, size)))
         {
             mask ^= bit;
-            changed = true;
         }
         ImGui::PopStyleColor();
     }
     ImGui::PopStyleVar();
     ImGui::EndGroup();
     ImGui::PopID();
-    return changed;
+    return mask != original;
 }
 
 float minOr(const reflection::PropertyMetadata& md, float fallback)

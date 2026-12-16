@@ -103,6 +103,22 @@ std::filesystem::path Scene::configuredScene(const char* role)
 }
 
 namespace {
+Node* findByUuid(Node* node, const std::string& uuid)
+{
+    if (!node || node->identifier() == uuid)
+    {
+        return node;
+    }
+    for (const auto& child : node->children())
+    {
+        if (auto* match = findByUuid(child.get(), uuid))
+        {
+            return match;
+        }
+    }
+    return nullptr;
+}
+
 bool enabledInScene(Node* node, Node* root)
 {
     for (; node && node->enabled(); node = node->parent())
@@ -256,6 +272,11 @@ bool Scene::validateScene(Node* rootNode)
     // Add future checks here as additional independent calls, for example:
     //   return sceneHasCamera(rootNode) && sceneHasEnvironment(rootNode);
     return sceneHasCamera(rootNode);
+}
+
+Node* Scene::findTarget(const std::string& uuid) const
+{
+    return uuid.empty() ? nullptr : findByUuid(_sceneRoot.get(), uuid);
 }
 
 void Scene::setSceneRoot(std::shared_ptr<Node> sceneRoot)

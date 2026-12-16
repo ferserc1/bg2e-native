@@ -92,8 +92,9 @@ and the [standalone host example](../../../examples/tutorials/plugins/src/main.c
   Write the registered `type`, common fields and authored values. Read common
   fields and supply defaults for missing settings. Keep parsing graphics-free.
   The tutorial Rotation deliberately skips saving and cannot prove persistence.
-- Node IDs persist across reloads and Composer simulation. Resolve a target
-  inside the active scene tree. Duplication and Composer import assign new
+- Node IDs persist across reloads and Composer simulation. Use
+  [`Scene::findTarget(uuid)`](Scene.md#find-a-node-by-uuid) on the component's
+  current scene. Duplication and Composer import assign new
   node IDs but leave string settings unchanged. Check target fields after
   either operation, especially when the original nodes are still present.
   A trigger with a string `target` may still point to the original lamp
