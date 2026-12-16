@@ -237,7 +237,7 @@ The built-in **Trigger** component detects overlap. Your **Light Trigger** compo
 | `active` | Allow entry to turn the lamp on | `true` |
 | `intensity` | Brightness on entry, clamped to 0–100 | `30` |
 
-Close both hosts. The example uses the starter character named `Player`. It assumes one such character and one trigger controlling the lamp. The name check filters incoming overlaps. The **lamp** lookup uses its UUID and survives renaming.
+Close both hosts. Workshop assumes one player and one trigger controlling the lamp. In the starter scene, the player is the only character with a **First Person Controller**. On both entry and exit, `isPlayer()` checks the overlapping node for that component. You can rename the character freely. If your application uses a different controller to identify the player, check for that component instead.
 
 ### Create the source files
 
@@ -325,6 +325,8 @@ void registerLightTrigger(bg2e::plugin::ComponentRegistrar& registrar);
 #include <LightTrigger.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/reflection/Builder.hpp>
+#include <bg2e/scene/FirstPersonControllerComponent.hpp>
+#include <bg2e/scene/Node.hpp>
 #include <bg2e/scene/Scene.hpp>
 
 namespace workshop {
@@ -333,7 +335,7 @@ namespace {
 bool isPlayer(std::weak_ptr<bg2e::scene::Node> peer)
 {
     auto node = peer.lock();
-    return node && node->name() == "Player";
+    return node && node->getComponent<bg2e::scene::FirstPersonControllerComponent>() != nullptr;
 }
 
 }
@@ -457,7 +459,7 @@ On macOS this refreshes the module inside both app bundles. Linux and Windows sh
 
 These steps edit the scene in Composer, regardless of how you launched it. The terminal build produces the same editor.
 
-1. Verify that `lamp/lamp.json` is open. Keep the starter's **Physics Domain**, **Player**, camera and floor. Leave the character name exactly `Player`.
+1. Verify that `lamp/lamp.json` is open. Keep the starter's **Physics Domain**, **Player**, camera and floor. Check that the player node has both **Character Controller** and **First Person Controller**.
 2. Select **Physics Domain**, then choose **Create Node → Light**. Rename the new node `Amber lamp`. Use a point light, set a warm color and position it at `(0, 2, -3)`. Select the lamp node and click **Copy ID** beside **Node ID**.
 3. Select **Physics Domain** again and choose **Create Node → Group**. Name it `Light zone`. Set its translation to `(0, 1, -2.5)`. Leave rotation at zero and scale at one.
 4. On **Light zone**, use **Add Component → Trigger**. Select **Box**, set **Full box size (m)** to `(6, 3, 2)` and keep the local offset at zero. Under **Detected layers**, choose **Activate all** for this first test. The character's **Trigger layers** must overlap the detected mask.
@@ -466,6 +468,18 @@ These steps edit the scene in Composer, regardless of how you launched it. The t
 7. Save any edits, close Composer and launch Player. Repeat the walk. Set `active` to false in Composer, save and restart Player to check that scene edits take effect without recompilation.
 
 **After importing or duplicating a scene branch**, check every component that stores a node UUID. The new nodes get fresh IDs, while string properties retain their old values. A trigger can silently control the original lamp or find nothing. Copy the new lamp's ID, update `target`, save and test again. Opening the existing document preserves its saved IDs. See [imported references](apps/draw_composer.md#node-ids-and-imported-references).
+
+### Optional alternative: filter overlaps with trigger layers
+
+Trigger layers let you choose which objects can activate a zone in Composer, even when several characters use the same controller. The physics system delivers overlap events only when **Trigger layers** and **Detected layers** share at least one bit.
+
+To reserve layer **1** (the first button in Composer, mask `0x00000001`) for player interactions:
+
+1. On the player, enable **1** under **Character Controller → Trigger layers**. Keep any other layers needed by other zones.
+2. On **Light zone**, choose **Trigger → Detected layers → Deactivate all**, then enable only **1**.
+3. Clear **1** under **Rigid Body → Trigger layers** on every other rigid body in the scene. Clear it on any other character controllers that should stay outside this group.
+
+The example keeps `isPlayer()`, so both filters apply. If layer membership alone defines who can activate the lamp, you can omit the `isPlayer(peer)` checks in both callbacks. Keep the `_active` check on entry. You can then change which character activates the lamp by editing the scene masks alone.
 
 ### Debug the component
 
@@ -484,7 +498,7 @@ lldb bin/macos_arm64_Debug/Workshop.app/Contents/MacOS/Workshop
 (lldb) continue
 ```
 
-The first hit turns the lamp off at startup. Continue and walk into the zone. If the callback never fires, check the domain, box position, masks and player name. If it fires but the light stays off, inspect the UUID, the Light component and `active`.
+The first hit in `switchLight` turns the lamp off at startup. Continue and walk into the zone. If `onTriggerEnter` never fires, check the domain, box position and layer masks. If it fires but the light stays off, verify that the overlapping node has a **First Person Controller**, then check `active`, the target UUID and the lamp's Light component.
 
 ### Decide what to rebuild
 
@@ -694,7 +708,7 @@ The distribution contains Player, its plugin, runtime libraries and physical con
 | Compiler, runtime or ABI mismatch | Select the original toolchain or regenerate the SDK and rebuild every consumer. Never mix generated headers from one unit with libraries from another. |
 | Component missing from Add Component | Check the plugin ID, registration, startup log and active configuration. Redeploy `deploy_plugins` with both hosts closed. |
 | Player asks for a folder | Inspect the deployed `scene-config.json`, role name, relative path and matching JSON. Build `stage_scene` after configuration changes. |
-| Scene import succeeds but the lamp does not respond | Copy the imported lamp's current UUID into the trigger and verify the character's name and mask. |
+| Scene import succeeds but the lamp does not respond | Copy the imported lamp's current UUID into the trigger. Check the character's First Person Controller and the overlap between Trigger layers and Detected layers. |
 | Host conflict | Review the reported paths, then merge your changes or use the matching keep switch. |
 | Interrupted SDK installation | Stop writers. Preserve the reported staging directory, backups and transaction journal. Follow [recovery instructions](../scripts/APPLICATION_SDK.md#interrupted-maintenance) before retrying. |
 
