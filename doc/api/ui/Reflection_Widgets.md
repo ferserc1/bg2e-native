@@ -180,4 +180,4 @@ renderer boundary. Supported scalar/vector/color edits, including environment
 colors and skybox blur, therefore appear during the gesture and produce one
 history entry at Commit. Environment image replacement retains its prepared
 resource command. Paths and subtypes are resolved and validated at operation
-time; custom components and competing transform writers still require adapters.
+time.

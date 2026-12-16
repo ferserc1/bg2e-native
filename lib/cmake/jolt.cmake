@@ -9,6 +9,11 @@ function(bg2e_add_jolt)
     set(DISABLE_CUSTOM_ALLOCATOR OFF)
     set(DOUBLE_PRECISION "${BG2E_PHYSICS_DOUBLE_PRECISION}")
     include("${PHYSICS_REPO_ROOT}/Jolt/Jolt.cmake")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # GCC 16 warns about the inlined IsSensor() load in Jolt's vehicle hit collectors.
+        set_property(SOURCE "${JOLT_PHYSICS_ROOT}/Physics/Vehicle/VehicleCollisionTester.cpp"
+            APPEND PROPERTY COMPILE_OPTIONS -Wno-stringop-overflow)
+    endif()
     set_target_properties(Jolt PROPERTIES
         POSITION_INDEPENDENT_CODE ON
         CXX_VISIBILITY_PRESET hidden

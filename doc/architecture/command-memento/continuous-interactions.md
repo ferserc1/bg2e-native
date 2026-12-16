@@ -76,17 +76,17 @@ subtype and value type remain fixed throughout the interaction.
 Supported component values, including light colors, and environment skybox blur,
 visibility, horizon/zenith/ground colors preview through this path. Environment
 GPU data remains derived and is synchronized by the renderer. Environment image
-replacement and presets retain their dedicated resource commands. Existing
-transform-writer and custom-component restrictions still apply.
+replacement and presets retain their dedicated resource commands.
 
 ## Gizmo adoption
 
-Composer captures selected nodes' local matrices when the gizmo interaction
-starts. During movement it pauses known orbit/polar camera writers. At the
-graphics boundary, commit records before and after matrices without applying the
-preview twice. Cancel restores before. Fixed/custom writers that cannot be
-paused reject. Selection or document replacement settles the interaction before
-rebinding. Targets are weak and membership is revalidated.
+The gizmo edits the selected node's local transform regardless of the other
+components attached to the node. Composer captures the initial matrix and
+pauses orbit and polar controls during the drag. At the graphics boundary,
+commit records the initial and final matrices without applying the preview
+twice. Cancel restores the initial matrix. Selection or document replacement
+settles the interaction before rebinding. Targets are weak and membership
+is revalidated.
 
 ## Settlement
 

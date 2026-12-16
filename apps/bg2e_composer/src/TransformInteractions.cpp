@@ -16,26 +16,14 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <bg2e/scene/CharacterControllerComponent.hpp>
-#include <bg2e/scene/FirstPersonControllerComponent.hpp>
-#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "AppDelegate.hpp"
 #include "command/scene/TransformInteraction.hpp"
 
+#include <bg2e/scene/OrbitCameraComponent.hpp>
 #include <bg2e/scene/PolarTransformController.hpp>
-#include <bg2e/scene/FixedScaleTransformController.hpp>
-#include <bg2e/scene/DrawableInstanceComponent.hpp>
-#include <bg2e/scene/GeometryBuilderComponent.hpp>
-#include <bg2e/scene/ColliderComponent.hpp>
-#include <bg2e/scene/TriggerComponent.hpp>
-#include <bg2e/scene/PhysicsDomainComponent.hpp>
-#include <bg2e/scene/RigidBodyComponent.hpp>
-#include <bg2e/scene/TextComponent.hpp>
-#include <bg2e/scene/TextFontComponent.hpp>
-#include <utility>
-#include <typeinfo>
-#include <bg2e/manipulation/SelectableComponent.hpp>
+
 #include <stdexcept>
+#include <utility>
 
 namespace bg2e_composer {
 
@@ -71,40 +59,6 @@ void AppDelegate::initializeTransformInteractions()
                 commands->pending() || history.transactionActive() || history.faulted())
             {
                 return false;
-            }
-            // This writer has no pause/base-state adapter yet. Reject rather
-            // than race an evaluated scale against authored transform edits.
-            if (node->getComponent<bg2e::scene::FixedScaleTransformControllerComponent>())
-            {
-                owner->_status = "Fixed-scale controller does not support transform editing";
-                return false;
-            }
-            // Unknown/custom update writers require their own authored-state
-            // adapter. Exact types prevent an overriding subclass slipping in.
-            // Geometry recipes, instances, text and fonts do not write the node
-            // transform; they use the ordinary authored matrix transaction.
-            // Physics writes poses only on the isolated simulation copy.
-            for (const auto& entry : node->components())
-            {
-                using namespace bg2e::scene;
-                const auto* component = entry.second.get();
-                const auto& type = typeid(*component);
-                if (type != typeid(TransformComponent) && type != typeid(DrawableComponent) &&
-                    type != typeid(DrawableInstanceComponent) && type != typeid(GeometryBuilderComponent) &&
-                    type != typeid(TriggerComponent) && type != typeid(ColliderComponent) && type != typeid(RigidBodyComponent) &&
-                    type != typeid(CharacterControllerComponent) && type != typeid(PlayerControllerComponent) &&
-                    type != typeid(FirstPersonControllerComponent) &&
-                    type != typeid(PhysicsDomainComponent) &&
-                    type != typeid(TextComponent) && type != typeid(TextFontComponent) &&
-                    type != typeid(CameraComponent) && type != typeid(LightComponent) &&
-                    type != typeid(EnvironmentCaptureComponent) && type != typeid(EnvironmentComponent) && type != typeid(OrbitCameraComponent) &&
-                    type != typeid(PolarTransformControllerComponent) &&
-                    type != typeid(bg2e::manipulation::GizmoComponent) &&
-                    type != typeid(bg2e::manipulation::SelectableComponent))
-                {
-                    owner->_status = "A component requires a dedicated transform editing adapter";
-                    return false;
-                }
             }
             const auto generation = owner->document()->generation;
             const auto target = std::weak_ptr<bg2e::scene::Node>(node);
