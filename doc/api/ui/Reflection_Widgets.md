@@ -91,6 +91,14 @@ without unsafe casts. The normal depth limit and read-only behavior also apply.
 
 ## `ComponentInspector`
 
+### Inspecting node identity
+
+The read-only **Node ID** field shows `Node::identifier()` above the component
+picker. **Copy ID** copies the entire value without submitting an edit.
+Both the generic node editor and Composer use this inspector. After importing
+a scene, [check component targets](../../apps/draw_composer.md#node-ids-and-imported-references)
+against the new IDs.
+
 ### Adding components and displaying issues
 
 **Add Component** opens a searchable dialog with the search field focused.

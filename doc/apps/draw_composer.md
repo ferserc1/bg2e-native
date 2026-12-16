@@ -15,6 +15,16 @@ and **Light** in any workspace. The change appears on the next frame and
 is saved for the next launch. Composer starts with Dark if the preference is
 missing or invalid. **Load defaults** restores Dark.
 
+### Startup document
+
+Composer creates a new document and requests a normal open when
+`defaultEditScene` selects a scene in [scene-config.json](../api/scene/Scene.md#startup-scenes).
+If the key is empty or absent, the new document stays open. Configuration
+or load errors leave it available for editing. In a generated SDK project,
+edit `content/scene/scene-config.json` and build `stage_scene` before restarting.
+Player uses `defaultSimulationScene` independently. Starting Simulation in
+Composer always uses a copy of the current document.
+
 ### Selection highlight
 
 In the Scene workspace, use **View > Toggle selection highlight** or
@@ -128,6 +138,12 @@ nested CPU scopes must not be summed as whole-frame time. See
 
 ## Scene editing
 
+Composer keeps the five most recent recorded commands. A committed property
+drag counts as one command. Cancelling the drag restores the previous value.
+Project components opt into reversible changes with
+[`registerEditableComponent`](../api/scene/ComponentEditing.md#register-a-setting).
+Close both hosts before deploying an updated plugin and restart to load it.
+
 Model Properties on the left edits selected drawable submeshes/materials. Scene on the right contains the hierarchy and node inspector. There is no separate Environment Options panel. Select authored camera, light and Environment nodes to edit them. Chain controls edit model joints. Create Node and Create Primitive add children below the selected node or document root; cube, sphere and plane carry editable transforms.
 
 Choose **Add Component** and start typing to filter the list. Use the arrow
@@ -200,6 +216,31 @@ save. The destination reopens independently of original source paths. See
 File Open replaces the document; New/Close creates an empty camera-bearing scene. Save/Discard/Cancel protects dirty replacements and quit. Open Scene reads JSON on a worker, validates/deserializes on the main thread, then realizes one component per frame under a visible Loader. Individual image/model uploads and environment generation can still stall a frame. Publication waits for a complete valid candidate; ordinary failures preserve the old document and show an error.
 
 Model/prefab imports insert below selection or root, retaining the scene save path. Supported inputs include BG2/VWGLB, OBJ/MTL, static glTF/GLB and scene JSON prefabs. CPU parsing is asynchronous; main-thread realization is synchronous. The local queue allows 16 waiting jobs. Cancellation and document replacement reject stale publication, but cannot interrupt a third-party parser or an active realization call. External referenced files must remain available until realization finishes.
+
+### Node IDs and imported references
+
+Select a node in the Scene hierarchy to see its read-only **Node ID**.
+**Copy ID** copies the full UUID. Renaming or reparenting a node preserves it.
+
+| Operation | Node identity |
+|---|---|
+| New node | Receives a fresh UUID |
+| Open and save | Preserves saved IDs and writes generated IDs for missing, empty or repeated entries |
+| Simulate | Preserves IDs in an independent tree. Stopping discards the copy |
+| Import a scene or duplicate a branch | Assigns new UUIDs throughout the inserted subtree |
+
+**Check component references after importing a scene.** Composer cannot tell
+which string properties contain node UUIDs. A copied value can fail to resolve
+or still refer to the original object if it remains in the same scene.
+
+For example, after importing a room with a light trigger and a lamp, select
+the **imported lamp**, click **Copy ID**, then select the trigger and paste
+the value into its editable `target` field. Repeat for other internal links,
+including elevator platforms. Save, reopen and simulate. Verify that only
+the intended copy reacts. Keep references to external nodes if they are
+intentional. The same check applies after duplicating a branch.
+
+### Import settings
 
 **Window > Developer > Import Settings** controls local units/Z-up conversion and the localhost HTTP service, enabled by default on port 8643 with preference scope `draw.bg2e_composer.import`. Another Composer using that port causes a visible bind failure. See the [HTTP protocol](composer/import_service.md) and [draw import lifecycle](composer/draw_import_lifecycle.md).
 

@@ -703,6 +703,16 @@ std::shared_ptr<bg2e::scene::Node> StageScene::prepareScene(const std::filesyste
     bg2e::scene::SceneLoadProgress parsing;
     parsing.total = bg2e::db::detail::checkEditableNodes(*nodes);
     parsing.callback = progress;
+    if (!requireCamera)
+    {
+        // Import adds a new instance to the open document. Its camera and
+        // player selections belong to the source document only.
+        auto fields = schema->objectValue();
+        fields.erase("mainCamera");
+        fields.erase("mainPlayer");
+        fields["scene"] = bg2e::db::detail::importNodeRecords(*nodes);
+        schema = bg2e::json::JSON(std::move(fields));
+    }
     auto loaded = bg2e::scene::Scene::deserialize(schema, path.parent_path(), reportParsing ? &parsing : nullptr);
     if (!loaded || !loaded->rootNode())
     {

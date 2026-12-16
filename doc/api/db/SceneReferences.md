@@ -8,7 +8,16 @@ fields/components, without constructing a graph or opening referenced assets.
 `loadScene(path)` builds typed CPU attributes and unresolved references;
 `saveSceneReferences(root, path)` serializes references without GPU export.
 
-Typed loads resolve [node IDs and scene selections](DrawableSceneFormat.md#node-ids-and-scene-selections) after building the tree. Duplicate IDs produce a warning and distinct runtime UUIDs. The first occurrence remains the reference target. Typed saves persist the configured camera and player with the output node IDs.
+Typed loads restore saved node IDs and resolve the configured camera and
+player after building the tree. Missing or empty IDs receive fresh UUIDs.
+For duplicate IDs, the first node keeps the ID and subsequent nodes receive
+new UUIDs with a warning. A typed save persists these repairs. The writer
+rejects duplicate IDs in the output tree. See the [scene format](DrawableSceneFormat.md#node-ids-and-scene-selections).
+
+Loading the same document twice produces two trees with matching saved IDs.
+Before combining trees, ensure their IDs are disjoint. Composer handles this
+during [prefab import](../../apps/draw_composer.md#node-ids-and-imported-references).
+Component strings that store node references may need manual updates.
 
 Its signature is `bool saveSceneReferences(scene::Node* root,
 const std::filesystem::path& filePath, scene::SceneProgressCallback onProgress = nullptr) noexcept`.

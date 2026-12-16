@@ -68,6 +68,7 @@ therefore defined by reflection metadata rather than a hard-coded component list
 ```
 <name text field>      Node::name()
 [ ] Enabled            Node::enabled()
+Node ID  [Copy ID]     Node::identifier() (read-only)
 [Add Component]        searchable component picker
 > Transform             reflected properties and actions
 > Environment           reflected resource picker

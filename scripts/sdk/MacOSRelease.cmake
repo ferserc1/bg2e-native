@@ -1,4 +1,13 @@
 function(check_bundle_field plist key expected)
+    if(key STREQUAL "CFBundleIconFile" AND expected STREQUAL "")
+        # Xcode can omit the empty icon entry. Still reject a stale icon name.
+        execute_process(COMMAND plutil -convert json -o - "${plist}"
+            OUTPUT_VARIABLE metadata COMMAND_ERROR_IS_FATAL ANY)
+        string(JSON type ERROR_VARIABLE missing TYPE "${metadata}" "${key}")
+        if(missing AND type STREQUAL "CFBundleIconFile-NOTFOUND")
+            return()
+        endif()
+    endif()
     execute_process(COMMAND plutil -extract "${key}" raw -o - "${plist}"
         OUTPUT_VARIABLE value OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     if(NOT value STREQUAL expected)

@@ -17,7 +17,20 @@ Applications own dirty state, history/bake invalidation and document/job identit
 
 ## Node identity and view selection
 
-`Node::identifier()` returns a read-only UUID for the node lifetime. Cloning assigns new UUIDs throughout the copied subtree. See [selection and camera fallback](Scene.md#camera-and-player-selection) and [file-local references](../db/DrawableSceneFormat.md#node-ids-and-scene-selections).
+See [startup scenes](Scene.md#startup-scenes) for the independent Composer
+and Player defaults and their configuration search order.
+
+`Node::identifier()` returns the persistent ID of a node within its tree.
+A new node receives a UUID. The first occurrence of each nonempty string ID keeps its saved value.
+The same UUID may occur in independent trees. Scope lookups and caches to
+the active tree, especially when editing and simulation coexist.
+
+`Node::clone()` assigns new UUIDs throughout the copied subtree.
+`Node::createSnapshotNode()` returns an empty,
+detached node with the same name and ID for use in an independent tree.
+Composer uses it when assembling the simulation preview. See
+[selection and camera fallback](Scene.md#camera-and-player-selection) and
+[node IDs](../db/DrawableSceneFormat.md#node-ids-and-scene-selections).
 
 ## Physics components
 

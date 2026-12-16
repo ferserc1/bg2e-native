@@ -1,5 +1,19 @@
 # Application and plugin CMake helpers
 
+## Generated application projects
+
+[Create](../scripts/APPLICATION_SDK.md) defines one `application_plugin`
+from `plugin/src`. Both hosts deploy it. Close them before running
+`deploy_plugins`. Register editable types with
+[ComponentRegistrar](../doc/api/plugin/ComponentRegistrar.md#opt-in-to-reversible-editing).
+Put interfaces in `shared/` and implement the
+[tool hook](../doc/architecture/command-memento/composer-scene-and-components.md#application-components-and-project-tools)
+in `editor/RegisterProjectTools.cpp`. This replaces the stock hook.
+Rebuild Composer for tool edits and both Composer and the module for a
+changed shared interface. Player needs only the new module for that change.
+
+## Reusable helpers
+
 The reusable implementation is `plugins.cmake`, included by both `utils.cmake`
 and `standalone_utils.cmake`. Generated standalone projects receive this same file,
 its runtime deployment script and the SDK manifest belonging to their engine.

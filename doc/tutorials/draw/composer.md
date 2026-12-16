@@ -2,8 +2,11 @@
 
 Use the delivered `bg2e_composer` with its deployed shaders/assets. Launch with `--backend metal` on a supported macOS host or `--backend vulkan` where available. See [application/deployment guidance](../../apps/draw_composer.md).
 
-1. Choose New Scene, or Open an existing camera-bearing scene. While Open shows the Loader, wait for candidate adoption. If it fails, read the visible error; the prior document remains. Save/Discard/Cancel handles pending edits.
+1. Use the [startup document](../../apps/draw_composer.md#startup-document), choose New Scene or open an existing camera-bearing scene. While Open shows the Loader, wait for candidate adoption. If it fails, read the visible error; the prior document remains. Save/Discard/Cancel handles pending edits.
 2. Use Create Node or Create Primitive, or Import Model or Prefab. Import inserts below the selected node or document root. Keep source textures available while parsing/realization completes. Cancel prevents late insertion.
+   **After importing a scene**, check node references in custom components.
+   Select each imported target, click **Copy ID** and update any field that
+   still holds the old UUID. [See the trigger example](../../apps/draw_composer.md#node-ids-and-imported-references).
 3. Select nodes in the right Scene hierarchy. Shift-click extends selection. Drag a node onto another to reparent with its local transform retained. A rigid body moved between domains preserves world placement and converts initial velocities. Edit reflected properties or use Add Component/Remove; keep an enabled camera and no more than eight enabled lights. Select submeshes in the left Model Properties panel to edit materials. Chain controls edit model joints.
 4. Select the active Environment node. Change procedural RGB with no HDR assigned, then Browse for a floating-point HDR image. Clear returns to stored colors; cancelling Browse keeps the current source. Additional Environment components remain inactive while one is assigned. Removing the active one restores the default sky. Generation errors appear in status/inspector.
 5. Open the UV/Lightmap window. Generate missing UV2, select preview/selected-subtree/whole-scene targets and start baking. Baking freezes appearance/placement/lighting while retaining shared model geometry.

@@ -73,8 +73,14 @@ bg2e::reflection::TypeInfoBuilder<RotationComponent> type(
 type.displayName("Rotation");
 type.property("speed", &RotationComponent::speed, &RotationComponent::setSpeed)
     .drag().range(-360.0, 360.0);
-registrar.registerComponent<RotationComponent>(type.build());
+registrar.registerEditableComponent<RotationComponent>(type.build());
 ```
+
+This matches the [Rotation example](../../../examples/tutorials/plugins/plugin/RotationComponent.cpp).
+Use `registerEditableComponent` for reversible settings. Ordinary
+`registerComponent` remains available for runtime types. The component
+implements its own cloning and persistence. Rotation skips scene IO.
+For persistent settings and UUID targets, see [editing application components](../scene/ComponentEditing.md).
 
 Use `registrar.registerReflection(builder.build())` for nested supporting types and
 `registrar.registerSubtype<Base, Derived>(...)` for polymorphic modes. Do not use

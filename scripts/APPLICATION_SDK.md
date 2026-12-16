@@ -54,6 +54,19 @@ and defaultSimulationScene to the desired folder names. For an existing
 content/scene/start/start.json use "start" for both. Optional searchPath
 is relative to the configuration file. See the [Scene API](../doc/api/scene/Scene.md#startup-scenes).
 
+Run the generated `stage_scene` target after changing the configuration.
+Editing and saving a scene requires only a reload. Composer’s Simulation
+uses the current document. Player uses the saved simulation scene.
+
+## Node references
+
+Opening a document restores its saved node IDs. When upgrading an older
+project, check any UUID strings saved before IDs became persistent.
+**Importing a scene or duplicating a branch creates new node UUIDs.**
+Component fields keep their serialized values. Use **Copy ID** on the
+intended target and update stale references before packaging.
+See the [Composer example](../doc/apps/draw_composer.md#node-ids-and-imported-references).
+
 ## What to check
 
 1. After Create, open the destination in CLion or Visual Studio Code. Follow

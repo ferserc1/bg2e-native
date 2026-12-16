@@ -41,6 +41,7 @@ class BG2E_API NodeEditor {
         return _node;
     }
 
+    // A single selection exposes its read-only runtime UUID for copying.
     void draw();
 
     void onChanged(ChangedCallback cb)

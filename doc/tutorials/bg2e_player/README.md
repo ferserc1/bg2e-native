@@ -1,5 +1,13 @@
 # Build a scene player with bg2 engine
 
+For an independent project, follow [Create](../../../scripts/APPLICATION_SDK.md)
+and build `bg2e_player` using the [native presets](../../../scripts/templates/application/README.md).
+Launch the product named in `application.json` from
+`bin/<os>_<architecture>_<configuration>/`. Run the `stage_scene` target after
+changing startup configuration. A saved scene edit needs only a restart.
+Run packaging from the application root to collect the simulation scene,
+module and runtime into `dist/`.
+
 By the end of this tutorial you will have a maximized desktop window that opens
 a saved scene, starts its simulation immediately and lets you pause and resume
 playback. You will also know where to change the startup scene, camera,
@@ -136,7 +144,10 @@ scene without geometry. A prefab intended for import may also lack a camera.
 
 ## 4. Play the scene and set up automatic launch
 
-First leave the default scene locations empty. Run the command for your system.
+For this manual selection exercise, omit `defaultSimulationScene` from
+`scene-config.json` or leave the name empty. In a generated project, build
+`stage_scene` after changing the source configuration. Run the command for
+your system.
 
 | Platform | Command |
 |---|---|
@@ -168,8 +179,9 @@ During playback you can also quit with **Command+Q** on macOS, **Alt+F4**
 on Windows or Linux, or the window close control. Open the same folder
 again to see the drop repeat.
 
-For automatic launch keep the complete Workshop/Workshop.json folder
-beside scene-config.json. Put both beside the executable or macOS bundle.
+For automatic launch, place `scene-config.json` and the complete `Workshop/`
+directory containing `Workshop.json` beside the executable or macOS bundle.
+In a generated SDK project, put them in `content/scene/` and run `stage_scene`.
 
 ```json
 {
@@ -178,7 +190,7 @@ beside scene-config.json. Put both beside the executable or macOS bundle.
 }
 ```
 
-Use a relative searchPath if the scene folders are somewhere else. For
+Use a relative `searchPath` if the scene folders are somewhere else. For
 example, set it to "scene" to load scene/Workshop/Workshop.json. The
 [Scene API](../../api/scene/Scene.md#startup-scenes) lists the search order.
 For a signed macOS app stage the configuration and scene tree in Contents
@@ -187,8 +199,9 @@ The downloaded image's containing folder is outside this search.
 
 Launch again. The folder picker should disappear and the cube should fall
 immediately. Starting from a different working directory gives the same
-result. If both candidates exist, the first regular file wins. A broken JSON
-file there causes a diagnostic and manual selection.
+result. The first configuration found wins, even when it omits the Player
+key. A missing configured document or malformed JSON produces a diagnostic
+and manual selection. Player does not try a second configuration.
 
 ## 5. Set up a target of your own
 
@@ -342,7 +355,10 @@ On its first step it obtains the configured folder once.
 load->folder = bg2e::scene::Scene::defaultSimulationScenePath();
 ```
 
-The same resolver supports Composer through defaultEditScenePath().
+Composer uses `Scene::defaultEditScenePath()` to open its startup document.
+**Simulate** in Composer runs a copy of the active document, even if the two
+roles name different scenes. To compare playback against the editor, set
+both roles to the same folder and save your changes before restarting Player.
 
 When that path is empty, the first step calls `FileDialog().pickFolder()`.
 An empty selection throws the application's `SceneSelectionCancelled`
@@ -404,6 +420,16 @@ stores `mainCamera` and `mainPlayer` by node ID. If the file omits
 An explicit null means start without a player. A first-person player can
 supply an eye camera. Without a usable player camera the configured view
 remains available.
+
+### Node targets during playback
+
+Player restores the node IDs saved in the selected document. A trigger can
+store a target UUID and resolve it from its own scene root. The same UUID
+identifies the corresponding object in Composer’s isolated simulation.
+Resolve the target separately in each tree. If a trigger fires but nothing
+moves, check whether you imported or duplicated the scene. The new nodes
+have fresh UUIDs and the component may still contain the original value.
+[Copy the new ID and update the target in Composer](../../apps/draw_composer.md#node-ids-and-imported-references).
 
 ## 10. Follow one frame and shutdown
 
@@ -475,11 +501,12 @@ Use disposable copies for failure tests. Keep your original scene intact.
 
 | Test | Expected result |
 |---|---|
-| No default directory, then cancel | Folder picker appears and the program exits cleanly. |
+| Omit the Player key, then cancel | The folder picker appears and the program exits cleanly. |
 | Choose an empty directory, then Workshop | An error appears, the picker reopens and the valid scene runs. |
-| Place only a matching directory without its JSON in the first location | Search continues to the fallback where available. |
-| Put visibly different valid scenes in both locations on Linux or macOS | The first location wins. |
-| Put malformed JSON in the first matching file | A load error appears and you can choose another folder. |
+| Select a folder without its matching JSON file | Player reports the missing document and offers the picker. |
+| Place two configurations in the search path and omit the Player key in the first | The picker opens even if the second file selects a valid scene. |
+| Choose different edit and simulation names | Composer opens the edit scene. Player opens the simulation scene. |
+| Put malformed JSON in the first configuration | Player reports an error and offers the picker. |
 | Open a scene without an enabled camera | The camera diagnostic appears and selection resumes. |
 | Open a large scene | The loader appears before scene loading and advances as components finish. |
 | Press Escape while the cube falls and wait five seconds | The pause menu appears and the cube stays frozen. Resume continues the fall without jumping ahead. |
@@ -490,8 +517,10 @@ Use disposable copies for failure tests. Keep your original scene intact.
 | Close and reopen the same scene | The cube starts from its authored height again. |
 | Use the system quit shortcut while the mouse is captured | The window closes and capture ends. |
 
-If the picker appears unexpectedly, check the name twice, once on the
-directory and once on the JSON. On macOS check the bundle's actual
+If the picker appears unexpectedly, locate the first deployed
+`scene-config.json` in [search order](../../api/scene/Scene.md#lookup-order).
+Check `searchPath`, then match `defaultSimulationScene` to both the
+directory name and the JSON stem. On macOS check the bundle's actual
 `Contents` directory and the generator used to build the app. If the scene
 loads but objects are missing, compare the copied resource tree with the
 original save. If the view is unexpected, inspect both the main camera

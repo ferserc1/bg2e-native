@@ -11,7 +11,8 @@
 | Identity | Current definition | Purpose |
 |----------|--------------------|---------|
 | C bootstrap contract | `BG2E_PLUGIN_CONTRACT_VERSION` = `1u` | Interpretation of the descriptor before invoking C++ objects. |
-| SDK version | `BG2E_SDK_VERSION` = `"0.1.0"` | SDK/header release identity. |
+| SDK version | `BG2E_SDK_VERSION` from VersionConfig.hpp | SDK/header release identity. |
+| Plugin API version | `BG2E_PLUGINS_VERSION_MAJOR`, `MINOR`, `PATCH` with the same prefix | Engine plugin API release used for platform admission. |
 | SDK C++ ABI | `BG2E_SDK_ABI_ID` = `"bg2e-plugin-sdk-3"` | Compatible engine C++ interfaces/layouts; must change when that contract changes. |
 | SDK build options | `BG2E_SDK_BUILD_ABI` | Generated digest of additional ABI-sensitive CMake options. |
 | Plugin version | `PluginInfo::version` | Author's plugin release; unrelated to SDK/bootstrap compatibility. |

@@ -76,6 +76,7 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     {
         _name = name;
     }
+    // Persistent scene ID. New nodes and ordinary clones receive fresh UUIDs.
     inline const std::string& identifier() const
     {
         return _identifier;
@@ -253,6 +254,10 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     // scene until it is added to one. The node name is copied verbatim; rename the
     // result afterwards if a distinct name is required.
     [[nodiscard]] std::shared_ptr<Node> clone() const;
+
+    // Detached node with only the same name and ID, for a separate scene tree.
+    // Use clone() when inserting a duplicate into the original tree.
+    [[nodiscard]] std::shared_ptr<Node> createSnapshotNode() const;
 
     inline Scene* scene()
     {

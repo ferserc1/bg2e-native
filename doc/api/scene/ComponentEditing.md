@@ -92,10 +92,13 @@ and the [standalone host example](../../../examples/tutorials/plugins/src/main.c
   Write the registered `type`, common fields and authored values. Read common
   fields and supply defaults for missing settings. Keep parsing graphics-free.
   The tutorial Rotation deliberately skips saving and cannot prove persistence.
-- File-local node IDs are resolved during loading. Arbitrary string settings
-  are copied verbatim. Use a project-defined stable key and resolve it in the
-  active scene when a target must survive reload, duplication or simulation.
-  See [scene identity](index.md#node-identity-and-view-selection).
+- Node IDs persist across reloads and Composer simulation. Resolve a target
+  inside the active scene tree. Duplication and Composer import assign new
+  node IDs but leave string settings unchanged. Check target fields after
+  either operation, especially when the original nodes are still present.
+  A trigger with a string `target` may still point to the original lamp
+  after import. [Copy the new ID and update the field](../../apps/draw_composer.md#node-ids-and-imported-references).
+  Cache runtime references only for the lifetime of the active tree.
 - Composer checks nested component types before opening or importing a scene.
   Restore the provider module and restart if a type is missing. A failed
   serializer or mismatched type blocks document replacement. Public

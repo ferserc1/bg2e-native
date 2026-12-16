@@ -32,6 +32,10 @@ and global `is_mac`, `is_windows`, `is_linux` constants for platform branches.
 static std::filesystem::path defaultScenePath(const std::string& sceneName);
 ```
 
+Use [Scene startup lookup](../scene/Scene.md#startup-scenes) to follow
+Composer and Player configuration. This helper takes an explicit name and
+does not read `scene-config.json`. Its search locations differ.
+
 Pass a single directory name without adding the JSON suffix. For example,
 `PlatformTools::defaultScenePath("Workshop")` checks for a regular file
 `Workshop/Workshop.json` and returns the absolute path ending in `Workshop`.

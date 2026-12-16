@@ -39,7 +39,7 @@ std::shared_ptr<bg2e::scene::Node> copyEvaluatedNode(
     std::unordered_map<bg2e::scene::Node*, std::shared_ptr<bg2e::scene::Node>>& nodes,
     std::string& warnings, bool simulation)
 {
-    auto copy = std::make_shared<bg2e::scene::Node>(source->name());
+    auto copy = simulation ? source->createSnapshotNode() : std::make_shared<bg2e::scene::Node>(source->name());
     nodes.emplace(source.get(), copy);
     copy->setDisabled(source->disabled());
     copy->setSteady(source->steady());

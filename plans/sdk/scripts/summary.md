@@ -69,6 +69,6 @@ Use C++20 and the repository CMake minimum. Respect Vulkan SDK discovery, macOS 
 8. [Package and verify the macOS application](step_08.md)
 9. [Package and verify the Linux AppImage](step_09.md)
    - Completed and validated by the developer — [Startup scenes and Editor Camera](contract.md#startup-scenes).
-10. [Generate the SDK validation project and hand it to the developer](step_10.md) — Not started.
+10. [Generate the SDK validation project and hand it to the developer](step_10.md) — Generated on macOS. See [progress](../progress.md) for pending acceptance.
 
 Follow the [resume protocol](../summary.md#resume-protocol) after every step. All builds and runtime checks require explicit authorization.

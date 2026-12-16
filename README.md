@@ -8,6 +8,15 @@ bg2e is a graphic engine oriented to the creation of graphic applications. It is
 - Load and store scenes and 3D models at runtime: no need to pack the scenes together with the executable application.
 - Lightweight libraries: you don't need to distribute hundreds of megabytes of resources with the application.
 
+## Develop an independent application
+
+Use the [application SDK workflow](scripts/APPLICATION_SDK.md) to create a
+C++20 project with an editable Composer, a standalone Player and one native
+component module. Create builds the engine once per configuration. During
+development close both hosts, build `deploy_plugins` and restart to test
+component changes. The [generated README](scripts/templates/application/README.md)
+covers IDE presets, scene selection and native distribution.
+
 ## Requirements
 
 ### All platforms

@@ -47,6 +47,24 @@ namespace ui {
 
 namespace {
 
+void drawNodeIdentifier(const scene::Node& node)
+{
+    const auto& id = node.identifier();
+    ImGui::PushID(id.c_str());
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Node ID");
+    ImGui::SameLine();
+    if (ImGui::Button("Copy ID"))
+    {
+        ImGui::SetClipboardText(id.c_str());
+    }
+    auto value = id;
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputText("##node-id", value.data(), value.size() + 1,
+        ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_AutoSelectAll);
+    ImGui::PopID();
+}
+
 void issueText(const std::string& message)
 {
     ImGui::PushTextWrapPos(0.0f);
@@ -381,6 +399,7 @@ void ComponentInspector::draw()
     bool changed = false;
 
     Text::text(_node->name());
+    drawNodeIdentifier(*_node);
 
     const auto typeToAdd = drawComponentPicker();
     if (!typeToAdd.empty())

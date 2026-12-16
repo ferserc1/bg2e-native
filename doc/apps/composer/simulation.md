@@ -2,6 +2,13 @@
 
 Use a disposable document. Simulation plays a temporary copy. **Stop Simulation** returns to the authored scene, including the editor camera, selection and undo history.
 
+Simulation uses the current document even when Player has a different
+[startup scene](../../api/scene/Scene.md#startup-scenes). Composer builds
+an independent tree with the same node UUIDs. A component should resolve
+targets from its own scene root when playback starts. Holding an editor
+node pointer in a cloned component could change the authored scene.
+If a trigger fires but the wrong object moves, [check imported references](../draw_composer.md#node-ids-and-imported-references).
+
 ## Create physics nodes
 
 The last group in **Create Node** contains three physics presets. You can also add their icons to the Scene toolbar when customizing it.

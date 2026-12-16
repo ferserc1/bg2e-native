@@ -107,4 +107,4 @@ libraries. The developer performs native builds, packaging and execution.
 |---|---|---|
 | Windows | Pending | Pending |
 | Linux | Pending | Pending |
-| macOS | Pending | Pending |
+| macOS | Trigger checks passed, developer confirmed example | Unsigned package and headless simulation passed locally, interactive checks pending |

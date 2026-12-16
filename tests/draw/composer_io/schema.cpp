@@ -107,6 +107,19 @@ void editableScenePreflight()
     require(reject("missing.ProjectComponent"), "Missing nested provider was not diagnosed");
     record->objectValue()["type"] = json::JSON("Camera");
     require(db::detail::checkEditableNodes(json::ArrayReader(nodes)) == 2, "Valid nested scene rejected");
+    root->objectValue()["id"] = json::JSON("root");
+    nested->objectValue()["id"] = json::JSON("child");
+    record->objectValue()["id"] = json::JSON("component");
+    record->objectValue()["target"] = json::JSON("root");
+    auto imported = db::detail::importNodeRecords(json::ArrayReader(nodes));
+    auto importedRoot = imported->listValue().at(0);
+    auto importedChild = importedRoot->objectValue().at("children")->listValue().at(0);
+    require(!importedRoot->objectValue().contains("id") && !importedChild->objectValue().contains("id") &&
+        root->objectValue().contains("id") && nested->objectValue().contains("id") &&
+        importedChild->objectValue().at("components")->listValue().at(0) == record &&
+        record->objectValue().at("id")->stringValue() == "component" &&
+        record->objectValue().at("target")->stringValue() == "root",
+        "Import must strip only node IDs and leave the source document intact");
     components->listValue().push_back(record);
     require(reject("duplicate component Camera"), "Duplicate component would overwrite an earlier record");
     record->objectValue().erase("type");
@@ -325,6 +338,14 @@ void cameraSelection(const std::filesystem::path& directory)
     auto second = first->clone();
     second->setName("Selected");
     first->addChild(second);
+    auto snapshot = first->createSnapshotNode();
+    require(snapshot.get() != first.get() && snapshot->name() == first->name() &&
+        snapshot->identifier() == first->identifier() && !snapshot->parent() && !snapshot->scene() &&
+        snapshot->children().empty() && snapshot->orderedComponents().empty(),
+        "A simulation snapshot must start detached with only the source name and ID");
+    snapshot->addChild(second->createSnapshotNode());
+    require(snapshot->children().at(0)->identifier() == second->identifier() && second->parent() == first.get(),
+        "Simulation changed the child identity or moved the original node");
     auto copy = first->clone();
     const auto& id = copy->identifier();
     require(id.size() == 36 && id[14] == '4' && id != first->identifier() &&
@@ -342,6 +363,10 @@ void cameraSelection(const std::filesystem::path& directory)
     const auto path = directory / "camera-selection.json";
     db::saveSceneReferences(first.get(), path);
     auto restored = db::loadScene(path);
+    auto restoredParent = restored->rootNode()->children().at(0);
+    require(restoredParent->identifier() == first->identifier() &&
+        restoredParent->children().at(0)->identifier() == second->identifier(),
+        "Loading changed the saved parent or child UUID");
     require(restored->mainCamera()->ownerNode()->name() == "Selected", "Camera reference did not round-trip");
 
     require(restored->mainPlayer() && restored->mainPlayer()->ownerNode() == restored->mainCamera()->ownerNode(),
@@ -368,7 +393,8 @@ void cameraSelection(const std::filesystem::path& directory)
     auto recovered = scene::Scene::deserialize(damaged, directory);
     auto owner = recovered->rootNode()->children().front();
     auto duplicate = owner->children().front();
-    require(owner->identifier() != duplicate->identifier() && duplicate->identifier().size() == 36 &&
+    require(owner->identifier() == second->identifier() &&
+        owner->identifier() != duplicate->identifier() && duplicate->identifier().size() == 36 &&
         recovered->mainCamera() == owner->camera() && recovered->mainPlayer() &&
         recovered->mainPlayer()->ownerNode() == owner.get(), "Duplicate ID displaced the first node");
     const auto repairedPath = directory / "repaired-selection.json";
@@ -401,8 +427,24 @@ void cameraSelection(const std::filesystem::path& directory)
 
     auto legacy = db::readSceneDocument(path);
     legacy->objectValue().erase("mainCamera");
+    legacy->objectValue().erase("mainPlayer");
+    auto legacyParent = legacy->objectValue().at("scene")->listValue().at(0);
+    legacyParent->objectValue().erase("id");
+    legacyParent->objectValue().at("children")->listValue().at(0)->objectValue()["id"] = json::JSON("");
     auto fallback = scene::Scene::deserialize(legacy, directory);
     require(fallback->mainCamera()->ownerNode()->name() == "First", "Missing selection must use traversal order");
+    auto generated = fallback->rootNode()->children().at(0);
+    auto generatedChild = generated->children().at(0);
+    require(generated->identifier().size() == 36 && generatedChild->identifier().size() == 36 &&
+        generated->identifier() != generatedChild->identifier(),
+        "Missing and empty IDs must receive distinct UUIDs");
+    const auto upgradedPath = directory / "upgraded-selection.json";
+    db::saveSceneReferences(generated.get(), upgradedPath);
+    auto upgraded = db::loadScene(upgradedPath);
+    auto upgradedParent = upgraded->rootNode()->children().at(0);
+    require(upgradedParent->identifier() == generated->identifier() &&
+        upgradedParent->children().at(0)->identifier() == generatedChild->identifier(),
+        "Generated UUIDs did not survive the next save and load");
 
     auto previous = second->getComponent<scene::PlayerControllerComponent>()->shared_from_this();
     second->removeComponent(previous);

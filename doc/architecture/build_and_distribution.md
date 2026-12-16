@@ -1,5 +1,18 @@
 # Build, shaders and distribution
 
+## Native application SDK
+
+[Create and maintenance](../../scripts/APPLICATION_SDK.md) export a common
+SDK plus complete OS, architecture and configuration directories. Copy
+whole native units only between compatible projects. Add platform checks
+all three release versions and preserves the other units. Update refreshes
+the common SDK and replaces the native tree. Keep customized hosts or
+merge them against the matching pristine copies in `sdk/baseline/`.
+Follow [interrupted maintenance](../../scripts/APPLICATION_SDK.md#interrupted-maintenance)
+before retrying a failed publication. Rebuild consumers after toolchain
+changes. Product archives contain Player, its module and physical resources.
+See the [generated guide](../../scripts/templates/application/README.md).
+
 Run repository scripts from the repository root. C++20 and VULKAN_SDK are required;
 VULKAN_SDK defaults from the environment. Set it explicitly in IDE CMake caches
 when the IDE does not inherit that environment.
@@ -92,10 +105,10 @@ a public function or changing incompatible behavior yields 5.0.0.
 - **engine** covers the library, compiled dependencies and shaders. Any change
   to released code requires a fresh number. Documentation, example and host
   changes alone do not. Engine 4.0.0 replaces the 3.0.0 version API and layout.
-- **sdk** covers project creation, maintenance and packaging. Keep 0.1.0
-  through development and gate 1.0.0 on complete workflow acceptance.
-- **plugins** covers the engine plugin API. The initial 1.0.0 preserves
-  bootstrap contract 1. Review additive Composer features for a minor bump.
+- **sdk** covers project creation, maintenance and packaging. The 1.0.0
+  validation baseline remains unpublished pending native workflow acceptance.
+- **plugins** covers the engine plugin API. The 1.1.0 validation baseline
+  includes editable component registration and retains bootstrap contract 1.
   Application and plugin authors maintain their own product versions.
 
 ### Release checklist

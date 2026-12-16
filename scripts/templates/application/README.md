@@ -36,12 +36,39 @@ Composer are visible the next time Player starts.
 Use content/assets and content/shaders for application resources.
 
 The empty module in plugin/src/ApplicationPlugin.cpp is valid. Add component
-files under plugin/src and register their types in registerComponents.
+files under `plugin/src` and register their types in `registerComponents`.
+Use `registerEditableComponent` for reflected properties that support undo.
+Implement cloning and scene serialization in the component. Keep runtime
+actions in simulation callbacks so editing a setting never triggers gameplay.
 Use shared/ for headers consumed by Composer and the module. Place editor-only
 code under editor/. To replace the default registration hook, implement
 registerProjectTools in editor/RegisterProjectTools.cpp using ProjectTools.hpp.
 Close both hosts before rebuilding. Build deploy_plugins to update both
 module copies, then restart. Rebuild affected hosts after shared header edits.
+
+## Launch and node references
+
+Launch bg2e_composer and the product in the same output directory
+(.app on macOS, .exe on Windows). See [Working content and identity](#working-content-and-identity)
+to select different startup scenes. Composer simulates the open document,
+including unsaved edits. Player reads the saved scene at startup.
+
+Node UUIDs persist when opening a scene and in its isolated simulation copy.
+Importing a scene or duplicating a branch assigns fresh UUIDs to all inserted
+nodes. Component properties that store IDs as strings keep their old values.
+They can point to the original object or fail to resolve. Select the intended
+node, use **Copy ID** in the inspector and paste the UUID into the relevant
+component field. Save and test both hosts.
+
+## Maintenance
+
+Keep a backup before Update. The engine scripts accept `--keep-composer`
+and `--keep-player` on Unix or `-KeepComposer` and `-KeepPlayer` on
+Windows. Merge changes against sdk/baseline when a selected host conflicts.
+Add platform accepts neither switch. Both operations preserve content,
+plugin, shared, editor, application.json and project scripts. If recovery
+fails, stop writers and preserve the reported staging directory and project.
+Follow Interrupted maintenance in the engine's scripts/APPLICATION_SDK.md.
 
 ## Moving the project
 

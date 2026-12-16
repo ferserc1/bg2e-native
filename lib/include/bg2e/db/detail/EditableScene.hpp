@@ -24,6 +24,7 @@
 
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 namespace bg2e::db::detail {
 
@@ -79,6 +80,26 @@ inline int checkEditableNodes(const json::ArrayReader& nodes)
         }
     }
     return count;
+}
+
+// After preflight, copy only the node records for a new prefab instance.
+// Never rewrite component fields or mutate a reusable source document.
+inline std::shared_ptr<json::JsonNode> importNodeRecords(const json::ArrayReader& nodes)
+{
+    json::JsonList result;
+    result.reserve(nodes.size());
+    for (size_t i = 0; i < nodes.size(); ++i)
+    {
+        const auto node = nodes.getObject(i).value();
+        auto fields = node.node()->objectValue();
+        fields.erase("id");
+        if (auto children = node.getArray("children"))
+        {
+            fields["children"] = importNodeRecords(*children);
+        }
+        result.push_back(json::JSON(std::move(fields)));
+    }
+    return json::JSON(std::move(result));
 }
 
 // Internal Composer bridge. Validate the actual staged records before commit.

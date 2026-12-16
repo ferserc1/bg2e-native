@@ -2,6 +2,11 @@
 
 For independent application projects see [Create, Update and Add platform](APPLICATION_SDK.md).
 
+Run product wrappers inside the **generated project** with a Release SDK.
+Windows and macOS produce Player ZIPs and Linux produces an AppImage under
+`dist/`. See the [product instructions](templates/application/README.md).
+The commands below run in the engine checkout and package engine artifacts.
+
 Windows (run from a Visual Studio 2022 developer PowerShell with CMake on PATH):
 
 ```powershell

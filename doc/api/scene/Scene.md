@@ -1,4 +1,4 @@
-# Scene selection and text resources
+# Scene startup, selection and text resources
 
 **Header:** `<bg2e/scene/Scene.hpp>` · **Namespace:** `bg2e::scene`
 
@@ -61,17 +61,55 @@ See [tutorial loading order](../../tutorials/text/README.md#7-register-and-load-
 
 ## Startup scenes
 
-`Scene::defaultEditScenePath()` and `Scene::defaultSimulationScenePath()`
-return a scene directory for `db::resolveSceneLoadPath`. The first
-scene-config.json found controls both roles. Lookup starts beside the
-executable, then checks the .app root on macOS, the executable directory's
-parent and finally the directory containing the .app on macOS. For a
-standard bundle this means Contents/MacOS, the .app, Contents and the
-folder beside the bundle. Lookup is independent of the working directory.
+```cpp
+static std::filesystem::path defaultEditScenePath();
+static std::filesystem::path defaultSimulationScenePath();
+```
 
-The respective keys are defaultEditScene and defaultSimulationScene.
-Each names a folder containing a JSON document with the same stem.
-The optional relative searchPath starts at the configuration directory.
-A missing configuration, omitted key or empty name returns an empty path.
-An invalid field or missing configured document raises an exception.
-Composer keeps a new document when unconfigured. Player asks for a folder.
+Both functions return the selected **directory**. Pass it to
+`bg2e::db::resolveSceneLoadPath` to obtain the JSON file. Composer calls
+`Scene::defaultEditScenePath()` at startup. Player calls
+`Scene::defaultSimulationScenePath()` once before prompting for a folder.
+**Simulate** in Composer uses the open document, including unsaved edits.
+
+For example, place this `scene-config.json` next to a directory named `levels`.
+
+```json
+{
+  "searchPath": "levels",
+  "defaultEditScene": "Workshop",
+  "defaultSimulationScene": "Demo"
+}
+```
+
+Composer opens `levels/Workshop/Workshop.json`. Player starts
+`levels/Demo/Demo.json`. Use a folder name without a path or extension
+for each role. Omit `searchPath` to put the folders beside the configuration.
+Relative paths use forward slashes and start in the configuration directory.
+
+### Lookup order
+
+The first existing `scene-config.json` controls both roles. The resolver
+never merges files or searches from the current working directory.
+
+| Platform | Directories checked in order |
+|---|---|
+| macOS | `MyApp.app/Contents/MacOS`, `MyApp.app`, `MyApp.app/Contents`, then the directory containing `MyApp.app` |
+| Windows and Linux | Executable directory, then its parent |
+
+| Condition | API result | Composer | Player |
+|---|---|---|---|
+| No configuration, role omitted or empty name | Empty path | Keeps the new document | Opens the folder picker |
+| Unreadable or malformed configuration, invalid requested name or path, or missing named document | Exception | Shows an error and keeps the new document | Shows an error and opens the picker |
+| Matching regular JSON file | Directory path | Requests a normal document open | Loads the scene and starts simulation |
+
+The resolver checks file existence. Parsing the scene and loading its
+resources happen later. A failed open preserves the current document in
+Composer. Player offers another folder after a load error. Cancelling the
+picker exits Player cleanly.
+
+In a [generated SDK project](../../../scripts/APPLICATION_SDK.md#startup-scenes),
+edit `content/scene/scene-config.json`. The `stage_scene` target writes a
+configuration with an adjusted relative path beside the development hosts.
+A saved scene edit needs only a reload. Distribution includes the physical
+scene tree and its own configuration.

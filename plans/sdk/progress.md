@@ -1,14 +1,14 @@
 # SDK implementation progress
 
-**Status** Startup scenes completed and validated by the developer. Implementation paused before step 10. Phase 1 validated by the user. Composer API approved. Version freeze in force.
+**Status** Scripts step 10 implemented. Fixed validation versions selected. macOS arm64 Debug and Release built. Unsigned Player ZIP verified locally. Native acceptance and publication pending.
 
-**Next step (not started)** [Scripts step 10](scripts/step_10.md). Generate a fresh validation project with the new Scene API and starter content. Preserve the starter and use a separate named scene for the three examples.
+**Next action** [Step 10 validation](scripts/step_10.md#developer-validation) — run the extracted unsigned macOS Player on a clean compatible Mac without the SDK or adjacent project and record playback, dialogs and preferences.
 
 | Phase | State | Next boundary |
 |---|---|---|
 | Versioning | Validated by user | Platform coverage unspecified |
 | Composer | Debug build and automated tests passed on macOS | [Native follow-up](composer/validation.md) |
-| Scripts | All three package writers implemented, native verification pending | [Step 10](scripts/step_10.md) |
+| Scripts | macOS local builds and unsigned package verified, full platform acceptance pending | [Step 10](scripts/step_10.md) |
 
 ## Handoff log
 
@@ -205,3 +205,20 @@ The engine Distribution install rules include multiple applications and SDK head
 - TestProject, TestMaintenance, TestImport, TestRelease and TestPayload passed in CMake script mode on macOS. Checked BG2 streams, material colors, bounds against colliders, camera and player references, and git diff --check. No compilation, native generator, packager or application launch. The repository has no skills.md. Consulted the current architecture and scene documentation and implementation.
 - The starter now selects Editor Camera with OrbitCameraComponent for editing and retains the first-person camera for simulation. The developer confirmed all checks performed so far on this update passed. Platform coverage was unspecified. Native distribution acceptance remains tracked separately.
 - Paused at the developer's request. Step 10 has not started.
+
+### 2026-12-16 — Scripts step 10
+
+- The developer authorized project generation and native engine compilation. Used Create with default configurations, Xcode, AppleClang 21.0.0.21000401 and Vulkan SDK 1.4.313.1/macOS. Xcode required execution outside the sandbox. The first Debug build succeeded but the input guard rejected concurrent documentation edits. Repeated Create with stable inputs. Debug and Release succeeded.
+- Project `/private/tmp/bg2e-validation.uZiMzkuu/Validation` is temporary. Preserve this directory before cleanup. See VALIDATION.md there for commands, transfer, the incremental exercise and per-platform results. The sibling export.log records Create. The check.sh script runs from the engine root. Do not rerun prepare.py over authored changes.
+- Added LightTrigger, ElevatorTrigger, Spinner, Targets and registration under plugin/src, shared/SpinControl.hpp, editor/RegisterProjectTools.cpp and content/scene/validation in the external project only. Both role keys select validation. The separate default folder is byte-identical to the starter. Check the Amber lamp, kinematic Lift and reversible Reverse spin command. Player recognition uses the starter node name Player.
+- Updated README.md, AGENTS.md, scripts/PACKAGING.md, scripts/templates/application/README.md, cmake/PLUGINS.md, doc/api/plugin/Sdk.md, doc/architecture/build_and_distribution.md and doc/tutorials/bg2e_player/README.md. No changes to CMake files, engine APIs or the template plugin.
+- After implementation, set version.json once to engine 4.0.0, SDK 1.0.0 and plugins 1.1.0 for acceptance. Keep these versions fixed. Earlier development units require Update. No publication authorized.
+- Ran Update with default host and configuration choices on macOS arm64. Both builds succeeded (baseline.log). ValidateUnit passed for Debug and Release with libc++, deployment target 26.0 and the above toolchain. Verified installed headers, native libraries, role keys, 12 scene nodes, IDs, resources, reflected fields and registration (verified.log). Host trees match pristine baselines. All 19 authored file hashes survived Update. git diff --check passed.
+- Developer checks remain pending in Debug and Release on macOS, Windows and Linux. No application or example compilation, launch, packaging, native transfer or clean-system validation performed. Regenerate Windows and Linux units on their respective systems. Keep legacy workflow regression checks and release review open. Resume at the action above.
+
+### 2026-12-16 — Step 10 macOS validation
+
+- Developer confirmed the Debug example after the UUID changes. Node IDs now survive reload and isolated simulation. Composer import regenerates IDs without rewriting component strings. Updated the external SDK and hosts, corrected both targets, separated plugin implementations into .cpp files and revised VALIDATION.md. Debug Ninja built both hosts and the plugin. Both deployed copies passed the headless trigger checks (uuid-update.log, uuid-app.log and trigger-check.cpp beside Validation).
+- The developer authorized Release compilation, local testing and unsigned packaging. From Validation with VULKAN_SDK=$HOME/VulkanSDK/1.4.313.1/macOS ran `cmake --preset macos-release`, `cmake --build --preset macos-release --target bg2e_composer bg2e_player --parallel 10` and `bash scripts/package_macos.sh --vulkan-sdk "$VULKAN_SDK"`. Xcode arm64 passed. The first package check failed on an absent optional icon key. Updated scripts/sdk/MacOSRelease.cmake and the installed copy to accept omitted CFBundleIconFile only when no icon is expected. Extended scripts/sdk/TestMacRelease.cmake. Missing, empty and matching entries passed and an unexpected filename was rejected.
+- Output `/private/tmp/bg2e-validation.uZiMzkuu/Validation/dist/Validation_1.0.0_macos_arm64.zip` (SHA-256 `8ce0225c9f2d48af361e3120bf3d72d5533a3868c965fd858c79eddea276ccc3`). Extracted independently under isolated-release. Player --bg2e-verify-package passed with SDK environment removed. The static dependency scanner warned on all three custom types. Loaded the packaged engine, module and scenes using release-check.cpp. The starter cube settled at 0.488 m from 2 m. Direct and Composer preview tests passed for light 0/30/0, lift 0.5/1.975/3.5 m, spinner motion and cross-module cast on Spinner only. See release-build.log, release-package.log, verify-extracted.log and release-check.log next to Validation. TestProject, TestImport, TestMaintenance, TestPayload, TestRelease, TestMacRelease and git diff --check passed.
+- Preserve the temporary project and ZIP. No signing, notarization or public distribution. Headless checks on the development Mac do not establish clean-machine acceptance. Full interactive history, incremental rebuild and transfer trials, signed packaging, legacy regression review and Windows/Linux acceptance remain pending. Resume at the action above.

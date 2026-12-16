@@ -35,7 +35,8 @@ are part of the output. Runtime overrides and simulation state stay in memory.
 
 | Input | Typed load behavior |
 | --- | --- |
-| Missing node `id` | Use the UUID generated when the node was created. |
+| Unique nonempty string `id` | Preserve it as the node identifier, including on subsequent saves. |
+| Missing or empty node `id` | Use the UUID generated when the node was created. |
 | Repeated node `id` | Warn and keep the first occurrence as the reference target. Each later node keeps its own fresh UUID. |
 | Missing `mainCamera` | Resolve the first enabled camera in depth-first order when needed. |
 | Invalid `mainCamera`, missing target, disabled branch or target without a camera | Warn and select the first enabled camera. Resolution fails if none exists. |
@@ -46,9 +47,16 @@ are part of the output. Runtime overrides and simulation state stay in memory.
 
 References use a temporary map local to the file. The loader builds the graph
 before resolving either selection. It never searches later occurrences of a
-duplicate ID for a better match. Loading the same subtree twice produces distinct
-runtime UUIDs. The next typed save writes those UUIDs and the corresponding
-references. Raw JSON reads and writes preserve the input as supplied.
+duplicate ID for a better match. The next typed save persists generated IDs.
+Raw JSON reads and writes preserve the input as supplied.
+
+IDs must be unique within one tree. Independent loads and Composer simulation
+can share IDs with the original tree. Composer imports each prefab as a new
+instance with fresh IDs throughout. Component fields are copied verbatim,
+so a string referring to a source node may need manual reassignment.
+See [repairing imported references](../../apps/draw_composer.md#node-ids-and-imported-references).
+The import discards the source document’s `mainCamera` and `mainPlayer`
+selections. The imported camera and controller components remain in the tree.
 
 A prefab without a camera can be imported as a subtree. Opening a document in
 Composer requires an enabled camera. See [Scene selection](../scene/Scene.md#camera-and-player-selection).

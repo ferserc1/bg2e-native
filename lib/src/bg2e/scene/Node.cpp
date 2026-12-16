@@ -305,6 +305,13 @@ std::shared_ptr<Node> Node::clone() const
     return copy;
 }
 
+std::shared_ptr<Node> Node::createSnapshotNode() const
+{
+    auto copy = std::make_shared<Node>(_name);
+    copy->_identifier = _identifier;
+    return copy;
+}
+
 void Node::clearChildren()
 {
     if (auto* owner = scene())
@@ -512,14 +519,20 @@ void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::
         throw std::invalid_argument("Node representation must be a JSON object");
     }
 
-    // File IDs are local to the document. Importing it twice creates independent nodes.
-    if (auto id = reader.getString("id"); id && !id->empty() && !references.emplace(*id, this).second)
+    // Keep the constructor UUID for unassigned nodes and later duplicates.
+    // The first occurrence owns both the saved identity and its references.
+    if (auto id = reader.getString("id"); id && !id->empty())
     {
-        // Keep the first file reference. This node already owns a fresh UUID,
-        // which will replace the duplicate in the next saved document.
-        bg2e_log_warning << "Duplicate scene node ID '" << *id
-            << "'. References keep the first node. Using new UUID " << _identifier
-            << " for the duplicate." << bg2e_log_end;
+        if (references.emplace(*id, this).second)
+        {
+            _identifier = *id;
+        }
+        else
+        {
+            bg2e_log_warning << "Duplicate scene node ID '" << *id
+                << "'. References keep the first node. Using new UUID " << _identifier
+                << " for the duplicate." << bg2e_log_end;
+        }
     }
 
     // Read basic node properties

@@ -50,6 +50,16 @@ Builds a clean, self-contained package named `bg2engine_<12-char-HEAD-hash>` con
 | `scripts/package_macos.sh` | same CLI as Linux (macOS) |
 | `scripts/package_windows.ps1` | `.\scripts\package_windows.ps1 -Configuration Debug\|Release -Destination <path> [-VulkanSdk <path>]` |
 
+### Application SDK
+
+See [Create, Update and Add platform](scripts/APPLICATION_SDK.md).
+Both create_application_project and update_application_project build the
+engine by default in Debug and Release. Apply the build permission rule.
+Keep examples in external projects. Create alone seeds content. Preserve
+project-owned files during maintenance and check selected hosts against
+sdk/baseline before replacement. Update replaces all native units.
+Run product packaging scripts from the generated project root.
+
 ### Standalone project creation
 
 Generates a standalone CMake project for building bg2e apps **outside** the repo, using pre-compiled libraries.
