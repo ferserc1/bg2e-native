@@ -28,8 +28,8 @@ and first failing diagnostics in [progress](../progress.md). The [step 08](step_
 
 For the existing macOS fixture, the local build had
 `build-tests/workshop/workshop.json` and nine referenced models. Copy the
-whole folder to a disposable `scene/` directory and rename the JSON to
-`scene.json`. Check the declared type `bg2e::scene`, root and enabled
+whole workshop folder beside scene-config.json. Set both scene names to
+`workshop`. Check the declared type `bg2e::scene`, root and enabled
 camera. The repository's older `assets/test-scene` declares `vwgl::scene`
 and was rejected. Do not silently relabel incompatible input.
 
@@ -78,8 +78,7 @@ Start normal version accounting after validation and production release.
 ## Generated project checks
 
 Use [scripts step 03](../scripts/step_03.md) for generation and
-[step 10](../scripts/step_10.md) for the developer handoff. Keep the default
-template empty. Run examples in a fresh external project against precompiled
+[step 10](../scripts/step_10.md) for the developer handoff. Preserve the starter scene and keep validation components out of the template plugin. Run examples in a fresh external project against precompiled
 libraries. The developer performs native builds, packaging and execution.
 
 1. Copy the complete Composer tree including ProjectTools.hpp and ProjectTools.cpp.

@@ -1,14 +1,14 @@
 # SDK implementation progress
 
-**Status** Phase 1 validated by the user. Composer API approved. Version freeze in force.
+**Status** Startup scenes completed and validated by the developer. Implementation paused before step 10. Phase 1 validated by the user. Composer API approved. Version freeze in force.
 
-**Next step** [Scripts step 01](scripts/step_01.md). Compare the existing standalone and packaging scripts and specify the CLI, manifests and ownership boundaries.
+**Next step (not started)** [Scripts step 10](scripts/step_10.md). Generate a fresh validation project with the new Scene API and starter content. Preserve the starter and use a separate named scene for the three examples.
 
 | Phase | State | Next boundary |
 |---|---|---|
 | Versioning | Validated by user | Platform coverage unspecified |
 | Composer | Debug build and automated tests passed on macOS | [Native follow-up](composer/validation.md) |
-| Scripts | Ready to start | [Step 01](scripts/step_01.md) |
+| Scripts | All three package writers implemented, native verification pending | [Step 10](scripts/step_10.md) |
 
 ## Handoff log
 
@@ -108,3 +108,100 @@ The user authorized a complete build including all tests and noted possible pre-
 - The first complete CTest run passed 114 of 115 enabled cases. composer_open_library rejected the first navigation command because the fixture still used a byte-limited history. Updated tests/draw/composer_library/open_library.cpp to use Dispatcher::history() like Composer. Kept all navigation, identity and dirty-state assertions. No changes to application or engine code, CMake files or versions in step 08.
 - Rebuilt ALL_BUILD successfully including Composer, Player, examples, plugin and test targets. Focused CTest rerun passed 10/10 including fixture setup and cleanup. Full rerun passed 115/115 enabled tests, zero failures or capability skips. ui_key_and_mouse was compiled and disabled by configuration. The Debug tutorial registered both plugin components and completed its startup checks on Metal with exit 0. See [verification notes](composer/validation.md#macos-debug-results).
 - No unresolved failures in this configuration. Release, Windows, Linux, manual interactions and the external project remain unverified. Keep local work including untracked files. Resume at the next step above and preserve the version freeze.
+
+### 2026-12-16 — Scripts step 01
+
+The user authorized CMake changes throughout phase 3. No new compilation authorization. Compared the seven existing scripts and documented the shared grammar, example records, ownership, failure recovery and decision matrix in [contract.md](scripts/contract.md), linked from the phase summary. Existing distribution metadata cannot serve as the SDK manifest. Versions.cmake requires a standalone triple record. Both generated headers belong to the native unit. Source review confirms bg2e depends on both paired shader trees. All native runs remain pending.
+
+### 2026-12-16 — Scripts step 02 implementation
+
+- Added scripts/sdk/{Export,NativeProducts,Payload,TestPayload}.cmake and a private export branch in root CMakeLists.txt. Existing builds still include apps. Added caller and source stability notes to the [contract](scripts/contract.md). No API or version edits.
+- macOS script mode only. Assembled a temporary unit from existing bin/macos products with fixture toolchain metadata and Vulkan SDK 1.4.313.1. Checked stable source state, Unicode paths with spaces, release JSON, generated header/profile relocation and the ICD relative library path. Directory NO_REPLACE failed on macOS, so the exporter uses a private parent and rechecks absence before rename. The repeat passed. Removed temporary copies.
+- TestPayload passed three synthetic layouts and 27 missing-file cases. Parsed all three contract examples and checked version agreement. No fresh configure, builds or native execution. Step 02 still owns fresh Debug and Release verification on all three platforms, generator-resolved paths, runtime completeness, changed inputs, toolchain failures and interruption recovery. Windows and Linux have fixture evidence only.
+- Preserve all files including untracked scripts/sdk and contract.md. Continue at the step above. Phase 3 CMake permission remains in force. Obtain explicit build permission before native verification.
+
+### 2026-12-16 — Scripts step 03 entry
+
+Composer's ImportServer.cpp includes ../../third_party/cpp-httplib/httplib.h outside the requested src tree. Bundle this dependency with Composer and adapt its relative include so host refresh and the pristine baseline stay self-contained. The existing plugin helper checks one concrete include path at configure time. Use one configuration per preset and separate build trees even for multi-config generators.
+
+### 2026-12-16 — Scripts step 03 implementation
+
+- Added scripts/create_application_project.{sh,ps1}, scripts/sdk/{Create,Prepare,Project,Publish,ApplicationSdk,TestProject}.cmake, scripts/templates/application and creation examples in the contract. Extended Export.cmake to include the application helper and monitor host/template inputs. Create stages on the destination volume and rechecks the target before publication. POSIX uses directory rename. Windows temporarily moves an existing empty destination and restores it on failure.
+- The generated project includes both host baselines, cpp-httplib with its license, a project-specific empty plugin, source-only placeholders and six presets. Initial import and deployment targets are in place for step 04. Each multi-config build tree selects one configuration so the plugin helper sees the matching concrete headers. Keep the existing standalone templates separate.
+- On macOS, TestProject passed for source-only assembly, moved paths with spaces and Unicode, preset listing, host baselines, product and module IDs, absent and empty targets and protection of hidden files, populated targets and engine paths. Bash syntax, nine argument/preflight cases, TestPayload and git diff --check passed. PowerShell is unavailable. Its parameter spellings were checked through the shared parser only.
+- No generator configuration, compilation or native execution. Step 02 fresh builds and step 03 end-to-end creator checks remain pending on each OS. Step 04 still owns complete validation, runtime assets, shaders, dependency deployment, stale file removal and build graph verification. Player runtime identity and content belong to step 05. No changes to public engine APIs or versions. Preserve untracked scripts and templates including the nested .gitignore.
+
+### 2026-12-16 — Scripts step 04 entry
+
+The shared plugin helper already deduplicates engine runtime writers by output directory and gives each macOS bundle its own writer. Its default staging script resolves dependencies from the build machine and does not deploy SDK resources. Export a project-specific implementation of that internal staging script in cmake/sdk, leaving the repository and standalone helper APIs intact. Both hosts already have deployment dependencies. Keep the step 03 one-configuration presets and map the selected imported configuration explicitly.
+
+### 2026-12-16 — Scripts step 04 implementation
+
+- Updated scripts/sdk/{ApplicationSdk,Create,Export,NativeProducts,Payload}.cmake, generated root CMakeLists.txt and README, and the shared contract. Added Toolchain, UnitFiles, ValidateUnit, VulkanRoot, StageFiles and the external project stage_engine_runtime script. Checks run at configure and via validate_sdk. Packaging in step 07 must reuse this check. Imports select one configuration per preset and preserve native include priority, ABI profile and MSVC runtime. One module serves both hosts. On macOS the other bundle refreshes on its next host build or via deploy_plugins.
+- Reviewed cmake/{utils,standalone_utils,plugins,package_apps,FindSDL2}.cmake, scripts/package_macos.sh and existing Mach-O dependencies and RPATH. The user confirmed the existing Apple distribution scripts work on other Macs without development tools and with developer certificate signing. Preserve that workflow for step 08. No edits to those scripts or helpers. SDK staging preserves the relative Vulkan loader alias and includes every library referenced by the installed descriptors, including synchronization2 and screenshot on this SDK.
+- macOS script-mode checks passed. TestPayload, TestProject, TestImport and TestMacRuntime cover source-only relocation, synthetic Linux, Windows and macOS imports, release and ABI mismatches, duplicate keys, flat runtime destinations, no-op timestamps and safe stale cleanup. The Mac check used the engine SDL2 finder with Vulkan SDK 1.4.313.1, existing bin/macos products and fixture metadata. Both the installer root and macOS subfolder worked. Staged twice per bundle and verified 520 reference paths and eight Vulkan descriptor resolutions per host. git diff --check passed.
+- Native generation, clean builds, concurrent and incremental target checks, actual module loading, packaging, certificate verification and external machine tests for the generated SDK remain open. No compilation or signing was performed. Windows and Linux remain synthetic only. Preserve all untracked files and the version freeze. Follow the next step above.
+
+### 2026-12-16 — Scripts steps 05 and 06 entry
+
+The user will run combined generation and maintenance tests after both steps. No compilation or per-step generator runs requested. MainLoop discovers plugins after Application::init, so check the required ID at the beginning of Composer createScene and Player initScene. The Player already handles simulation start and camera validation. Keep these paths unchanged. Restrict changes to SDK tools and generated hosts.
+
+### 2026-12-16 — Scripts step 05 implementation
+
+- Added scripts/sdk/{AdaptHosts,Product,StageScene}.cmake and RequiredPlugin.hpp. Updated ApplicationSdk, Export, Project, StageFiles, stage_engine_runtime and the application templates. Generated Composer and Player check the loaded plugin ID before creating or reading scenes. An empty module remains valid. Existing camera checks and the single playback start, pause, resume and shutdown paths remain in place.
+- Added live working scene links, a Windows junction path, protected one-way fallback and namespaced application resources. Product settings drive Player identity, preference key, title, errors, version and optional icons. Linux stages the PNG for later desktop packaging. No engine API edits. Native scene behavior, junctions, icons and host launches remain developer checks.
+
+### 2026-12-16 — Scripts step 06 implementation and developer handoff
+
+- Both update_application_project front ends share Command.cmake with Create. Added Update, Maintenance and InstallUpdate, adapted Prepare and Project, documented the combined trial in scripts/APPLICATION_SDK.md, scripts/PACKAGING.md and the contract. Maintenance checks layout, source and project records, host baselines and destination paths before building and before publication. Update replaces the entire platform set and publishes sdk/version.json last. Add platform replaces selected units only. A journal and same-volume backups protect rollback.
+- macOS combined TestMaintenance.cmake used temporary data and synthetic libraries only. Checked generated host guards, preservation of authored files, absent platforms, adding a second configuration, version mismatch, host conflicts and all four Update host selections. Forced a failed rename and confirmed restoration. Bash syntax and git diff --check passed. No native generation commands, builds, packaging or PowerShell execution. Windows and Linux remain pending.
+- The user requested a single testing milestone after step 06. All three commands are available for the developer to test together. Keep the approved phase 3 CMake scope, development versions, local changes and untracked templates including .gitignore. Record developer results separately from script-mode evidence. Resume at the next step above.
+
+### 2026-12-16 — Developer trial, CLion Xcode configuration
+
+- Corrected the step 03–04 assumption that a preset always limits a multi-config generator to one configuration. CLion supplied Xcode's default configuration list and no CMAKE_BUILD_TYPE. scripts/sdk/ApplicationSdk.cmake now intersects the generator list with installed Debug and Release directories, preserves the generator cache, and selects per-configuration library paths, ABI flags, headers and output directories. cmake/plugins.cmake checks the paired headers for every selected configuration. The single-config Ninja path remains explicit. Updated the application README template and scripts/APPLICATION_SDK.md.
+- Applied both CMake helper fixes to the developer's orbit_demo SDK with permission. Repeated the supplied CLion CMake command with Xcode, the existing cache and Vulkan SDK 1.4.313.1/macOS. Configure and generate passed. Inspected the Xcode project for the Debug-only native library, include precedence and host outputs. No targets compiled. Combined Debug and Release, Windows and Linux remain pending. Continue the developer trial before packaging.
+
+### 2026-12-16 — Developer trial, macOS Ninja support
+
+The user requested Ninja for CLion development alongside Xcode. Updated scripts/sdk/ApplicationSdk.cmake, the generated CMakePresets.json and README, the application guide and phase contract. The two new macos-ninja presets use separate build trees. SDK export and distribution retain Xcode. Both generators use the same installed units and runtime output per configuration. Use Xcode for native dialog testing.
+
+With permission, updated orbit_demo's matching importer and presets. CLion's bundled CMake and Ninja successfully configured and generated macos-ninja-debug with AppleClang 21.0.0.21000401 and Vulkan SDK 1.4.313.1. Verified the generated Ninja target list, include order and both bundle paths. The original Xcode cache remains separate. No application targets were built. Release and runtime behavior remain unverified.
+
+### 2026-12-16 — Developer trial, Ninja plugin startup
+
+- In orbit_demo both Ninja host dependency graphs already included module compilation and deployment. The original copies were identical. Comparing engineSdk and getPluginApi showed one difference, libc++ hardening 8 in the Xcode Debug engine and 2 in the Ninja module. The engine's Xcode compiler response file explicitly selects _LIBCPP_HARDENING_MODE_DEBUG.
+- Updated scripts/sdk/ApplicationSdk.cmake and the installed orbit_demo copy. The imported bg2e target now propagates matching libc++ hardening to macOS Ninja Debug C++ consumers. No changes to loader checks, native ABI records or public APIs.
+- The user authorized both host builds. CLion Ninja Debug rebuilt bg2e_player and bg2e_composer, compiling the module once and deploying identical copies without requesting deploy_plugins. Compared both deployed descriptors against their bundled engines. All ABI fields matched, including hardening 8. Both processes loaded their bundle's plugin. Orbit reached the folder picker with no saved scene and Composer rendered with MetalFX. No scene playback, Release or other platform testing in this check.
+
+### 2026-12-16 — Scripts step 07 entry
+
+The engine Distribution install rules include multiple applications and SDK headers. The application ZIP must build only the generated Player and its module. Development outputs also contain a live scene link and deployment records. Use a private Release output and copy authoritative content into a clean product tree. Reuse the engine SceneResourceManager and plugin session lifecycle for a validation mode in the packaged Player. Keep the existing engine distribution scripts unchanged.
+
+### 2026-12-16 — Scripts step 07 implementation
+
+- Added scripts/sdk/{Release,BuildRelease,WindowsRelease}.cmake, PackageCheck.hpp and PackageWindows.ps1. Updated AdaptHosts, ApplicationSdk and Export. Added the project-owned scripts/templates/application/scripts/package_windows.ps1 wrapper, template README, scripts/APPLICATION_SDK.md and the [shared staging contract](scripts/contract.md#release-staging-boundary). Existing applications can use the maintained entry point under cmake/sdk after Update with Player refresh. No changes to the engine distribution scripts or public APIs.
+- The private Release tree skips development scene links. The writer copies physical content, named artifacts and license files, scans dependencies of Player, the engine and the module, then invokes the staged Player's package check before producing an unsigned versioned ZIP. The report carries product identity and native SDK provenance. Only generated application projects are affected. The developer's orbit_demo checkout was not modified.
+- On macOS, TestRelease, TestImport and TestProject passed in script mode. Checked the staged source layout, resource exclusions, report, missing module, invalid or absent scene, symlink rejection, existing destination protection and synthetic SDK mismatches. git diff --check passed. No native build, packager, signing or application execution in this step.
+- Step 07 retains native Windows acceptance. PowerShell, MSVC and Windows are unavailable here. Test actual module dependency failures, archive extraction on a clean Windows x64 system, scene and physics startup, pause and exit. Other native checks remain open. Preserve untracked helpers and templates and the version freeze. Continue at the step above.
+
+### 2026-12-16 — Scripts step 08
+
+- Added the generated macOS package wrapper and SDK writer using the shared Release preflight, Xcode, physical scene, bundle-relative runtime, optional nested signing and ZIP extraction check. No engine distribution, PlatformTools or orbit_demo changes.
+- TestRelease and TestProject passed in script mode. TestMacRelease inspected the existing orbit_demo macos_arm64_Debug Player, module, engine and vendor libraries. Bash syntax checks and git diff --check passed. A synthetic CMake ZIP round trip preserved an executable bit and relative symlink.
+- No native build, product packaging, signing or launch performed. Verify both unsigned and Developer ID Release archives on macOS, especially strict signature coverage of Contents/scene and Resources/plugins, startup without an adjacent scene or SDK, plugin discovery, playback and native dialogs. Report any signing-layout failure before considering PlatformTools changes. Windows acceptance and the version freeze remain open.
+
+### 2026-12-16 — Scripts step 09
+
+- Generated application projects now include the pinned Linux tool installer and an AppImage wrapper. The SDK stages physical resources, a desktop entry, icon, notices and scene. It deploys the module as an explicit ELF input, retains GL dispatch and GTK handling, relocates the module and checks the extracted image before publication. The optional portable archive is omitted. Existing engine packaging and orbit_demo remain unchanged.
+- TestProject and TestRelease passed in script mode on macOS, including generated scripts, desktop identity, fallback icon, isolated native inputs, nested scene and resource layout. Bash syntax and git diff --check passed. No compiler, installer, native packaging or Player launch was run.
+- Linux acceptance remains pending. Test the actual ELF paths and GTK integration, mounted and extracted images on a clean compatible system, X11 and Wayland, plugin behavior, auto-loaded scene, physics, user preferences and dialog fallback. Ubuntu 24.04 LTS is a proposed test baseline only. Windows and macOS native distribution checks remain pending. Preserve the version freeze and follow the build authorization rules for the validation project.
+
+### 2026-12-16 — Startup scenes completed
+
+- The developer requested a shared Scene lookup API and a new automatic Composer open. This supersedes the older fixed scene/scene.json lookup and development links. Scene::defaultEditScenePath() and Scene::defaultSimulationScenePath() use the first scene-config.json, a role-specific folder name and optional relative searchPath. Without a configured role Composer keeps its new document and Player uses the existing folder picker. PlatformTools remains available to other callers.
+- Create alone seeds scripts/templates/application/content/scene, including the manual configuration and default/default.json with two BG2 models. The scene includes a sun, a physics domain, a centered first-person character and camera, a static 50 by 50 floor and a red dynamic cube. Maintenance preserves edits and deletions. No changes were made to orbit_demo.
+- Development host builds deploy only a rebased configuration next to the executable or bundles. Release writers include the physical named scenes and a package-local configuration. The packaged Player check resolves the same simulation scene. Updated the phase contract, validation checklist, tutorial and remaining handoff plan. Keep the starter and select a separate validation scene for the examples.
+- TestProject, TestMaintenance, TestImport, TestRelease and TestPayload passed in CMake script mode on macOS. Checked BG2 streams, material colors, bounds against colliders, camera and player references, and git diff --check. No compilation, native generator, packager or application launch. The repository has no skills.md. Consulted the current architecture and scene documentation and implementation.
+- The starter now selects Editor Camera with OrbitCameraComponent for editing and retains the first-person camera for simulation. The developer confirmed all checks performed so far on this update passed. Platform coverage was unspecified. Native distribution acceptance remains tracked separately.
+- Paused at the developer's request. Step 10 has not started.

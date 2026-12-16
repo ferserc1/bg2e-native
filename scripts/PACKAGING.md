@@ -1,5 +1,7 @@
 # Application packages
 
+For independent application projects see [Create, Update and Add platform](APPLICATION_SDK.md).
+
 Windows (run from a Visual Studio 2022 developer PowerShell with CMake on PATH):
 
 ```powershell

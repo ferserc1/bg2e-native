@@ -20,6 +20,7 @@
 
 #include <bg2e/app/FileDialog.hpp>
 #include <bg2e/app/Keyboard.hpp>
+#include <bg2e/scene/Scene.hpp>
 #include <bg2e/app/PreferencesStore.hpp>
 #include <bg2e/db/scene_save_dialog.hpp>
 #include <bg2e/app/MessageBox.hpp>
@@ -96,6 +97,15 @@ std::shared_ptr<bg2e::scene::Node> AppDelegate::createScene()
     initializeTransformInteractions();
     initializeImports();
     sampleNavigation(false);
+    try
+    {
+        requestOpen(bg2e::scene::Scene::defaultEditScenePath());
+    }
+    catch (const std::exception& error)
+    {
+        _status = error.what();
+        bg2e::app::MessageBox::showError("Cannot open startup scene", _status);
+    }
     return root;
 }
 

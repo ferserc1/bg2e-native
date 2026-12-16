@@ -1,0 +1,378 @@
+{
+  "fileType": "bg2e::scene",
+  "version": {
+    "major": 1,
+    "minor": 1,
+    "rev": 0
+  },
+  "mainCamera": "8c1ae257-428c-4918-87b5-a6300fd7cad0",
+  "mainPlayer": "fc1a954f-407b-46dc-8a30-e4683786fcce",
+  "scene": [
+    {
+      "type": "Node",
+      "name": "Scene",
+      "id": "e8ec934e-46f0-4e03-81de-3f4961b12e9b",
+      "enabled": true,
+      "steady": false,
+      "components": [
+        {
+          "type": "Transform",
+          "transformMatrix": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "children": [
+        {
+          "type": "Node",
+          "name": "Environment and Sun",
+          "id": "cf83ff69-da98-4163-add3-cb3b0f7d21be",
+          "enabled": true,
+          "steady": false,
+          "components": [
+            {
+              "type": "Transform",
+              "transformMatrix": [
+                0.70710678,
+                0,
+                -0.70710678,
+                0,
+                0.61237244,
+                0.5,
+                0.61237244,
+                0,
+                0.35355339,
+                -0.8660254,
+                0.35355339,
+                0,
+                0,
+                5,
+                0,
+                1
+              ]
+            },
+            {
+              "type": "Environment",
+              "skyboxVisible": true
+            },
+            {
+              "type": "LightSource",
+              "lightData": {
+                "type": "kTypeSun",
+                "color": [
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "intensity": 1,
+                "castShadows": true,
+                "solarDistanceMillionKm": 149.6,
+                "solarSize": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "type": "Node",
+          "name": "Physics Domain",
+          "id": "013af76a-c8b5-4ac1-bac6-65057f377d09",
+          "enabled": true,
+          "steady": false,
+          "components": [
+            {
+              "type": "Transform",
+              "transformMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "type": "PhysicsDomain",
+              "gravity": [
+                0,
+                -9.8,
+                0
+              ]
+            }
+          ],
+          "children": [
+            {
+              "type": "Node",
+              "name": "Floor",
+              "id": "31a1347c-f3db-4d52-a2c2-e9ab312c888b",
+              "enabled": true,
+              "steady": false,
+              "components": [
+                {
+                  "type": "Transform",
+                  "transformMatrix": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    -0.1,
+                    0,
+                    1
+                  ]
+                },
+                {
+                  "type": "Drawable",
+                  "path": "floor.bg2",
+                  "resourceName": "Floor"
+                },
+                {
+                  "type": "Collider",
+                  "kind": "Box",
+                  "size": [
+                    50,
+                    0.2,
+                    50
+                  ]
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "Node",
+              "name": "Player",
+              "id": "fc1a954f-407b-46dc-8a30-e4683786fcce",
+              "enabled": true,
+              "steady": false,
+              "components": [
+                {
+                  "type": "Transform",
+                  "transformMatrix": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0.05,
+                    0,
+                    1
+                  ]
+                },
+                {
+                  "type": "CharacterController"
+                },
+                {
+                  "type": "FirstPersonController"
+                },
+                {
+                  "type": "Collider",
+                  "kind": "Capsule",
+                  "height": 1.8,
+                  "radius": 0.3,
+                  "offset": [
+                    0,
+                    0.9,
+                    0
+                  ]
+                }
+              ],
+              "children": [
+                {
+                  "type": "Node",
+                  "name": "Camera",
+                  "id": "2447cd35-1362-4cd6-b0ac-e2386dfac20b",
+                  "enabled": true,
+                  "steady": false,
+                  "components": [
+                    {
+                      "type": "Transform",
+                      "transformMatrix": [
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                        0,
+                        1.6,
+                        0,
+                        1
+                      ]
+                    },
+                    {
+                      "type": "Camera",
+                      "cameraData": {
+                        "projection": {
+                          "type": "PerspectiveProjection",
+                          "near": 0.1,
+                          "far": 150,
+                          "fov": 60
+                        }
+                      }
+                    }
+                  ],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Node",
+              "name": "Red Cube",
+              "id": "4d4efcfa-718c-461b-b3cc-bde5842cf830",
+              "enabled": true,
+              "steady": false,
+              "components": [
+                {
+                  "type": "Transform",
+                  "transformMatrix": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    2,
+                    -4,
+                    1
+                  ]
+                },
+                {
+                  "type": "Drawable",
+                  "path": "cube.bg2",
+                  "resourceName": "Red Cube"
+                },
+                {
+                  "type": "Collider",
+                  "kind": "Box",
+                  "size": [
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "type": "RigidBody",
+                  "mode": "Dynamic",
+                  "mass": 1
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "Node",
+          "name": "Editor Camera",
+          "id": "8c1ae257-428c-4918-87b5-a6300fd7cad0",
+          "enabled": true,
+          "steady": false,
+          "components": [
+            {
+              "type": "Transform",
+              "transformMatrix": [
+                0.81915204,
+                0,
+                -0.57357644,
+                0,
+                -0.24240388,
+                0.90630779,
+                -0.34618861,
+                0,
+                0.51983679,
+                0.42261826,
+                0.74240388,
+                0,
+                4.15869433,
+                4.38094609,
+                3.93923101,
+                1
+              ]
+            },
+            {
+              "type": "Camera",
+              "cameraData": {
+                "projection": {
+                  "type": "PerspectiveProjection",
+                  "near": 0.1,
+                  "far": 150,
+                  "fov": 60
+                }
+              }
+            },
+            {
+              "type": "OrbitCameraController",
+              "enabled": true,
+              "center": [
+                0,
+                1,
+                -2
+              ],
+              "rotation": [
+                25,
+                35
+              ],
+              "distance": 8,
+              "wheelSpeed": 0.4
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

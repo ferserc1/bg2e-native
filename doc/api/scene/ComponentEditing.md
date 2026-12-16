@@ -102,8 +102,9 @@ and the [standalone host example](../../../examples/tutorials/plugins/src/main.c
   [recovery IO](../db/SceneReferences.md) retains its own partial-save rules.
 - Simulation uses an isolated graph with evaluated renderables. Stop returns
   to the authored scene. For Player, place a saved `bg2e::scene` document
-  and its resources together, for example `scene/scene.json`, with a root
-  containing an enabled camera. Keep the folder name and JSON stem identical.
+  and its resources together, for example `default/default.json`, with a root
+  containing an enabled camera. Set defaultSimulationScene to the folder
+  name in [scene-config.json](Scene.md#startup-scenes).
 
 ## Composer history and optional tools
 

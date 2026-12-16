@@ -25,11 +25,82 @@
 #include <bg2e/json/JsonParser.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/base/Log.hpp>
+#include <bg2e/base/PlatformTools.hpp>
+#include <fstream>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
 
 namespace bg2e::scene {
+
+std::filesystem::path Scene::configuredScene(const char* role)
+{
+    namespace fs = std::filesystem;
+    const auto app = base::PlatformTools::applicationPath();
+#ifdef BG2E_IS_MAC
+    // applicationPath() returns the .app, not its executable directory.
+    const std::vector<fs::path> locations{
+        app / "Contents/MacOS", app, app / "Contents", app.parent_path()
+    };
+#else
+    const std::vector<fs::path> locations{app, app.parent_path()};
+#endif
+    for (const auto& directory : locations)
+    {
+        const auto config = directory / "scene-config.json";
+        if (!fs::exists(config))
+        {
+            continue;
+        }
+        std::ifstream input(config, std::ios::binary);
+        if (!input)
+        {
+            throw std::runtime_error("Cannot read " + config.string());
+        }
+        auto data = json::JsonParser(&input).parse();
+        if (!data || !data->isObject())
+        {
+            throw std::runtime_error("Expected a JSON object in " + config.string());
+        }
+        const auto field = [&](const char* key) -> std::string
+        {
+            const auto& fields = data->objectValue();
+            const auto it = fields.find(key);
+            if (it == fields.end())
+            {
+                return {};
+            }
+            if (!it->second || !it->second->isString() || it->second->stringValue().find('\0') != std::string::npos)
+            {
+                throw std::runtime_error("Invalid " + std::string(key) + " in " + config.string());
+            }
+            return it->second->stringValue();
+        };
+        const auto name = field(role);
+        if (name.empty())
+        {
+            return {};
+        }
+        const auto search = field("searchPath");
+        const fs::path relative(std::u8string(search.begin(), search.end()));
+        if (relative.has_root_path() || search.find('\\') != std::string::npos ||
+            search.find(':') != std::string::npos || name == "." || name == ".." ||
+            name.find_first_of("/\\:") != std::string::npos)
+        {
+            throw std::runtime_error("Expected a relative searchPath and a scene name in " + config.string());
+        }
+        const fs::path stem(std::u8string(name.begin(), name.end()));
+        const auto folder = (directory / relative / stem).lexically_normal();
+        auto document = folder / stem;
+        document += ".json";
+        if (!fs::is_regular_file(document))
+        {
+            throw std::runtime_error("Missing configured scene: " + document.string());
+        }
+        return folder;
+    }
+    return {};
+}
 
 namespace {
 bool enabledInScene(Node* node, Node* root)
@@ -63,6 +134,16 @@ PlayerControllerComponent* resolvePlayer(PlayerControllerComponent* player, cons
     }
     throw std::invalid_argument("Player must belong to this scene");
 }
+}
+
+std::filesystem::path Scene::defaultEditScenePath()
+{
+    return configuredScene("defaultEditScene");
+}
+
+std::filesystem::path Scene::defaultSimulationScenePath()
+{
+    return configuredScene("defaultSimulationScene");
 }
 
 Scene::~Scene()

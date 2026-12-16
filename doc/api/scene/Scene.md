@@ -58,3 +58,20 @@ its engine overload performs the font-first realization pass afterward.
 
 See [tutorial loading order](../../tutorials/text/README.md#7-register-and-load-the-font),
 [TextFontComponent](TextFontComponent.md), and [resource IO](../db/DrawResourceIO.md).
+
+## Startup scenes
+
+`Scene::defaultEditScenePath()` and `Scene::defaultSimulationScenePath()`
+return a scene directory for `db::resolveSceneLoadPath`. The first
+scene-config.json found controls both roles. Lookup starts beside the
+executable, then checks the .app root on macOS, the executable directory's
+parent and finally the directory containing the .app on macOS. For a
+standard bundle this means Contents/MacOS, the .app, Contents and the
+folder beside the bundle. Lookup is independent of the working directory.
+
+The respective keys are defaultEditScene and defaultSimulationScene.
+Each names a folder containing a JSON document with the same stem.
+The optional relative searchPath starts at the configuration directory.
+A missing configuration, omitted key or empty name returns an empty path.
+An invalid field or missing configured document raises an exception.
+Composer keeps a new document when unconfigured. Player asks for a folder.

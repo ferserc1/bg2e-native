@@ -24,6 +24,7 @@
 #include <bg2e/scene/LightComponent.hpp>
 #include <bg2e/base/TextFont.hpp>
 
+#include <filesystem>
 #include <vector>
 #include <memory>
 #include <map>
@@ -44,6 +45,11 @@ class BG2E_API Scene {
     friend class Component;
   public:
     ~Scene();
+
+    // Return a named scene folder, or an empty path for an unconfigured role.
+    // Malformed configuration and missing configured documents raise an error.
+    static std::filesystem::path defaultEditScenePath();
+    static std::filesystem::path defaultSimulationScenePath();
 
     static std::shared_ptr<Scene> deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
         SceneLoadProgress* progress = nullptr);
@@ -160,6 +166,8 @@ class BG2E_API Scene {
     bool _lightsChanged = false;
 
   private:
+    static std::filesystem::path configuredScene(const char* role);
+
     physics::SimulationDelegate* _simulation = nullptr;
     bool _playerSelected = false;
     std::weak_ptr<Node> _mainPlayerNode;

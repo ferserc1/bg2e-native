@@ -1,5 +1,7 @@
 # Phase 3 — Native SDK creation, maintenance and delivery
 
+See the [shared command and manifest contract](contract.md).
+
 **Entry** Complete [versioning](../versioning/summary.md) and [Composer](../composer/summary.md), including [test repair](../composer/step_08.md). Confirm CMake and template edit permission for this phase. Keep existing create_standalone_project, update_libraries and engine distribution workflows available. Use scripts/PACKAGING.md, cmake/PLUGINS.md, doc/architecture/build_and_distribution.md and doc/tutorials/bg2e_player/README.md as starting points. Check source before reusing helpers.
 
 ## Commands and ownership
@@ -36,6 +38,9 @@ A full release change includes engine build, headers, compiled shaders, binaries
 | packaging/, scripts/ | Product identity, icons, platform metadata and packaging tools |
 | build/, bin/, dist/ | Local build trees, executables and deliverables |
 
+Create alone installs the [startup scene and configuration](contract.md#startup-scenes).
+The SDK validation project must verify the two startup roles before adding examples.
+
 Each native directory is one transferable unit, for example `sdk/platforms/macos_arm64_Debug/`. An absent, empty or populated `sdk/platforms/` is valid for both maintenance modes. Building or packaging requires the matching native directory. The generated project uses the installed SDK independently of the original engine checkout.
 
 Create writes a default `.gitignore` for compiled outputs, `/sdk/platforms/`, `/build/`, `/bin/` and `/dist/`. The developer controls version management and may change these exclusions to commit binaries. Project scripts never initialize, inspect or modify a project repository through Git. Engine build provenance remains separate.
@@ -48,7 +53,7 @@ After cloning or copying the project, the developer may restore any original nat
 |---|---|---|---|
 | Linux | Ninja | Shared executable directory, engine beside hosts, plugins/ | AppImage, optional portable archive |
 | Windows | Visual Studio 17 2022 x64 | Shared executable directory, DLLs beside hosts, plugins/ | Portable ZIP |
-| macOS | Xcode | Separate bundles, same module deployed to each | .app in ZIP |
+| macOS | Xcode for SDK export and distribution, Xcode or Ninja for development | Separate bundles, same module deployed to each | .app in ZIP |
 
 Use C++20 and the repository CMake minimum. Respect Vulkan SDK discovery, macOS minimum deployment target, native dialog constraints, runtime settings and per-configuration output paths.
 
@@ -63,6 +68,7 @@ Use C++20 and the repository CMake minimum. Respect Vulkan SDK discovery, macOS 
 7. [Prepare shared distribution checks and Windows ZIP](step_07.md)
 8. [Package and verify the macOS application](step_08.md)
 9. [Package and verify the Linux AppImage](step_09.md)
-10. [Generate the SDK validation project and hand it to the developer](step_10.md)
+   - Completed and validated by the developer — [Startup scenes and Editor Camera](contract.md#startup-scenes).
+10. [Generate the SDK validation project and hand it to the developer](step_10.md) — Not started.
 
 Follow the [resume protocol](../summary.md#resume-protocol) after every step. All builds and runtime checks require explicit authorization.

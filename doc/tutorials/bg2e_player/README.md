@@ -168,36 +168,22 @@ During playback you can also quit with **Command+Q** on macOS, **Alt+F4**
 on Windows or Linux, or the window close control. Open the same folder
 again to see the drop repeat.
 
-For automatic launch, use Composer's **Save As** again with the name
-`scene` in a separate location. Copy the complete resulting `scene`
-directory into one of the locations below. The lowercase spelling matters
-on case-sensitive filesystems. The build does not embed your custom scene.
+For automatic launch keep the complete Workshop/Workshop.json folder
+beside scene-config.json. Put both beside the executable or macOS bundle.
 
-| Platform | First JSON candidate | Second JSON candidate |
-|---|---|---|
-| macOS | `bg2e_player.app/Contents/scene/scene.json` | `scene/scene.json` beside the .app |
-| Linux | `scene/scene.json` beside the executable | `../scene/scene.json` relative to the executable directory |
-| Windows | `scene/scene.json` beside the executable | None |
-
-For development on macOS the external folder survives replacing the bundle.
-To ship the scene inside a bundle, add it before signing. The internal path
-uses `Contents/scene`. The normal engine assets live under `Contents/Resources`.
-
-For example, the following macOS layout loads the external scene.
-
-```text
-bin/macos/Debug/
-├── bg2e_player.app/
-└── scene/
-    ├── scene.json
-    └── ... other saved resources
+```json
+{
+  "defaultEditScene": "Workshop",
+  "defaultSimulationScene": "Workshop"
+}
 ```
 
-For a Linux AppImage with an executable at `AppDir/usr/bin/bg2e_player`,
-put the scene at `AppDir/usr/scene/scene.json` before building the image.
-The lookup uses the running executable inside the mounted image. A folder
-beside the downloaded .AppImage is outside this search. The repository's
-Composer AppImage script does not generate a player image.
+Use a relative searchPath if the scene folders are somewhere else. For
+example, set it to "scene" to load scene/Workshop/Workshop.json. The
+[Scene API](../../api/scene/Scene.md#startup-scenes) lists the search order.
+For a signed macOS app stage the configuration and scene tree in Contents
+before signing. For AppImage put them in usr, one level above usr/bin.
+The downloaded image's containing folder is outside this search.
 
 Launch again. The folder picker should disappear and the cube should fall
 immediately. Starting from a different working directory gives the same
@@ -350,16 +336,13 @@ executing the first step. It continues processing window events and pauses
 scene rendering while the operation owns the UI.
 
 The step captures a shared `SceneLoad` object that survives between frames.
-Its initial directory comes from this member initializer.
+On its first step it obtains the configured folder once.
 
 ```cpp
-std::filesystem::path folder = bg2e::base::PlatformTools::defaultScenePath("scene");
+load->folder = bg2e::scene::Scene::defaultSimulationScenePath();
 ```
 
-The [path helper](../../api/base/PlatformTools.md#defaultscenepath) checks
-the locations in step 4. Its result is a directory. Passing `"scene.json"`
-would ask for a directory called `scene.json` and a file called
-`scene.json.json`. Pass just the base name.
+The same resolver supports Composer through defaultEditScenePath().
 
 When that path is empty, the first step calls `FileDialog().pickFolder()`.
 An empty selection throws the application's `SceneSelectionCancelled`
@@ -450,16 +433,10 @@ Try these changes one at a time so you can see which one changed playback.
 
 ### Give the application its own scene
 
-In your copy of AppDelegate.cpp replace the lookup with
-
-```cpp
-std::filesystem::path folder = bg2e::base::PlatformTools::defaultScenePath("Workshop");
-```
-
-Copy the original `Workshop` directory from step 3 beside the new
-executable or bundle. The expected file is now `Workshop/Workshop.json`.
-Keeping separate names is useful when several applications share one
-output folder.
+Change defaultSimulationScene in scene-config.json and supply the
+matching Name/Name.json folder. Set defaultEditScene independently to
+open a different document in Composer. In an SDK project edit the file
+under content/scene and build stage_scene before restarting.
 
 ### Choose a fixed window size
 

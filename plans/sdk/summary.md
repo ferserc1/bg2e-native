@@ -6,6 +6,10 @@ A developer can create an independent C++20 CMake project, open it in CLion or V
 
 The engine repository owns creation and maintenance. The application repository owns its plugin, content, customized host sources and packaging. One checkout can hold Windows, Linux and macOS binaries side by side outside Git. A distribution contains one Player executable, its module, runtime libraries and content. Composer stays in the development project.
 
+Create seeds a playable [starter scene](scripts/contract.md#startup-scenes).
+Composer and Player resolve independent startup names through the same Scene API.
+Update and Add platform preserve all authored content and configuration.
+
 ## Ordered phases
 
 | Order | Plan | Motivation and exit condition |

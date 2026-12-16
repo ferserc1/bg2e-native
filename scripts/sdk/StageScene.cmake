@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.23)
+include("${CMAKE_CURRENT_LIST_DIR}/SceneConfig.cmake")
+set(source "${root}/content/scene")
+set(target "${output}/scene-config.json")
+if(IS_SYMLINK "${source}" OR IS_SYMLINK "${output}" OR
+   IS_SYMLINK "${target}" OR IS_SYMLINK "${source}/scene-config.json")
+    message(FATAL_ERROR "Expected physical scene configuration paths")
+endif()
+if(NOT EXISTS "${source}/scene-config.json")
+    # Older projects may have no startup configuration.
+    file(REMOVE "${target}")
+    return()
+endif()
+read_scene_config("${source}")
+file(MAKE_DIRECTORY "${output}")
+file(RELATIVE_PATH relative "${output}" "${scene_directory}")
+write_scene_config("${output}" "${scene_config}" "${relative}")

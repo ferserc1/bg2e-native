@@ -21,7 +21,7 @@
 #include <bg2e/app/FileDialog.hpp>
 #include <bg2e/app/MainLoop.hpp>
 #include <bg2e/app/MessageBox.hpp>
-#include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/scene/Scene.hpp>
 #include <bg2e/db/scene.hpp>
 #include <bg2e/db/scene_path.hpp>
 #include <bg2e/draw/Engine.hpp>
@@ -43,7 +43,8 @@ namespace {
 using Step = bg2e::app::MainLoop::OperationStep;
 
 struct SceneLoad {
-    std::filesystem::path folder = bg2e::base::PlatformTools::defaultScenePath("scene");
+    std::filesystem::path folder;
+    bool startup = true;
     std::future<std::shared_ptr<bg2e::json::JsonNode>> document;
     std::shared_ptr<bg2e::scene::Scene> scene;
     std::vector<std::shared_ptr<bg2e::scene::Component>> resources;
@@ -139,6 +140,17 @@ void AppDelegate::initScene()
             if (_playback->isRunning())
             {
                 return Step::Complete;
+            }
+            if (std::exchange(load->startup, false))
+            {
+                try
+                {
+                    load->folder = bg2e::scene::Scene::defaultSimulationScenePath();
+                }
+                catch (const std::exception& error)
+                {
+                    bg2e::app::MessageBox::showError("Cannot open scene", error.what());
+                }
             }
             if (load->folder.empty())
             {
