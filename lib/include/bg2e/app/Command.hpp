@@ -82,7 +82,8 @@ class BG2E_API Command {
     // Upper bound including preparation, rollback and redo data. May allocate;
     // checked at admission AND again before execution/begin. Do not grow
     // during mutation beyond the successfully checked reservation.
-    virtual CommandMemory memory() const = 0;
+    // Required for byte-limited histories. The default rejects byte accounting.
+    virtual CommandMemory memory() const;
 
     // Failed/Rejected/Cancelled/NoOp guarantee no model change. Implementations
     // recover their own partial mutations; failed recovery returns Faulted.
@@ -99,7 +100,8 @@ class BG2E_API CommandReleaseSink {
   public:
     virtual ~CommandReleaseSink() = default;
 
-    // Retain BOTH the command and its accounting/resource tickets until safe.
+    // Retain the command and any accounting tickets until safe. Entries-only
+    // histories send empty accounting and the command owns its resource leases.
     virtual void release(std::unique_ptr<Command> command, CommandMemory retained) noexcept = 0;
 };
 

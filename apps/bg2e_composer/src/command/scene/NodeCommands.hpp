@@ -27,7 +27,6 @@ class SetSceneChoice final : public bg2e::app::Command {
     SetSceneChoice(std::weak_ptr<bg2e::scene::Node> root, std::weak_ptr<bg2e::scene::Node> target, SceneChoice choice);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
 
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
@@ -52,7 +51,6 @@ class RenameNode final : public bg2e::app::Command {
     RenameNode(std::weak_ptr<bg2e::scene::Node> target, std::string name);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
 
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
@@ -73,7 +71,6 @@ class SetNodeEnabled final : public bg2e::app::Command {
     SetNodeEnabled(std::weak_ptr<StageScene> stage, std::weak_ptr<bg2e::scene::Node> target, bool enabled);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
 
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;

@@ -31,8 +31,6 @@ class TransformInteraction final : public bg2e::app::CommandTransaction {
         std::function<bool()> valid, std::function<void()> effects);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
-    bg2e::app::CommandMemory memoryForUpdate(const std::any&) const override;
 
     bg2e::app::CommandResult begin() noexcept override;
     bg2e::app::CommandResult update(const std::any&) noexcept override;

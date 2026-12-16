@@ -33,7 +33,6 @@ class EditMembership final : public bg2e::app::Command {
         std::shared_ptr<bg2e::scene::Component> replacement);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;
@@ -43,13 +42,13 @@ class EditMembership final : public bg2e::app::Command {
     std::weak_ptr<bg2e::manipulation::SelectionManager> _selection;
     std::weak_ptr<bg2e::scene::Node> _node;
     std::shared_ptr<command::SceneRetention> _original, _replacement;
-    std::vector<std::weak_ptr<bg2e::scene::Component>> _before, _after;
+    std::unique_ptr<bg2e::app::Command> _membership;
     StageScene::EditingState _beforeState, _afterState;
     bg2e::manipulation::SelectionState _beforeSelection, _afterSelection;
     bool _captured = false;
     bg2e::app::CommandInfo _info{"Edit component membership", "component.membership"};
 
-    void publish(const std::vector<std::weak_ptr<bg2e::scene::Component>>& value);
+    void recover(bool forward);
     bg2e::app::CommandResult restore(bool forward) noexcept;
 };
 
@@ -61,7 +60,6 @@ class FixSceneComponentCommand final : public bg2e::app::Command {
         std::unique_ptr<bg2e::app::Command> command);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;
@@ -86,10 +84,8 @@ class EditProperty final : public bg2e::app::CommandTransaction {
         std::function<void()> effects = {});
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
 
     bg2e::app::CommandResult begin() noexcept override;
-    bg2e::app::CommandMemory memoryForUpdate(const std::any& value) const override;
     bg2e::app::CommandResult update(const std::any& value) noexcept override;
     bool changed() const noexcept override;
 
@@ -104,7 +100,6 @@ class EditProperty final : public bg2e::app::CommandTransaction {
         float distance;
     };
     struct Value {
-        std::any scalar;
         std::optional<glm::mat4> matrix;
         std::shared_ptr<bg2e::math::Projection> projection;
         std::optional<Pose> pose;
@@ -113,6 +108,7 @@ class EditProperty final : public bg2e::app::CommandTransaction {
     std::weak_ptr<bg2e::scene::Component> _target;
     bg2e::ui::ReflectionEditIntent _intent;
     Action _action;
+    std::unique_ptr<bg2e::app::CommandTransaction> _property;
     Value _before, _after;
     StageScene::EditingState _beforeState, _afterState;
     bool _captured = false;

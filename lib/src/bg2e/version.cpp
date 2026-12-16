@@ -18,19 +18,46 @@
 
 #include <bg2e/version.hpp>
 
+#include <bg2e/VersionConfig.hpp>
 #include <GitCommit.hpp>
 
 namespace bg2e {
 
-Version getVersion() noexcept
+Version getEngineVersion() noexcept
 {
     return {
-        BG2E_VERSION_MAJOR,
-        BG2E_VERSION_MINOR,
-        BG2E_VERSION_PATCH,
-        BG2E_GIT_COMMIT,
-        BG2E_BUILD_TYPE
+        BG2E_ENGINE_VERSION_MAJOR,
+        BG2E_ENGINE_VERSION_MINOR,
+        BG2E_ENGINE_VERSION_PATCH
     };
+}
+
+Version getSDKVersion() noexcept
+{
+    return {
+        BG2E_SDK_VERSION_MAJOR,
+        BG2E_SDK_VERSION_MINOR,
+        BG2E_SDK_VERSION_PATCH
+    };
+}
+
+Version getPluginAPIVersion() noexcept
+{
+    return {
+        BG2E_PLUGINS_VERSION_MAJOR,
+        BG2E_PLUGINS_VERSION_MINOR,
+        BG2E_PLUGINS_VERSION_PATCH
+    };
+}
+
+const char* getVersionCommit() noexcept
+{
+    return BG2E_GIT_COMMIT;
+}
+
+const char* getBuildType() noexcept
+{
+    return BG2E_BUILD_TYPE;
 }
 
 }

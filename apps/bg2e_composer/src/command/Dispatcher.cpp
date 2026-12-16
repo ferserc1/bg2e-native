@@ -18,7 +18,6 @@
 
 #include "Dispatcher.hpp"
 
-#include <limits>
 #include <bg2e/plugin/PluginManager.hpp>
 #include <stdexcept>
 #include <utility>
@@ -31,9 +30,10 @@ using namespace bg2e::app;
 // allocating inside the release sink's noexcept ownership transfer.
 class Envelope final : public Command {
   public:
-    Envelope(std::unique_ptr<Command> command, Effects effects,
+    Envelope(std::unique_ptr<Command> command, Boundary boundary, Effects effects,
         Dispatcher::EffectHandler handler, std::function<bool()> valid)
-        : _command(std::move(command)), _effects(effects), _handler(std::move(handler)), _valid(std::move(valid))
+        : requiresDrain(boundary != Boundary::CpuValue), _command(std::move(command)),
+          _effects(effects), _handler(std::move(handler)), _valid(std::move(valid))
     {
         auto& plugins = bg2e::plugin::PluginManager::get();
         if (!plugins.plugins().empty())
@@ -47,18 +47,6 @@ class Envelope final : public Command {
     const CommandInfo& info() const noexcept override
     {
         return _command->info();
-    }
-
-    CommandMemory memory() const override
-    {
-        auto result = _command->memory();
-        constexpr size_t overhead = sizeof(*this) + 256;
-        if (result.localBytes > std::numeric_limits<size_t>::max() - overhead)
-        {
-            throw std::length_error("Composer command memory overflow");
-        }
-        result.localBytes += overhead;
-        return result;
     }
 
     CommandResult execute() noexcept override
@@ -77,7 +65,7 @@ class Envelope final : public Command {
     }
 
     std::unique_ptr<Command> retiredNext;
-    CommandMemory retiredMemory;
+    const bool requiresDrain;
 
   private:
     // Declared first so command-owned objects/callbacks die before the lease.
@@ -136,7 +124,7 @@ struct Dispatcher::Retirement final : bg2e::app::CommandReleaseSink {
     std::unique_ptr<bg2e::app::Command> head;
     bool resourcesPending = false;
 
-    void release(std::unique_ptr<bg2e::app::Command> command, bg2e::app::CommandMemory memory) noexcept override
+    void release(std::unique_ptr<bg2e::app::Command> command, bg2e::app::CommandMemory) noexcept override
     {
         auto* wrapped = dynamic_cast<Envelope*>(command.get());
         if (!wrapped)
@@ -145,9 +133,8 @@ struct Dispatcher::Retirement final : bg2e::app::CommandReleaseSink {
             // interactions must already be at their caller-owned safe boundary.
             return;
         }
-        resourcesPending = resourcesPending || !memory.resources.empty();
+        resourcesPending = resourcesPending || wrapped->requiresDrain;
         auto& envelope = *wrapped;
-        envelope.retiredMemory = std::move(memory);
         envelope.retiredNext = std::move(head);
         head = std::move(command);
     }
@@ -173,7 +160,9 @@ Dispatcher::Dispatcher(uint64_t generation, bool saved, Scheduler scheduler,
     : _retirement(std::make_shared<Retirement>()), _scheduler(std::move(scheduler)),
       _effects(std::move(effects)), _completion(std::move(completion))
 {
-    _history = std::make_unique<bg2e::app::CommandHistory>(bg2e::app::CommandHistoryLimits{},
+    static constexpr int maxHistoryCommands = 5;
+    static_assert(maxHistoryCommands >= 1 && maxHistoryCommands <= 10);
+    _history = bg2e::app::CommandHistory::entriesOnly(maxHistoryCommands,
         [this](std::string_view category) -> std::optional<bool>
         {
             return category == "selection" ? std::optional<bool>(_selectionHistory) : std::nullopt;
@@ -220,7 +209,7 @@ bg2e::app::CommandAdmission Dispatcher::preparePublication(std::unique_ptr<bg2e:
             effects(changes);
         }
     };
-    auto wrapped = std::make_unique<Envelope>(std::move(command),
+    auto wrapped = std::make_unique<Envelope>(std::move(command), Boundary::RetainedResource,
         Effects{.lightmapSources = true, .renderHistories = true, .tools = true, .selection = true},
         std::move(replay), [] { return true; });
     return _history->prepare(std::move(wrapped), {_history->documentState().generation});
@@ -268,7 +257,7 @@ bg2e::app::CommandResult Dispatcher::submit(std::unique_ptr<bg2e::app::Command> 
         }
         const auto compatibility = command->info().impact == bg2e::app::CommandDocumentImpact::None
             ? bg2e::app::CommandCompatibility::Preserve : bg2e::app::CommandCompatibility::Unspecified;
-        auto wrapped = std::make_unique<Envelope>(std::move(command), effects, _effects, std::move(valid));
+        auto wrapped = std::make_unique<Envelope>(std::move(command), boundary, effects, _effects, std::move(valid));
         return _queue->enqueue(std::move(wrapped), {_history->documentState().generation, origin, compatibility},
             [notify = _completion, completion](auto result)
             {

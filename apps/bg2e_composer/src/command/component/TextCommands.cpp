@@ -22,32 +22,6 @@
 
 namespace bg2e_composer::command::component {
 using namespace bg2e::app;
-namespace {
-size_t valueBytes(const TextAuthoringValue& value)
-{
-    size_t bytes = sizeof(value);
-    if (const auto* text = std::get_if<TextValues>(&value))
-    {
-        bytes += text->paragraph.content.capacity() + text->paragraph.fontIdentifier.capacity();
-    }
-    else
-    {
-        const auto& fonts = std::get<FontDeclarations>(value);
-        bytes += fonts.capacity() * sizeof(FontDeclarations::value_type);
-        for (const auto& font : fonts)
-        {
-            bytes += font.identifier.capacity() + font.path.native().capacity() * sizeof(std::filesystem::path::value_type);
-            bytes += font.notices.capacity() * sizeof(std::filesystem::path);
-            for (const auto& notice : font.notices)
-            {
-                bytes += notice.native().capacity() * sizeof(std::filesystem::path::value_type);
-            }
-        }
-    }
-    return bytes;
-}
-}
-
 
 EditText::EditText(std::weak_ptr<StageScene> stage, std::weak_ptr<bg2e::scene::Component> target,
     std::function<void()> effects) : _stage(std::move(stage)), _target(std::move(target)), _effects(std::move(effects))
@@ -117,26 +91,6 @@ const CommandInfo& EditText::info() const noexcept
 {
     return _info;
 }
-
-
-CommandMemory EditText::memory() const
-{
-    auto target = _target.lock();
-    const size_t current = target && valid() ? valueBytes(capture(*target)) : 0;
-    return {sizeof(*this) + 65536 + 4 * (current + valueBytes(_before) + valueBytes(_after)), {}};
-}
-
-
-CommandMemory EditText::memoryForUpdate(const std::any& value) const
-{
-    auto result = memory();
-    if (const auto* proposed = std::any_cast<TextAuthoringValue>(&value))
-    {
-        result.localBytes += 4 * valueBytes(*proposed);
-    }
-    return result;
-}
-
 
 CommandResult EditText::begin() noexcept
 try

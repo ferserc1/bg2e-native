@@ -8,13 +8,13 @@
    undoability. Freeze any user preference at admission.
 3. Capture stable target identity and the before value immediately before
    publication. Use weak destination guards plus document generation.
-4. Define memory bounds for candidate, redo, rollback and retained resource
-   versions. Reject if the bound cannot be reserved before mutation.
+4. Secure candidate, redo, rollback and resource ownership before mutation.
+   Only byte-limited histories require memory estimates.
 5. Prepare derived resources privately. Publish atomically, compensate partial
    external changes, and return `Faulted` if compensation fails.
 6. Declare renderer/selection/tool effects at the application boundary. Keep
    queue transport separate from command semantics.
-7. For continuous input, capture once at Begin, budget each Update, then commit
+7. For continuous input, capture once at Begin, validate each Update, then commit
    adoption or cancel restoration. Do not use debounce as an interaction model.
 8. For composites, require compatible child policies/category/impact and define
    child compensation order.

@@ -33,17 +33,6 @@ const bg2e::app::CommandInfo& ApplyImport::info() const noexcept
     return _info;
 }
 
-bg2e::app::CommandMemory ApplyImport::memory() const
-{
-    auto result = _placement->memory();
-    result.localBytes += sizeof(*this) + 65536;
-    if (_record)
-    {
-        result.resources.push_back({_record, sizeof(ImportRecord)});
-    }
-    return result;
-}
-
 bg2e::app::CommandResult ApplyImport::execute() noexcept
 {
     try

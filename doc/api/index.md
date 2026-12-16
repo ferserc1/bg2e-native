@@ -19,3 +19,17 @@ low-level backend abstraction. Root `<bg2e/all.hpp>` exports the current modules
 
 See [migration](../migration_to_draw.md), [draw tutorials](../tutorials/draw/index.md)
 and [build/distribution](../architecture/build_and_distribution.md).
+
+## Loaded library versions
+
+Include `<bg2e/version.hpp>` or the umbrella header. In namespace `bg2e`,
+`getEngineVersion()`, `getSDKVersion()` and `getPluginAPIVersion()` return
+`Version` by value with three `int` fields in order, `major`, `minor`, `patch`.
+`getVersionCommit()` returns the full Git hash or `"unknown"`.
+`getBuildType()` returns `"debug"` for Debug and `"release"` otherwise.
+Both return null-terminated `const char*` valid until library unload.
+All five functions are exported and `noexcept`.
+
+Engine 4 removes `getVersion()` and the two string views in `Version`.
+Use `getEngineVersion()` for the numeric release and query metadata separately.
+Rebuild all consumers after [updating the SDK](../architecture/build_and_distribution.md#release-versions).

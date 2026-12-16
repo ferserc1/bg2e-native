@@ -43,7 +43,7 @@ the displaced complete native version. Callers publish CPU data once per shared
 Mesh and must stop competing writers and drain readers before exchange and
 retirement. `accelerationBytes()` exposes retained BLAS/scratch bytes;
 `resourceOwner()` supplies a lifetime identity for deferred release ledgers.
-Composer supplies this scheduling, budgeting and retention policy; independent
+Composer supplies this scheduling and retention policy; independent
 SDK callers own those responsibilities. See [geometry](composer-geometry.md).
 
 ## Resource ownership

@@ -2,6 +2,8 @@
 
 **Entry** Read the [phase contract](summary.md) and [handoff](../progress.md). Requires step 02.
 
+See the [Composer regression and SDK handoff](../composer/validation.md#generated-project-checks).
+
 ## Work
 
 1. Implement both creation front ends using the common exporter. Require a safe new or empty destination outside the engine repository. Prepare the complete project in a private staging directory and publish only after validation. Leave no partial project on failure.

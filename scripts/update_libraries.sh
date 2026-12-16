@@ -126,7 +126,9 @@ fi
 
 SOURCE_SDK="${PRODUCT_DIR}/sdk"
 [ -f "${SOURCE_SDK}/include/bg2e/plugin/BuildConfig.hpp" ] || die "Build did not produce the paired plugin SDK header"
+[ -f "${SOURCE_SDK}/include/bg2e/VersionConfig.hpp" ] || die "Build did not produce the paired version header"
 [ -f "${SOURCE_SDK}/bg2e-sdk.cmake" ] || die "Build did not produce the paired plugin SDK manifest"
+[ -f "${SOURCE_SDK}/version.json" ] || die "Build did not produce the paired version record"
 
 echo "Updating engine headers..."
 rm -rf "${TARGET_INCLUDE_DIR}/bg2e"
@@ -150,8 +152,11 @@ cp "${REPO_ROOT}/lib/third_party/jolt/LICENSE" "${TARGET_PATH}/licenses/jolt/"
 mkdir -p "${TARGET_PATH}/doc/api/plugin"
 cp "${REPO_ROOT}/doc/api/plugin/unloading.md" "${TARGET_PATH}/doc/api/plugin/"
 cp "${REPO_ROOT}/cmake/stage_engine_runtime.cmake" "${TARGET_PATH}/cmake/"
+cp "${REPO_ROOT}/cmake/Versions.cmake" "${TARGET_PATH}/cmake/"
 cp "${SOURCE_SDK}/bg2e-sdk.cmake" "${TARGET_PATH}/cmake/"
+cp "${SOURCE_SDK}/version.json" "${TARGET_PATH}/cmake/"
 cp "${SOURCE_SDK}/include/bg2e/plugin/BuildConfig.hpp" "${TARGET_INCLUDE_DIR}/bg2e/plugin/"
+cp "${SOURCE_SDK}/include/bg2e/VersionConfig.hpp" "${TARGET_INCLUDE_DIR}/bg2e/"
 
 echo ""
 echo "Standalone project libraries updated successfully."

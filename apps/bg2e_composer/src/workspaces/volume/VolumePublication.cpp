@@ -188,16 +188,6 @@ class PublicationSnapshot {
         }
     }
 
-    size_t bytes() const
-    {
-        size_t total = _retained->bytes + _definition->serialize().size() * 16 + 65536;
-        for (const auto& saved : _instances)
-        {
-            total += saved.slots.size() * 65536 + saved.path.native().size() * sizeof(std::filesystem::path::value_type);
-        }
-        return total;
-    }
-
     // Save and Save As can resolve new export paths after command admission.
     // Remember them while this version is still installed.
     void capturePaths()
@@ -333,18 +323,13 @@ public:
     PublishVolume(scene::Node& root, std::shared_ptr<scene::Node> target, bool inserted, draw::Engine& engine,
         std::shared_ptr<PublicationSnapshot> before, std::shared_ptr<PublicationSnapshot> after)
         : _root(root.weak_from_this()), _target(std::move(target)), _inserted(inserted), _engine(engine),
-          _before(std::move(before)), _after(std::move(after)), _beforeBytes(_before->bytes()), _afterBytes(_after->bytes())
+          _before(std::move(before)), _after(std::move(after))
     {
     }
 
     const app::CommandInfo& info() const noexcept override
     {
         return _info;
-    }
-
-    app::CommandMemory memory() const override
-    {
-        return {sizeof(*this), {{_before, _beforeBytes}, {_after, _afterBytes}}};
     }
 
     app::CommandResult execute() noexcept override
@@ -429,7 +414,6 @@ private:
     bool _inserted;
     draw::Engine& _engine;
     std::shared_ptr<PublicationSnapshot> _before, _after;
-    size_t _beforeBytes, _afterBytes;
 };
 
 }

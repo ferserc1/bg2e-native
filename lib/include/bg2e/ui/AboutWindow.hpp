@@ -41,7 +41,7 @@ class BG2E_API AboutWindow : public Window {
 
     void setLogo(std::filesystem::path path);
     void setApplication(std::string title, std::string copyright);
-    // An empty string displays the linked engine's version, build type and Git commit.
+    // An empty string displays engine, SDK and plugin API versions plus engine build metadata.
     void setVersion(std::string version);
     void setLicense(License license);
 

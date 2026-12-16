@@ -13,6 +13,8 @@ Custom schema factories construct detached instances with the registered typeNam
 
 Applications own dirty state, history/bake invalidation and document/job identities. Queue mutations at stopped boundaries and validate membership when they execute. Graph primitives do not supply Composer's camera restrictions, worker services or batch transactions. See [safe updates](../../safe_update_scene.md) and [Composer](../../apps/draw_composer.md).
 
+[Component editing](ComponentEditing.md) covers reversible application settings, structural commands and Composer document checks.
+
 ## Node identity and view selection
 
 `Node::identifier()` returns a read-only UUID for the node lifetime. Cloning assigns new UUIDs throughout the copied subtree. See [selection and camera fallback](Scene.md#camera-and-player-selection) and [file-local references](../db/DrawableSceneFormat.md#node-ids-and-scene-selections).

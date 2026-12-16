@@ -46,8 +46,6 @@ class EditText final : public bg2e::app::CommandTransaction {
     static TextAuthoringValue capture(bg2e::scene::Component& target);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
-    bg2e::app::CommandMemory memoryForUpdate(const std::any& value) const override;
 
     bg2e::app::CommandResult begin() noexcept override;
     bg2e::app::CommandResult update(const std::any& value) noexcept override;

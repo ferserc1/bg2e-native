@@ -293,3 +293,12 @@ glibc and C++ runtime, and a working Vulkan driver.
 ## CPU physics
 
 The engine privately links static Jolt. Include `licenses/jolt/LICENSE` in distributed packages. Both shell and PowerShell standalone creation and library update scripts copy the license. The [build notes](../doc/architecture/build_and_distribution.md#cpu-physics-distribution) cover precision and symbol visibility.
+
+## SDK release identity
+
+Distribution installs `cmake/version.json` and `cmake/Versions.cmake` with
+the SDK profile and `include/bg2e/VersionConfig.hpp`. Legacy creators and
+updaters also copy the record to `cmake/version.json` and the header to
+`include/bg2e`. Preserve these files with their native binary. The archive's
+Git suffix identifies provenance. Follow the [release checklist](../doc/architecture/build_and_distribution.md#release-versions)
+for release matching and migration.

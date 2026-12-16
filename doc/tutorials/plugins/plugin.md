@@ -99,7 +99,7 @@ void registerRotation(bg2e::plugin::ComponentRegistrar& registrar)
     type.action("toggleRotation", &RotationComponent::toggleRotation)
         .displayName("Toggle rotation").category("Rotation")
         .tooltip("Pause or resume rotation without changing the speed or transform");
-    registrar.registerComponent<RotationComponent>(type.build());
+    registrar.registerEditableComponent<RotationComponent>(type.build());
 }
 ```
 
@@ -264,28 +264,28 @@ satisfy this tutorial's module contract.
 
 ## 7. Create Rotation by its registered ID
 
-The original scene directly constructed RotationComponent. The host now uses:
+After discovery, the host requests a detached instance and attaches it at
+scene creation through the engine API.
 
 ```cpp
-auto* rotation = scene::ComponentFactoryRegistry::get().createDefault("tutorial.Rotation");
-if (!rotation)
+auto rotation = scene::editing::createComponent("tutorial.Rotation");
+auto attach = scene::editing::editMembership(rotatingModel, nullptr, rotation);
+if (attach->execute().status != app::CommandStatus::Applied)
 {
-    throw std::runtime_error("The tutorial component plugin was not discovered in plugins before scene creation");
+    throw std::runtime_error("Cannot attach tutorial.Rotation");
 }
-rotatingModel->addComponent(rotation);
 ```
 
-This stays inside `SceneDelegate::createScene`, after MainLoop discovery. It must
-not move into `Application::init`, which is called before MainLoop::run and before
-automatic registration. The explicit failure makes a missing module/registration
-visible instead of silently replacing it with a host-linked implementation.
+Keep this in `SceneDelegate::createScene`. Automatic plugin discovery has
+not run yet in `Application::init`. The host only needs the stable type key
+and the engine interfaces. The [tutorial source](../../../examples/tutorials/plugins/src/main.cpp)
+also previews two speed changes, checks the 360 degree limit, commits a
+single history entry and restores the original speed after undo and redo.
 
-The application uses only the stable string key and the scene Component interface.
-The engine inspector already intersects registered factories with reflection metadata,
-so Rotation and Reflection Samples participate in its existing component list,
-property editors and actions. No manual component enumeration or new inspector
-window is needed. The original engine NodeEditor still follows the first selected
-node during multiple selection; graphics/material controls remain unchanged.
+Rotation opts into reversible editing and deliberately skips scene IO.
+Reflection Samples uses ordinary registration. The standalone NodeEditor
+can display both through reflection. For a persistent application component
+follow [Component editing](../../api/scene/ComponentEditing.md).
 
 ## 8. Release scene and UI references before automatic shutdown
 

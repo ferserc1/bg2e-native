@@ -17,7 +17,9 @@ Create version.json at the engine repository root. Require exactly one object fo
 |---|---|---|
 | engine | Public engine release and part of the platform admission record | Start from the actual current version. The example 3.1.13 is illustrative. Account for the public API and ABI break in the engine release decision. |
 | sdk | Project generation, maintenance and packaging tools | Keep the current pre-1.0 release during development. Publish 1.0.0 after phase 3 acceptance. |
-| plugins | Engine plugin API contract | Represent existing major 1 as 1.0.0 before new features. Review the minor increase for additive Composer capabilities. |
+| plugins | Engine plugin API contract | Represent existing major 1 as 1.0.0 before new features. Set 1.1.0 at final validation only. |
+
+The [implementation freeze](../summary.md#version-freeze-during-implementation) takes precedence until production.
 
 Keep plugin authors' own product versions and the final application's version separate. A single release may affect multiple objects. Apply the highest required increment once per affected object and reset lower fields. Internal fixes, optimizations and shader-only changes require patch at engine release, compatible API additions require minor, incompatible public API or behavior changes require major. Require a fresh release number for any released engine code, compiled dependency or shader change. Never republish different engine sources under an existing release. Changes solely to docs, examples or hosts do not require an engine bump. Review persisted scene compatibility separately.
 

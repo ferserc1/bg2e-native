@@ -37,10 +37,14 @@ void registerRotation(bg2e::plugin::ComponentRegistrar& registrar)
         .displayName("Speed (degrees/second)").category("Rotation")
         .drag().range(-360.0, 360.0).step(1.0)
         .tooltip("Negative values reverse rotation; zero pauses it");
+    type.accessor<std::string>("componentType", [](const RotationComponent& component)
+    {
+        return component.typeName();
+    }).displayName("Component type").category("About");
     type.action("toggleRotation", &RotationComponent::toggleRotation)
         .displayName("Toggle rotation").category("Rotation")
         .tooltip("Pause or resume rotation without changing the speed or transform");
-    registrar.registerComponent<RotationComponent>(type.build());
+    registrar.registerEditableComponent<RotationComponent>(type.build());
 }
 
 }

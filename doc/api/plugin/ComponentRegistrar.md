@@ -21,6 +21,9 @@ Result registerComponent(const std::string& type,
 template <typename T>
 Result registerComponent(std::optional<reflection::TypeInfo> metadata = std::nullopt);
 
+template <typename T>
+Result registerEditableComponent(reflection::TypeInfo metadata);
+
 Result registerReflection(reflection::TypeInfo metadata);
 
 template <typename Base, typename Derived>
@@ -64,6 +67,40 @@ metadata for inspector/editor workflows. Ordinary scene registry entry points
 remain the creation/deserialization surface; the plugin's component implementation
 must still implement any serialization/resource behavior it needs. Registration
 does not synthesize serialization.
+
+## Opt in to reversible editing
+
+See [Component editing](../scene/ComponentEditing.md) for the full authoring workflow and engine command API.
+
+For ordinary settings, replace the registration line above with
+`registrar.registerEditableComponent<RotationComponent>(type.build())`.
+Use the same stable ID, default constructor and reflection builder in both hosts.
+A writable setter must change only reversible authored state. Expose observations
+with a getter alone. Keep trigger events, external effects and actions separate.
+The plugin implements `clone()`, `serializeReferences()` and `deserialize()`.
+The tutorial rotation component intentionally opts out of scene IO.
+
+Include `<bg2e/scene/ComponentEditing.hpp>` to inspect the registration outside
+the editor. In `bg2e::scene::editing`, `isEditableComponent(name)` and
+`editableType(name)` identify explicit opt-ins. The latter returns borrowed
+metadata or null. Respect the [plugin lifetime rules](unloading.md) and discard
+pointers before registry changes. `supportsComponent(instance)` checks the
+concrete type and also accepts supported engine components.
+
+```cpp
+bg2e::scene::editing::PropertyEdit proposal{
+    {{component.typeName(), "speed", {}, false}},
+    bg2e::reflection::PropertyType::Float, 90.0f
+};
+auto rejection = bg2e::scene::editing::validateProperty(component, proposal);
+```
+
+Validation returns an optional reason and never calls the setter. Each path
+segment identifies the owning reflected type, property name, active subtype
+key and whether the derived view is selected. Use exact getter storage types,
+including `int64_t` for enum choices and `std::string` for target IDs. A
+read-only parent blocks all descendants. A successful check alone cannot
+guarantee the target remains valid until execution.
 
 ## Results, duplicates and rollback
 

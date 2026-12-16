@@ -47,26 +47,6 @@ const CommandInfo& SetSelection::info() const noexcept
     return _info;
 }
 
-CommandMemory SetSelection::memory() const
-{
-    size_t entries = _before.items.capacity() + _before.nodes.capacity() +
-        _after.items.capacity() + _after.nodes.capacity() + 4;
-    if (auto selection = _selection.lock())
-    {
-        entries += 4 * (selection->selectedItems().size() + selection->selectedNodes().size());
-    }
-    if (_allSubmeshes && !_captured)
-    {
-        const auto node = _node.lock();
-        if (const auto* drawable = node ? node->drawableRender() : nullptr)
-        {
-            entries += drawable->submeshesCount();
-        }
-    }
-    return {sizeof(*this) + 1024 + entries * (sizeof(bg2e::manipulation::SelectionItem) +
-        sizeof(std::weak_ptr<bg2e::scene::Node>)), {}};
-}
-
 CommandResult SetSelection::execute() noexcept
 {
     try

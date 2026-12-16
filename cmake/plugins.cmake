@@ -22,6 +22,9 @@ function(bg2e_configure_plugin_sdk ENGINE_TARGET)
     string(SHA256 BG2E_ABI_SIGNATURE "${BG2E_PLUGIN_ABI_OPTIONS}")
     set(SDK_DIR "${PRODUCT_DIR}/sdk")
     file(MAKE_DIRECTORY "${SDK_DIR}/include/bg2e/plugin")
+    configure_file("${BG2E_PLUGIN_CMAKE_DIR}/VersionConfig.hpp.in"
+        "${SDK_DIR}/include/bg2e/VersionConfig.hpp" @ONLY)
+    configure_file("${BG2E_PLUGIN_CMAKE_DIR}/../version.json" "${SDK_DIR}/version.json" COPYONLY)
     configure_file("${BG2E_PLUGIN_CMAKE_DIR}/PluginBuildConfig.hpp.in"
         "${SDK_DIR}/include/bg2e/plugin/BuildConfig.hpp" @ONLY)
     configure_file("${BG2E_PLUGIN_CMAKE_DIR}/PluginSdk.cmake.in"
@@ -116,7 +119,8 @@ function(bg2e_add_plugin)
     bg2e_stage_engine_runtime(APP_TARGET ${P_APP_TARGET} ENGINE_TARGET ${P_ENGINE_TARGET})
     get_target_property(SDK_INCLUDE ${P_ENGINE_TARGET} BG2E_SDK_INCLUDE_DIRECTORY)
     get_target_property(ENGINE_RUNTIME ${P_ENGINE_TARGET} MSVC_RUNTIME_LIBRARY)
-    if(NOT SDK_INCLUDE OR NOT EXISTS "${SDK_INCLUDE}/bg2e/plugin/BuildConfig.hpp")
+    if(NOT SDK_INCLUDE OR NOT EXISTS "${SDK_INCLUDE}/bg2e/plugin/BuildConfig.hpp"
+            OR NOT EXISTS "${SDK_INCLUDE}/bg2e/VersionConfig.hpp")
         message(FATAL_ERROR "Engine SDK build profile is missing; regenerate/update the paired engine SDK")
     endif()
     find_path(BG2E_GLM_INCLUDE_DIR glm/glm.hpp

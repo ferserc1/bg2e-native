@@ -186,24 +186,6 @@ class MaterialInteraction final : public CommandTransaction {
         return _info;
     }
 
-    CommandMemory memory() const override
-    {
-        // Baseline/final values, temporary proposals and immutable CPU payload.
-        return {sizeof(*this) + 65536 + _selection.selection.size() *
-            (sizeof(Target) + 2 * sizeof(State) + sizeof(manipulation::SelectionItem)), {}};
-    }
-
-    CommandMemory memoryForUpdate(const std::any& value) const override
-    {
-        const auto& intent = std::any_cast<const ui::MaterialEditIntent&>(value);
-        if (!intent.cpuValuesOnly || !intent.patch || intent.sampling || intent.indirectMode ||
-            intent.ordinaryAo || intent.linearSlot >= 0 || intent.clearSlot >= 0)
-        {
-            throw std::invalid_argument("Resource edits require a discrete material command");
-        }
-        return memory();
-    }
-
     CommandResult begin() noexcept override
     {
         try
@@ -251,6 +233,11 @@ class MaterialInteraction final : public CommandTransaction {
                 return {CommandStatus::Rejected, "Material interaction target changed"};
             }
             const auto& intent = std::any_cast<const ui::MaterialEditIntent&>(value);
+            if (!intent.cpuValuesOnly || !intent.patch || intent.sampling || intent.indirectMode ||
+                intent.ordinaryAo || intent.linearSlot >= 0 || intent.clearSlot >= 0)
+            {
+                return {CommandStatus::Rejected, "Resource edits require a discrete material command"};
+            }
             std::vector<State> next;
             next.reserve(_targets.size());
             bool effective = false;

@@ -113,7 +113,7 @@ foreach ($Stage in @('draw\raster\gbuffer.frag.spv', 'bake\uv_surface\surface.fr
 }
 
 $SourceSdk = "$Products\sdk"
-foreach ($SdkFile in @('include\bg2e\plugin\BuildConfig.hpp', 'bg2e-sdk.cmake')) {
+foreach ($SdkFile in @('include\bg2e\plugin\BuildConfig.hpp', 'bg2e-sdk.cmake', 'include\bg2e\VersionConfig.hpp', 'version.json')) {
     if (-not (Test-Path "$SourceSdk\$SdkFile" -PathType Leaf)) {
         Stop-WithError "Build did not produce the paired plugin SDK file: $SdkFile"
     }
@@ -148,8 +148,11 @@ Copy-Item "$ResolvedRepoRoot\lib\third_party\jolt\LICENSE" "$ResolvedTargetPath\
 New-Item -ItemType Directory -Path "$ResolvedTargetPath\doc\api\plugin" -Force | Out-Null
 Copy-Item "$ResolvedRepoRoot\doc\api\plugin\unloading.md" "$ResolvedTargetPath\doc\api\plugin\" -Force
 Copy-Item "$ResolvedRepoRoot\cmake\stage_engine_runtime.cmake" "$ResolvedTargetPath\cmake\" -Force
+Copy-Item "$ResolvedRepoRoot\cmake\Versions.cmake" "$ResolvedTargetPath\cmake\" -Force
 Copy-Item "$SourceSdk\bg2e-sdk.cmake" "$ResolvedTargetPath\cmake\" -Force
+Copy-Item "$SourceSdk\version.json" "$ResolvedTargetPath\cmake\" -Force
 Copy-Item "$SourceSdk\include\bg2e\plugin\BuildConfig.hpp" "$TargetIncludeDir\bg2e\plugin\" -Force
+Copy-Item "$SourceSdk\include\bg2e\VersionConfig.hpp" "$TargetIncludeDir\bg2e\" -Force
 
 Write-Host ""
 Write-Host "Standalone project libraries updated successfully."

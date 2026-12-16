@@ -34,7 +34,6 @@ class SetSelection final : public bg2e::app::Command {
         std::weak_ptr<bg2e::scene::Node> allSubmeshesOf);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;

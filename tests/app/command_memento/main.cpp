@@ -51,6 +51,7 @@ struct Behavior {
     int executed = 0;
     int undone = 0;
     int redone = 0;
+    int estimates = 0;
 };
 
 class SetValue final : public Command {
@@ -67,6 +68,7 @@ class SetValue final : public Command {
     }
     CommandMemory memory() const override
     {
+        ++_behavior->estimates;
         return _memory;
     }
 
@@ -140,6 +142,7 @@ struct PreviewBehavior {
     bool failUpdate = false;
     bool failCancel = false;
     size_t estimate = 0;
+    int estimates = 0;
 };
 
 class Preview final : public CommandTransaction {
@@ -156,10 +159,13 @@ class Preview final : public CommandTransaction {
     }
     CommandMemory memory() const override
     {
+        ++_behavior->estimates;
         return {};
     }
+
     CommandMemory memoryForUpdate(const std::any&) const override
     {
+        ++_behavior->estimates;
         return {_behavior->estimate, {}};
     }
 
@@ -487,6 +493,65 @@ void budgetsAndRelease()
     require(weak.expired());
 }
 
+void entryOnlyHistory()
+{
+    for (size_t limit : {5u, 3u})
+    {
+        int model = 0;
+        auto release = std::make_shared<DeferredRelease>();
+        auto history = CommandHistory::entriesOnly(limit, {}, release);
+        auto edits = std::make_shared<Behavior>();
+        auto preview = std::make_shared<PreviewBehavior>();
+        const auto set = [&](int value)
+        {
+            return history->execute(std::make_unique<SetValue>(
+                model, value, CommandInfo{"Set", "value"}, edits));
+        };
+        status(history->setLimits({0, 0}), CommandStatus::Rejected);
+        status(history->setLimits({limit, 0}), CommandStatus::NoOp);
+        status(set(1), CommandStatus::Applied);
+        status(history->markSaved(), CommandStatus::NoOp);
+        for (int i = 2; i <= static_cast<int>(limit) + 1; ++i)
+        {
+            status(set(i), CommandStatus::Applied);
+        }
+        require(history->undoCount() == limit && release->count == 1);
+        require(release->tickets[0].resources.empty() && release->tickets[0].localBytes == 0);
+        const int last = model;
+        status(history->beginTransaction(std::make_unique<Preview>(model, preview)), CommandStatus::NoOp);
+        status(history->updateTransaction(99), CommandStatus::Applied);
+        status(history->cancelTransaction(), CommandStatus::Applied);
+        require(history->undoCount() == limit && model == last);
+        for (size_t i = 0; i < limit; ++i)
+        {
+            status(history->undo(), CommandStatus::Applied);
+        }
+        status(history->undo(), CommandStatus::NoOp);
+        require(model == 1 && !history->dirty());
+        for (size_t i = 0; i < limit; ++i)
+        {
+            status(history->redo(), CommandStatus::Applied);
+        }
+        require(model == last);
+        status(history->undo(), CommandStatus::Applied);
+        status(set(model), CommandStatus::NoOp);
+        edits->failExecute = true;
+        status(set(42), CommandStatus::Failed);
+        edits->failExecute = false;
+        require(history->redoCount() == 1);
+        status(history->beginTransaction(std::make_unique<Preview>(model, preview)), CommandStatus::NoOp);
+        status(history->updateTransaction(41), CommandStatus::Applied);
+        status(history->updateTransaction(42), CommandStatus::Applied);
+        status(history->commitTransaction(), CommandStatus::Applied);
+        require(history->undoCount() == limit && history->redoCount() == 0);
+        status(history->undo(), CommandStatus::Applied);
+        require(model == last - 1);
+        status(history->redo(), CommandStatus::Applied);
+        require(model == 42 && history->retainedBytes() == 0);
+        require(edits->estimates == 0 && preview->estimates == 0);
+    }
+}
+
 void rollingHistoryLimits()
 {
     int model = 0;
@@ -782,6 +847,7 @@ int main()
     compositeNoOpAndUndoFault();
     transactions();
     budgetsAndRelease();
+    entryOnlyHistory();
     rollingHistoryLimits();
     queueOrderingAndCompletion();
     ownerThreadAndForeignReservations();

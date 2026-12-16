@@ -77,7 +77,11 @@ endif()
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/lib/include/" DESTINATION include COMPONENT Distribution)
 install(FILES "${PRODUCT_DIR}/sdk/include/bg2e/plugin/BuildConfig.hpp"
     DESTINATION include/bg2e/plugin COMPONENT Distribution)
+install(FILES "${PRODUCT_DIR}/sdk/include/bg2e/VersionConfig.hpp"
+    DESTINATION include/bg2e COMPONENT Distribution)
 install(FILES "${PRODUCT_DIR}/sdk/bg2e-sdk.cmake"
+    "${PRODUCT_DIR}/sdk/version.json"
+    "${CMAKE_SOURCE_DIR}/cmake/Versions.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/plugins.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/PLUGINS.md"
     "${CMAKE_SOURCE_DIR}/cmake/stage_engine_runtime.cmake"

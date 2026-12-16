@@ -133,3 +133,7 @@ do that in `Application::preparePluginShutdown` while graphics are still present
 The loader trusts the programmer: missed uses may crash after the library closes.
 Follow the complete [unload sequence](unloading.md); `RefuseIfInUse` only inspects
 roots actually provided, and module leases are not an automatic lifetime census.
+
+When migrating to engine 4, refresh the SDK before rebuilding the host and
+module. Keep the generated `bg2e/VersionConfig.hpp` alongside the paired
+build profile. See [binary compatibility](Sdk.md).

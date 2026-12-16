@@ -34,12 +34,9 @@ EditNodes::EditNodes(std::shared_ptr<StageScene> stage,
     : _stage(stage), _selection(selection), _operation(operation), _destination(std::move(destination)),
       _selectInserted(selectInserted), _info{label.empty() ? "Edit scene structure" : std::move(label), "scene.structure"}
 {
+    _placement = bg2e::scene::editing::editNodes(operation, targets, _destination, replaced);
     if (operation == NodeEdit::Replace)
     {
-        if (!replaced || targets.size() != 1)
-        {
-            throw std::invalid_argument("Import replacement requires one candidate and an original branch");
-        }
         _replaced = stage->retainForCommand(replaced);
     }
     std::set<Node*> seen;
@@ -72,89 +69,28 @@ const CommandInfo& EditNodes::info() const noexcept
     return _info;
 }
 
-CommandMemory EditNodes::memory() const
+CommandResult EditNodes::publish(bool forward, bool& published)
 {
-    CommandMemory result;
-    result.localBytes = sizeof(*this) + 16384;
-    if (_operation == NodeEdit::Reparent)
-    {
-        result.localBytes += _targets.size() * (sizeof(AuthoredTransfer) +
-            sizeof(bg2e::scene::TransformComponent) + 64);
-    }
-    if (auto stage = _stage.lock())
-    {
-        result.localBytes += 4 * stage->editingStateBytes();
-    }
-    if (_replaced)
-    {
-        result.resources.push_back({_replaced, _replaced->bytes});
-        result.localBytes += _replaced->growthBytes();
-    }
-    std::set<Node*> parents;
-    for (const auto& target : _targets)
-    {
-        result.resources.push_back({target, target->bytes});
-        result.localBytes += target->growthBytes();
-        if (target->node->parent())
-        {
-            parents.insert(target->node->parent());
-        }
-    }
-    if (auto destination = _destination.lock())
-    {
-        parents.insert(destination.get());
-    }
-    for (auto* parent : parents)
-    {
-        result.localBytes += 4 * (parent->children().size() + _targets.size() + 1) * sizeof(std::weak_ptr<Node>);
-    }
-    for (const auto* state : {&_before, &_after})
-    {
-        for (const auto& entry : *state)
-        {
-            result.localBytes += entry.children.capacity() * sizeof(std::weak_ptr<Node>);
-        }
-    }
-    if (auto selection = _selection.lock())
-    {
-        result.localBytes += 4 * (selection->selectedItems().size() + selection->selectedNodes().size() + 1) *
-            (sizeof(bg2e::manipulation::SelectionItem) + sizeof(std::weak_ptr<Node>));
-    }
-    return result;
-}
-
-void EditNodes::publish(bool forward, bool& published)
-{
-    const auto& placements = forward ? _after : _before;
-    std::vector<Node::ChildList> lists;
     auto stage = _stage.lock();
-    for (const auto& placement : placements)
+    for (const auto& weak : _parents)
     {
-        auto parent = placement.parent.lock();
+        auto parent = weak.lock();
         if (!stage || !parent || !stage->contains(parent.get()))
         {
-            throw std::logic_error("Structural parent is no longer in the document");
+            return {CommandStatus::Rejected, "Structural parent is no longer in the document"};
         }
-        Node::ChildList list{parent, {}};
-        for (const auto& weak : placement.children)
-        {
-            auto child = weak.lock();
-            if (!child)
-            {
-                throw std::logic_error("A structural sibling identity expired");
-            }
-            list.children.push_back(std::move(child));
-        }
-        lists.push_back(std::move(list));
     }
-    Node::setChildLists(std::move(lists));
-    // The placement is now visible. A failed component write must run the
-    // same rollback as a failed graph or camera refresh.
-    published = true;
-    for (const auto& transfer : _transfers)
+    const auto result = !forward ? _placement->undo() :
+        _captured ? _placement->redo() : _placement->execute();
+    if (result.status == CommandStatus::Applied)
     {
-        transfer.apply(forward);
+        published = true;
+        for (const auto& transfer : _transfers)
+        {
+            transfer.apply(forward);
+        }
     }
+    return result;
 }
 
 CommandResult EditNodes::execute() noexcept
@@ -179,19 +115,25 @@ CommandResult EditNodes::execute() noexcept
         {
             return {CommandStatus::Rejected, "Reimport target or parent changed"};
         }
+        // The branch may have changed since queue admission.
+        if (_replaced)
+        {
+            _replaced->refreshResources();
+        }
+        for (const auto& target : _targets)
+        {
+            target->refreshResources();
+        }
         _transfers.clear();
         if (_operation == NodeEdit::Reparent)
         {
             _transfers.reserve(_targets.size());
         }
-        std::vector<std::shared_ptr<Node>> parents;
-        const auto remember = [&](const std::shared_ptr<Node>& parent)
+        _parents.clear();
+        if (destination)
         {
-            if (std::find(parents.begin(), parents.end(), parent) == parents.end())
-            {
-                parents.push_back(parent);
-            }
-        };
+            _parents.push_back(destination);
+        }
         for (const auto& target : _targets)
         {
             auto node = target->node;
@@ -218,7 +160,7 @@ CommandResult EditNodes::execute() noexcept
                         }
                     }
                 }
-                remember(node->parent()->shared_from_this());
+                _parents.push_back(node->parent()->shared_from_this());
             }
             if (_operation == NodeEdit::Reparent)
             {
@@ -228,68 +170,15 @@ CommandResult EditNodes::execute() noexcept
                 {
                     _transfers.emplace_back(node, *destination);
                 }
-                for (auto* ancestor = destination.get(); ancestor; ancestor = ancestor->parent())
-                {
-                    if (ancestor == node.get())
-                    {
-                        return {CommandStatus::Rejected, "Cannot reparent into the edited subtree"};
-                    }
-                }
-            }
-        }
-        if (_operation == NodeEdit::Reparent && std::all_of(_targets.begin(), _targets.end(), [&](const auto& target)
-        {
-            return target->node->parent() == destination.get();
-        }))
-        {
-            return {CommandStatus::NoOp, {}};
-        }
-        if (destination)
-        {
-            remember(destination);
-        }
-        _before.clear();
-        for (const auto& parent : parents)
-        {
-            Placement placement{parent, {}};
-            for (const auto& child : parent->children())
-            {
-                placement.children.push_back(child);
-            }
-            _before.push_back(std::move(placement));
-        }
-        _after = _before;
-        for (auto& placement : _after)
-        {
-            if (_operation == NodeEdit::Replace)
-            {
-                for (auto& child : placement.children)
-                {
-                    if (child.lock() == _replaced->node)
-                    {
-                        child = _targets.front()->node;
-                    }
-                }
-                continue;
-            }
-            std::erase_if(placement.children, [&](const auto& child)
-            {
-                return std::any_of(_targets.begin(), _targets.end(), [&](const auto& target)
-                {
-                    return child.lock() == target->node;
-                });
-            });
-            if (_operation != NodeEdit::Remove && placement.parent.lock() == destination)
-            {
-                for (const auto& target : _targets)
-                {
-                    placement.children.push_back(target->node);
-                }
             }
         }
         _beforeState = stage->editingState();
         _beforeSelection = selection->captureSelection();
-        publish(true, published);
+        const auto result = publish(true, published);
+        if (result.status != CommandStatus::Applied)
+        {
+            return result;
+        }
         stage->validateEditingGraph(false);
         stage->refreshCamera(true);
         _afterState = stage->editingState();
@@ -313,7 +202,10 @@ CommandResult EditNodes::execute() noexcept
         {
             try
             {
-                publish(false, published);
+                if (publish(false, published).status != CommandStatus::Applied)
+                {
+                    return {CommandStatus::Faulted, "Structural compensation failed"};
+                }
                 stage->restoreEditingState(_beforeState);
                 selection->restoreSelection(_beforeSelection, [stage](auto* node)
                 {
@@ -340,7 +232,11 @@ CommandResult EditNodes::restore(bool forward) noexcept
     bool published = false;
     try
     {
-        publish(forward, published);
+        const auto result = publish(forward, published);
+        if (result.status != CommandStatus::Applied)
+        {
+            return result;
+        }
         stage->validateEditingGraph(false);
         stage->restoreEditingState(forward ? _afterState : _beforeState);
         selection->restoreSelection(forward ? _afterSelection : _beforeSelection,
@@ -356,7 +252,10 @@ CommandResult EditNodes::restore(bool forward) noexcept
         {
             try
             {
-                publish(!forward, published);
+                if (publish(!forward, published).status != CommandStatus::Applied)
+                {
+                    return {CommandStatus::Faulted, "Structural compensation failed"};
+                }
                 stage->restoreEditingState(forward ? _beforeState : _afterState);
                 selection->restoreSelection(forward ? _beforeSelection : _afterSelection,
                     [stage](auto* node)

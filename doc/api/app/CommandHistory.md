@@ -57,6 +57,23 @@ also call `discardOldest` or `discardRedo` explicitly.
 must retain both the command and its resource accounting until the caller's
 safe retirement boundary, and must not re-enter history.
 
+### Entry limits without byte estimates
+
+`CommandHistory::entriesOnly(entries, preferences, release)` returns a
+`std::unique_ptr<CommandHistory>`. Creation requires a positive entry count.
+In this mode `setLimits` rejects zero entries and ignores the byte limit.
+`retainedBytes()` returns zero. The history never requests `memory()` or
+`memoryForUpdate()`. Commands validate inputs and retain resources directly.
+The release sink receives the command and empty accounting data. With the
+ordinary constructor, missing estimate overrides cause a recoverable rejection
+when the corresponding estimate is required.
+
+Composer sets `maxHistoryCommands` in `command/Dispatcher.cpp` to five.
+Choose a value from one through ten and rebuild Composer to change it.
+Each committed interaction counts once. After a successful recorded change,
+the redo branch is cleared and the oldest applied commands are evicted as
+needed. The queue's transport limits are independent.
+
 ## Queue and transaction
 
 `CommandQueue` takes a caller-owned executor. `pump()` schedules at most one

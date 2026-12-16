@@ -32,6 +32,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace bg2e::scene::editing::detail {
+struct Registration;
+}
+
 namespace bg2e {
 namespace reflection {
 
@@ -169,6 +173,8 @@ class BG2E_API TypeRegistry {
     bool validateObjectDepth(std::vector<std::string>* offenders = nullptr) const;
 
   protected:
+    friend struct scene::editing::detail::Registration;
+
     TypeRegistry() = default;
 
     struct RegisteredSubtype {

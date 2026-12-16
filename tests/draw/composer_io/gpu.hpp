@@ -19,6 +19,8 @@
 #pragma once
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/detail/EditableScene.hpp>
+#include <bg2e/scene/TransformComponent.hpp>
 #include <bg2e/draw/Drawable.hpp>
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/geo/cube.hpp>
@@ -64,7 +66,22 @@ inline void runComposerCloneProbe(Engine& engine, const std::filesystem::path& d
     root->addChild(original);
     root->addChild(copy);
     const auto path = directory / "composer-independent-clones.json";
-    db::saveScene(root.get(), engine, path);
+    db::SceneSaveReport report;
+    require(db::detail::saveEditableScene(root.get(), engine, path, report), "Editable scene export failed");
+    const auto previous = db::readSceneDocument(path)->serialize();
+    class InvalidRecord final : public scene::TransformComponent {
+      public:
+        std::shared_ptr<json::JsonNode> serializeReferences(const std::filesystem::path&) override
+        {
+            return json::JSON(json::JsonObject{{"type", json::JSON("WrongType")}});
+        }
+    };
+    auto invalid = std::make_shared<scene::Node>("Broken child");
+    invalid->addComponent(new InvalidRecord());
+    root->addChild(invalid);
+    require(!db::detail::saveEditableScene(root.get(), engine, path, report) &&
+        report.error.find("Broken child/Transform") != std::string::npos &&
+        db::readSceneDocument(path)->serialize() == previous, "Invalid record replaced the saved scene");
     auto loaded = db::loadScene(path, engine);
     auto first = loaded->rootNode()->children().at(0)->children().at(0)->drawable()->drawable();
     auto second = loaded->rootNode()->children().at(0)->children().at(1)->drawable()->drawable();

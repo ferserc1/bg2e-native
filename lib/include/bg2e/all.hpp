@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <bg2e/version.hpp>
 #include <bg2e/app/all.hpp>
 #include <bg2e/base/all.hpp>
 #include <bg2e/bake/all.hpp>

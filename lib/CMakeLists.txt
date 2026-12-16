@@ -54,9 +54,6 @@ add_custom_target(bg2e_git_commit
 )
 add_dependencies(${BG2E_TARGET_NAME} bg2e_git_commit)
 target_compile_definitions(${BG2E_TARGET_NAME} PRIVATE
-    "BG2E_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}"
-    "BG2E_VERSION_MINOR=${PROJECT_VERSION_MINOR}"
-    "BG2E_VERSION_PATCH=${PROJECT_VERSION_PATCH}"
     "BG2E_BUILD_TYPE=\"$<IF:$<CONFIG:Debug>,debug,release>\""
 )
 target_include_directories(${BG2E_TARGET_NAME} PRIVATE

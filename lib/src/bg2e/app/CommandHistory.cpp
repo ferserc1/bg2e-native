@@ -79,6 +79,7 @@ struct CommandHistory::Impl {
 
     using Entries = std::list<std::unique_ptr<Entry>>;
     CommandHistoryLimits limits;
+    bool measureBytes = true;
     CommandPreferenceResolver preferences;
     std::shared_ptr<CommandReleaseSink> release;
     std::thread::id thread = std::this_thread::get_id();
@@ -180,10 +181,17 @@ struct CommandHistory::Impl {
     {
         while (!entries.empty())
         {
-            const auto used = bytes(true);
-            if (used && *used <= limits.bytes && entries.size() <= limits.entries)
+            if (entries.size() <= limits.entries)
             {
-                break;
+                if (!measureBytes)
+                {
+                    break;
+                }
+                const auto used = bytes(true);
+                if (used && *used <= limits.bytes)
+                {
+                    break;
+                }
             }
             if (cursor > 0)
             {
@@ -201,6 +209,10 @@ struct CommandHistory::Impl {
 
     bool refreshMemory(Entry& entry) noexcept
     {
+        if (!measureBytes)
+        {
+            return true;
+        }
         try
         {
             auto estimate = entry.command->memory();
@@ -316,6 +328,19 @@ CommandHistory::CommandHistory(CommandHistoryLimits limits, CommandPreferenceRes
     _impl->release = std::move(release);
 }
 
+std::unique_ptr<CommandHistory> CommandHistory::entriesOnly(size_t entries,
+    CommandPreferenceResolver preferences, std::shared_ptr<CommandReleaseSink> release)
+{
+    if (!entries)
+    {
+        throw std::invalid_argument("Entries-only history requires a positive limit");
+    }
+    auto history = std::make_unique<CommandHistory>(CommandHistoryLimits{entries},
+        std::move(preferences), std::move(release));
+    history->_impl->measureBytes = false;
+    return history;
+}
+
 CommandHistory::~CommandHistory()
 {
     // Destruction is an owner-safe boundary, just like explicit shutdown.
@@ -393,7 +418,10 @@ CommandAdmission CommandHistory::prepare(std::unique_ptr<Command> command, Comma
             return {{CommandStatus::Rejected, "Document identity exhausted"}, {}};
         }
         entry->after = core.nextState++;
-        entry->memory = entry->command->memory();
+        if (core.measureBytes)
+        {
+            entry->memory = entry->command->memory();
+        }
         auto pending = std::make_unique<CommandReservation::Impl>();
         pending->owner = _impl;
         pending->entries.push_back(std::move(entry));
@@ -401,7 +429,7 @@ CommandAdmission CommandHistory::prepare(std::unique_ptr<Command> command, Comma
         core.live.push_back(&stored);
         stored.registration = std::prev(core.live.end());
         stored.registered = true;
-        if (!core.bytes())
+        if (core.measureBytes && !core.bytes())
         {
             return {invalidMemory, {}};
         }
@@ -584,12 +612,16 @@ CommandResult CommandHistory::updateTransaction(const std::any& value)
     auto& transaction = static_cast<CommandTransaction&>(*entry.command);
     try
     {
-        auto estimate = transaction.memoryForUpdate(value);
-        std::swap(entry.memory, estimate);
-        if (!core.bytes())
+        CommandMemory estimate;
+        if (core.measureBytes)
         {
+            estimate = transaction.memoryForUpdate(value);
             std::swap(entry.memory, estimate);
-            return invalidMemory;
+            if (!core.bytes())
+            {
+                std::swap(entry.memory, estimate);
+                return invalidMemory;
+            }
         }
         entry.state = CommandState::Executing;
         auto result = transaction.update(value);
@@ -600,7 +632,7 @@ CommandResult CommandHistory::updateTransaction(const std::any& value)
         else
         {
             entry.state = CommandState::Applied;
-            if (!result.accepted())
+            if (core.measureBytes && !result.accepted())
             {
                 std::swap(entry.memory, estimate);
             }
@@ -822,7 +854,7 @@ size_t CommandHistory::redoCount() const
 size_t CommandHistory::retainedBytes() const
 {
     _impl->checkThread();
-    return _impl->bytes().value_or(std::numeric_limits<size_t>::max());
+    return _impl->measureBytes ? _impl->bytes().value_or(std::numeric_limits<size_t>::max()) : 0;
 }
 
 size_t CommandHistory::retainedEntries() const
@@ -868,6 +900,10 @@ CommandResult CommandHistory::setLimits(CommandHistoryLimits limits)
         return core.fault ? broken : blocked;
     }
     BusyGuard guard(core.busy);
+    if (!core.measureBytes && !limits.entries)
+    {
+        return {CommandStatus::Rejected, "Entries-only history requires a positive limit"};
+    }
     core.limits = limits;
     core.trim();
     return {};

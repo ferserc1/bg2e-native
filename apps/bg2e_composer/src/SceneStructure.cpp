@@ -22,7 +22,7 @@
 
 #include <bg2e/scene/CharacterControllerComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
-#include <bg2e/scene/ComponentFactoryRegistry.hpp>
+#include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <iterator>
@@ -107,7 +107,7 @@ void AppDelegate::duplicateSelection()
                 throw std::invalid_argument("Select child branches to duplicate");
             }
             command::requireSupportedTree(original);
-            auto copy = original->clone();
+            auto copy = bg2e::scene::editing::cloneBranch(*original);
             try
             {
                 copy->setName(original->name() + " copy");
@@ -262,7 +262,7 @@ void AppDelegate::editComponent(std::weak_ptr<bg2e::scene::Node> node,
         }
         if (replacement)
         {
-            if (!command::supportedComponent(*replacement) || replacement->ownerNode())
+            if (!bg2e::scene::editing::supportsComponent(*replacement) || replacement->ownerNode())
             {
                 throw std::invalid_argument("Component replacement requires a supported detached instance");
             }
@@ -295,7 +295,7 @@ void AppDelegate::editComponent(std::weak_ptr<bg2e::scene::Node> node,
                 throw std::invalid_argument("Replacement resources are already retained by history");
             }
             replacement->loadResources(*_engine);
-            lease->refreshBudget();
+            lease->refreshResources();
         }
         return std::make_unique<command::component::EditMembership>(_stage, _selection, node, old, replacement);
     });
@@ -317,16 +317,7 @@ void AppDelegate::addSceneComponent(std::weak_ptr<bg2e::scene::Node> node, const
     // For example, Text explains a Drawable overlap in its own inspector UI.
     queueSceneCommand([this, node, typeName]() -> std::unique_ptr<bg2e::app::Command>
     {
-        auto& registry = bg2e::scene::ComponentFactoryRegistry::get();
-        if (registry.owner(typeName) != 0)
-        {
-            throw std::invalid_argument("Plugin components need a retained-resource restoration adapter");
-        }
-        auto component = std::shared_ptr<bg2e::scene::Component>(registry.createDefault(typeName));
-        if (!component || !command::supportedComponent(*component) || component->typeName() != typeName || component->ownerNode())
-        {
-            throw std::invalid_argument("The component needs a supported reversible editor adapter");
-        }
+        auto component = bg2e::scene::editing::createComponent(typeName);
         if (auto instance = std::dynamic_pointer_cast<bg2e::scene::DrawableInstanceComponent>(component);
             instance && !instance->resourceHandle().valid())
         {
@@ -343,7 +334,7 @@ void AppDelegate::addSceneComponent(std::weak_ptr<bg2e::scene::Node> node, const
         }
         auto lease = _stage->retainForCommand(component);
         component->loadResources(*_engine);
-        lease->refreshBudget();
+        lease->refreshResources();
         return std::make_unique<command::component::EditMembership>(_stage, _selection, node, nullptr, component);
     });
 }

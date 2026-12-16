@@ -30,7 +30,6 @@ enum class Operation { ZUpToYUp, Center, PutOnFloor, CentimetersToMeters, Meters
 class GeometryEdit : public bg2e::app::Command {
   public:
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;
@@ -45,7 +44,6 @@ class GeometryEdit : public bg2e::app::Command {
   private:
     struct Group {
         std::weak_ptr<Mesh> mesh;
-        size_t capacityBound = 0;
         std::shared_ptr<const Mesh> before, after;
     };
     struct Target {

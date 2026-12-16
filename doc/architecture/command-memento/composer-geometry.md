@@ -38,15 +38,9 @@ document remain responsible for their own synchronization and rebuilds.
 
 ## Memory and retirement
 
-Admission reserves both CPU snapshots, conservative CPU/raster/upload overhead,
-and the actual retained BLAS and scratch allocation sizes of the two versions.
-Preparing candidates requires temporary allocation before admission. History
-retention limits never reject a geometry edit: successful publication evicts
-oldest entries, and a command exceeding the budget is not retained for undo.
-
-Native resource identities are registered with the deferred release ledger even
-when their bytes are already reserved locally. Eviction and redo-tail discard
-therefore request a GPU drain before destroying command-owned native versions.
+The command owns both CPU snapshots and prepared geometry. Composer limits
+the number of recorded commands independently of their size. Eviction and
+redo-tail discard schedule a GPU drain before command destruction.
 Each version retains raster buffers alongside its dependent BLAS. Renderer
 acceleration keys distinguish native mesh and BLAS identities/generations, so a
 geometry exchange selects a compatible TLAS generation on the next extraction.

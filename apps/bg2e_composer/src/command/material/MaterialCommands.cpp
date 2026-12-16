@@ -22,7 +22,6 @@
 #include <bg2e/gpu/Common.hpp>
 #include <bg2e/draw/ShaderData.hpp>
 #include <algorithm>
-#include <limits>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -127,40 +126,14 @@ void preserveLockedSources(draw::MaterialBase& candidate, Attributes& definition
     }
 }
 
-size_t add(size_t a, size_t b)
+void validateDefinition(const Attributes& attributes)
 {
-    if (b > std::numeric_limits<size_t>::max() - a)
-    {
-        throw std::length_error("Material history memory overflow");
-    }
-    return a + b;
-}
-
-size_t multiply(size_t a, size_t b)
-{
-    if (a && b > std::numeric_limits<size_t>::max() / a)
-    {
-        throw std::length_error("Material history memory overflow");
-    }
-    return a * b;
-}
-
-void accountDefinition(app::CommandMemory& memory, const Attributes& attributes)
-{
-    using Getter = std::shared_ptr<base::Texture> (Attributes::*)() const;
-    const std::array<Getter, 6> getters{&Attributes::albedoTexture, &Attributes::metalnessTexture,
-        &Attributes::roughnessTexture, &Attributes::normalTexture, &Attributes::aoTexture, &Attributes::lightEmissionTexture};
     for (auto getter : getters)
     {
         auto settings = (attributes.*getter)();
         if (!settings)
         {
             continue;
-        }
-        memory.localBytes = add(memory.localBytes, 1024 + settings->imageFilePath().capacity());
-        if (settings->sourceOwner())
-        {
-            memory.resources.push_back({settings->sourceOwner(), settings->sourceBytes()});
         }
         if (settings->type() == base::Texture::TypeProcedural)
         {
@@ -169,54 +142,19 @@ void accountDefinition(app::CommandMemory& memory, const Attributes& attributes)
             {
                 throw std::invalid_argument("Missing retained procedural source");
             }
-            memory.localBytes = add(memory.localBytes,
-                multiply(multiply(generator->width(), generator->height()), generator->bytesPerPixel()));
         }
     }
 }
 
-void account(app::CommandMemory& memory, const std::shared_ptr<draw::MaterialBase>& material)
+void validateMaterial(const std::shared_ptr<draw::MaterialBase>& material)
 {
-    accountDefinition(memory, material->materialAttributes());
-    memory.localBytes = add(memory.localBytes, 65536 + material->materialAttributes().name().capacity() +
-        material->materialAttributes().groupName().capacity());
+    validateDefinition(material->materialAttributes());
     for (unsigned i = 0; i < 6; ++i)
     {
         auto texture = material->texture(static_cast<draw::TextureSlot>(i));
         if (!texture || !texture->image())
         {
             throw std::invalid_argument("Material history requires realized texture bindings");
-        }
-        if (texture->base()->sourceOwner())
-        {
-            memory.resources.push_back({texture->base()->sourceOwner(), texture->base()->sourceBytes()});
-        }
-        auto image = texture->imageResource();
-        auto texelBytes = gpu::pixelFormatBytes(image->pixelFormat());
-        if (!texelBytes)
-        {
-            throw std::invalid_argument("Unsupported retained material image format");
-        }
-        size_t bytes = 0;
-        auto width = image->width(), height = image->height();
-        for (uint32_t level = 0; level < image->mipLevels(); ++level)
-        {
-            bytes = add(bytes, multiply(multiply(width, height), texelBytes));
-            width = std::max(1u, width / 2);
-            height = std::max(1u, height / 2);
-        }
-        memory.resources.push_back({image, multiply(bytes, image->arrayLayers())});
-        // Wrapper, sampler and retained decoded/procedural source. Deliberately
-        // conservative; image tickets separately deduplicate native image data.
-        const bool retainedPixels = texture->base()->type() == base::Texture::TypeProcedural ||
-            texture->base()->imageFilePath().empty();
-        const size_t source = retainedPixels ? multiply(multiply(image->width(), image->height()), 32) : 0;
-        memory.resources.push_back({texture, add(65536 + texture->base()->imageFilePath().capacity(), source)});
-        // Editable procedural settings are copied per command, independently of
-        // the shared native image ticket. Do not deduplicate their CPU budget.
-        if (texture->base()->type() == base::Texture::TypeProcedural)
-        {
-            memory.localBytes = add(memory.localBytes, source);
         }
     }
 }
@@ -333,7 +271,6 @@ EditMaterials::EditMaterials(std::weak_ptr<StageScene> stage, const bg2e::ui::Ma
     }
     std::set<std::pair<bg2e::scene::DrawableRenderComponent*, uint32_t>> seen;
     std::set<bg2e::draw::MaterialBase*> owners;
-    _memory.localBytes = sizeof(*this) + targets.selection.size() * sizeof(Target) * 2;
     for (const auto& item : targets.selection)
     {
         auto node = item.node.lock();
@@ -399,10 +336,10 @@ EditMaterials::EditMaterials(std::weak_ptr<StageScene> stage, const bg2e::ui::Ma
         target.definition.setName(authoredMaterial(item).name());
         target.definition.setGroupName(authoredMaterial(item).groupName());
         target.definition.setVisible(authoredMaterial(item).visible());
-        accountDefinition(_memory, authoredMaterial(target.item));
-        accountDefinition(_memory, target.definition);
-        account(_memory, live);
-        account(_memory, target.alternate);
+        validateDefinition(authoredMaterial(target.item));
+        validateDefinition(target.definition);
+        validateMaterial(live);
+        validateMaterial(target.alternate);
         target.dependencies = retainMaterialDependencies(target.item, live->materialAttributes(),
             target.alternate->materialAttributes(), target.definition);
         _targets.push_back(std::move(target));
@@ -420,7 +357,6 @@ EditMaterials::EditMaterials(std::weak_ptr<StageScene> stage, const std::vector<
     }
     _info.name = "Apply prepared lightmaps";
     std::set<bg2e::draw::MaterialBase*> seen;
-    _memory.localBytes = sizeof(*this) + prepared.size() * sizeof(Target) * 2 + 65536;
     for (const auto& value : prepared)
     {
         auto node = value.target.node.lock();
@@ -451,10 +387,10 @@ EditMaterials::EditMaterials(std::weak_ptr<StageScene> stage, const std::vector<
         target.definition = bg2e::draw::cloneMaterialAttributes(value.definition);
         preserveLockedSources(*target.alternate, target.definition, *live, authoredMaterial(value.target));
         (void)bg2e::draw::packMaterial(*target.alternate);
-        accountDefinition(_memory, authoredMaterial(target.item));
-        accountDefinition(_memory, target.definition);
-        account(_memory, live);
-        account(_memory, target.alternate);
+        validateDefinition(authoredMaterial(target.item));
+        validateDefinition(target.definition);
+        validateMaterial(live);
+        validateMaterial(target.alternate);
         target.dependencies = retainMaterialDependencies(target.item, live->materialAttributes(),
             target.alternate->materialAttributes(), target.definition);
         _targets.push_back(std::move(target));
@@ -466,11 +402,6 @@ EditMaterials::EditMaterials(std::weak_ptr<StageScene> stage, const std::vector<
 const bg2e::app::CommandInfo& EditMaterials::info() const noexcept
 {
     return _info;
-}
-
-bg2e::app::CommandMemory EditMaterials::memory() const
-{
-    return _memory;
 }
 
 bg2e::app::CommandResult EditMaterials::execute() noexcept

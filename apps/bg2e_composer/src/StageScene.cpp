@@ -23,6 +23,7 @@
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/detail/EditableScene.hpp>
 #include <bg2e/app/MessageBox.hpp>
 #include <bg2e/db/scene_path.hpp>
 #include <bg2e/db/scene_save_dialog.hpp>
@@ -39,6 +40,7 @@
 #include <bg2e/geo/torus.hpp>
 #include <bg2e/math/projections.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
+#include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
@@ -688,8 +690,20 @@ std::shared_ptr<bg2e::scene::Node> StageScene::prepareScene(const std::filesyste
     std::shared_ptr<bg2e::draw::DrawableCache> cache)
 {
     // CPU schema parsing may already have completed on the import worker.
-    auto loaded = schema ? bg2e::scene::Scene::deserialize(schema, path.parent_path()) :
-        bg2e::db::loadScene(path, progress);
+    const bool reportParsing = !schema && bool(progress);
+    if (!schema)
+    {
+        schema = bg2e::db::readSceneDocument(path);
+    }
+    auto nodes = bg2e::json::ObjectReader(schema).getArray("scene");
+    if (!nodes)
+    {
+        throw std::invalid_argument("Scene representation requires a scene array");
+    }
+    bg2e::scene::SceneLoadProgress parsing;
+    parsing.total = bg2e::db::detail::checkEditableNodes(*nodes);
+    parsing.callback = progress;
+    auto loaded = bg2e::scene::Scene::deserialize(schema, path.parent_path(), reportParsing ? &parsing : nullptr);
     if (!loaded || !loaded->rootNode())
     {
         throw std::invalid_argument("The file does not contain a scene");
@@ -901,9 +915,7 @@ void StageScene::refreshCamera(bool preserveControllers)
             {
                 if (auto controller = node->getComponent<bg2e::scene::OrbitCameraComponent>())
                 {
-                    auto fresh = controller->clone();
-                    fresh->setPriority(controller->priority());
-                    fresh->setIgnoreSerialization(controller->ignoreSerialization());
+                    auto fresh = bg2e::scene::editing::cloneComponent(*controller);
                     node->removeComponent(controller->shared_from_this());
                     node->addComponent(fresh);
                 }
@@ -987,25 +999,6 @@ void StageScene::restoreEditingState(const EditingState& state)
     {
         _scene->updateEnvironment();
     }
-}
-
-
-size_t StageScene::editingStateBytes() const
-{
-    size_t bytes = sizeof(EditingState);
-    // Upper bound for environment-map nodes/keys in both before and after.
-    std::function<void(const std::shared_ptr<bg2e::scene::Node>&)> count;
-    count = [&](const auto& node)
-    {
-        bytes += sizeof(std::pair<const std::string, std::weak_ptr<bg2e::scene::EnvironmentComponent>>);
-        bytes += node->identifier().capacity() + 4 * sizeof(void*);
-        for (const auto& child : node->children())
-        {
-            count(child);
-        }
-    };
-    count(_document.root);
-    return bytes;
 }
 
 
@@ -1185,7 +1178,7 @@ try
         warnings.push_back(std::string("Scene update failed before save: ") + error.what());
     }
     bg2e::db::SceneSaveReport report;
-    if (!bg2e::db::saveScene(_document.root.get(), *_engine, committedPath, nullptr, report))
+    if (!bg2e::db::detail::saveEditableScene(_document.root.get(), *_engine, committedPath, report))
     {
         throw std::runtime_error(report.error);
     }

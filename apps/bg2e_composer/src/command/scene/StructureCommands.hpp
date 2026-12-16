@@ -20,11 +20,12 @@
 
 #include "../../StageScene.hpp"
 #include "../../DomainTransfer.hpp"
+#include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/manipulation/SelectionManager.hpp>
 
 namespace bg2e_composer::command::scene {
 
-enum class NodeEdit { Insert, Remove, Reparent, Replace };
+using bg2e::scene::editing::NodeEdit;
 
 class EditNodes final : public bg2e::app::Command {
   public:
@@ -35,23 +36,19 @@ class EditNodes final : public bg2e::app::Command {
         std::shared_ptr<bg2e::scene::Node> replaced = {}, bool selectInserted = false);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;
 
   private:
-    struct Placement {
-        std::weak_ptr<bg2e::scene::Node> parent;
-        std::vector<std::weak_ptr<bg2e::scene::Node>> children;
-    };
     std::weak_ptr<StageScene> _stage;
     std::weak_ptr<bg2e::manipulation::SelectionManager> _selection;
     NodeEdit _operation;
     std::weak_ptr<bg2e::scene::Node> _destination;
     std::vector<std::shared_ptr<command::SceneRetention>> _targets;
     std::shared_ptr<command::SceneRetention> _replaced;
-    std::vector<Placement> _before, _after;
+    std::unique_ptr<bg2e::app::Command> _placement;
+    std::vector<std::weak_ptr<bg2e::scene::Node>> _parents;
     std::vector<AuthoredTransfer> _transfers;
     StageScene::EditingState _beforeState, _afterState;
     bg2e::manipulation::SelectionState _beforeSelection, _afterSelection;
@@ -59,7 +56,7 @@ class EditNodes final : public bg2e::app::Command {
     bool _selectInserted = false;
     bg2e::app::CommandInfo _info;
 
-    void publish(bool forward, bool& published);
+    bg2e::app::CommandResult publish(bool forward, bool& published);
     bg2e::app::CommandResult restore(bool forward) noexcept;
 };
 

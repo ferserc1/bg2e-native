@@ -20,7 +20,6 @@
 
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -37,11 +36,6 @@ SetSceneChoice::SetSceneChoice(std::weak_ptr<bg2e::scene::Node> root,
 const CommandInfo& SetSceneChoice::info() const noexcept
 {
     return _info;
-}
-
-CommandMemory SetSceneChoice::memory() const
-{
-    return {sizeof(*this) + _info.name.capacity() + _info.category.capacity(), {}};
 }
 
 CommandResult SetSceneChoice::apply(const Selection& selection, bool capture) noexcept
@@ -138,13 +132,6 @@ const CommandInfo& RenameNode::info() const noexcept
     return _info;
 }
 
-CommandMemory RenameNode::memory() const
-{
-    const auto node = _target.lock();
-    const auto beforeBytes = node ? node->name().capacity() : _before.capacity();
-    return {sizeof(*this) + std::max(beforeBytes, _before.capacity()) + _after.capacity(), {}};
-}
-
 CommandResult RenameNode::execute() noexcept
 {
     auto node = _target.lock();
@@ -207,17 +194,6 @@ SetNodeEnabled::SetNodeEnabled(std::weak_ptr<StageScene> stage,
 const CommandInfo& SetNodeEnabled::info() const noexcept
 {
     return _info;
-}
-
-CommandMemory SetNodeEnabled::memory() const
-{
-    auto stage = _stage.lock();
-    const auto bytes = stage ? stage->editingStateBytes() : 0;
-    if (bytes > (std::numeric_limits<size_t>::max() - sizeof(*this)) / 4)
-    {
-        throw std::length_error("Enabled-state snapshot size overflow");
-    }
-    return {sizeof(*this) + 4 * bytes, {}};
 }
 
 CommandResult SetNodeEnabled::execute() noexcept

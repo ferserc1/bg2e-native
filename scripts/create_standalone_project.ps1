@@ -96,7 +96,7 @@ if (-not (Test-Path "$ScriptDir\templates\main.cpp")) {
 }
 
 $SdkProfile = "$RepoRoot\bin\windows\sdk"
-foreach ($SdkFile in @('include\bg2e\plugin\BuildConfig.hpp', 'bg2e-sdk.cmake')) {
+foreach ($SdkFile in @('include\bg2e\plugin\BuildConfig.hpp', 'bg2e-sdk.cmake', 'include\bg2e\VersionConfig.hpp', 'version.json')) {
     if (-not (Test-Path "$SdkProfile\$SdkFile" -PathType Leaf)) {
         throw "Missing paired plugin SDK file: $SdkFile. Rebuild the engine SDK first."
     }
@@ -154,8 +154,11 @@ Copy-Item "$RepoRoot\lib\third_party\jolt\LICENSE" "$TargetPath\licenses\jolt\" 
 New-Item -ItemType Directory -Path "$TargetPath\doc\api\plugin" -Force | Out-Null
 Copy-Item "$RepoRoot\doc\api\plugin\unloading.md" "$TargetPath\doc\api\plugin\" -Force
 Copy-Item "$RepoRoot\cmake\stage_engine_runtime.cmake" "$TargetPath\cmake\" -Force
+Copy-Item "$RepoRoot\cmake\Versions.cmake" "$TargetPath\cmake\" -Force
 Copy-Item "$SdkProfile\bg2e-sdk.cmake" "$TargetPath\cmake\" -Force
+Copy-Item "$SdkProfile\version.json" "$TargetPath\cmake\" -Force
 Copy-Item "$SdkProfile\include\bg2e\plugin\BuildConfig.hpp" "$TargetPath\include\bg2e\plugin\" -Force
+Copy-Item "$SdkProfile\include\bg2e\VersionConfig.hpp" "$TargetPath\include\bg2e\" -Force
 Copy-Item "$ScriptDir\templates\ApplicationPlugin.cpp" "$TargetPath\plugin\src\" -Force
 Copy-Item "$ScriptDir\templates\PLUGIN_README.md" "$TargetPath\plugin\README.md" -Force
 

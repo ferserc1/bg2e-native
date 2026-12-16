@@ -50,8 +50,8 @@ throwing/thread contracts documented on their class pages.
 | `QueryPluginApi`, `CreatePlugin` | `plugin/Sdk.hpp` | C-bootstrap function pointer types used by the loader. |
 | `engineSdk()` | `plugin/Sdk.hpp` | Engine-owned immutable descriptor fingerprint for diagnostics. |
 | `sharedEngineIdentity()` | `plugin/Sdk.hpp` | Identity address of the resolved shared engine instance. |
-| `BG2E_PLUGIN_CONTRACT_VERSION` | `plugin/Sdk.hpp` | Descriptor contract version, currently 1. |
-| `BG2E_SDK_VERSION`, `BG2E_SDK_ABI_ID` | `plugin/Sdk.hpp` | SDK release and C++ ABI identities. |
+| `BG2E_PLUGIN_CONTRACT_VERSION` | `plugin/Sdk.hpp` | Unsigned plugin API major from generated `VersionConfig.hpp`, currently 1. |
+| `BG2E_SDK_VERSION`, `BG2E_SDK_ABI_ID` | `plugin/Sdk.hpp` | Exact generated SDK release string and independent C++ ABI identity. |
 | `BG2E_SDK_BUILD_ABI` | Generated `plugin/BuildConfig.hpp` | Additional ABI-option digest; source fallback supports custom SDK builds. |
 | `BG2E_PLUGIN_EXPORT`, `BG2E_PLUGIN_CALL` | `plugin/Sdk.hpp` | Plugin visibility and bootstrap calling convention, independent of engine exports. |
 | `BG2E_PLUGIN_BUILD` | CMake target definition | Windows engine-import selection for plugin targets. |

@@ -22,7 +22,10 @@
 #include <bg2e/reflection/Registry.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 
+#include <memory>
 #include <optional>
+#include <stdexcept>
+#include <typeinfo>
 #include <utility>
 
 namespace bg2e::plugin {
@@ -46,6 +49,22 @@ public:
         {
             return new T();
         }, std::move(metadata));
+    }
+
+    // Writable settings must be reversible and free of gameplay side effects.
+    // The component retains responsibility for cloning and scene persistence.
+    template <typename T>
+    Result registerEditableComponent(reflection::TypeInfo metadata)
+    {
+        return registerType(T::staticTypeName(), []
+        {
+            std::unique_ptr<scene::Component> instance = std::make_unique<T>();
+            if (instance->ownerNode() || instance->typeName() != T::staticTypeName())
+            {
+                throw std::logic_error(std::string("Invalid editable component factory for ") + T::staticTypeName());
+            }
+            return instance.release();
+        }, std::move(metadata), &typeid(T));
     }
 
     Result registerReflection(reflection::TypeInfo metadata);
@@ -75,6 +94,9 @@ private:
     ComponentRegistrar(ModuleHandle module, LoadReport& report,
         std::vector<std::function<void()>>& stopCallbacks,
         std::vector<std::string>& componentTypes);
+    Result registerType(const std::string& type,
+        scene::ComponentFactoryRegistry::DefaultCreator factory,
+        std::optional<reflection::TypeInfo> metadata, const std::type_info* concreteType);
     Result record(const std::string& type, Result result);
     ModuleHandle _module;
     LoadReport& _report;

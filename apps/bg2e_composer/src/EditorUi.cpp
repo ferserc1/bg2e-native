@@ -44,6 +44,7 @@ EditorUi::EditorUi(const std::shared_ptr<AppDelegate>& delegate)
       _scene(std::make_shared<workspaces::scene::SceneWorkspace>(delegate, _settings)),
       _library(std::make_shared<workspaces::library::LibraryWorkspace>(delegate, _scene->libraryState()))
 {
+    registerProjectTools(_scene->_projectTools);
     _workspaces.registerWorkspace(workspaces::SceneSlot, _scene->layout());
     _workspaces.registerWorkspace(workspaces::GeometryBuilderSlot, _volume);
     _workspaces.registerWorkspace(workspaces::LibrarySlot, _library->layout());

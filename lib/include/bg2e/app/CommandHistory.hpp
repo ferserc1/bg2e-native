@@ -77,6 +77,11 @@ class BG2E_API CommandHistory {
     CommandHistory(const CommandHistory&) = delete;
     CommandHistory& operator=(const CommandHistory&) = delete;
 
+    // Positive entry limit. Never requests estimates. setLimits ignores bytes
+    // and retainedBytes returns zero for the lifetime of this history.
+    static std::unique_ptr<CommandHistory> entriesOnly(size_t entries,
+        CommandPreferenceResolver preferences, std::shared_ptr<CommandReleaseSink> release);
+
     CommandAdmission prepare(std::unique_ptr<Command> command, CommandContext context = {});
     CommandResult execute(std::unique_ptr<CommandReservation> reservation);
     CommandResult execute(std::unique_ptr<Command> command, CommandContext context = {});

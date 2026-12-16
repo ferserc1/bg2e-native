@@ -43,7 +43,6 @@ class EditMaterials final : public bg2e::app::Command {
         std::function<bool()> sourceValid);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;
@@ -61,7 +60,6 @@ class EditMaterials final : public bg2e::app::Command {
     };
     std::weak_ptr<StageScene> _stage;
     std::vector<Target> _targets;
-    bg2e::app::CommandMemory _memory;
     std::function<bool()> _sourceValid;
     bool _applied = false;
     bool _effective = false;

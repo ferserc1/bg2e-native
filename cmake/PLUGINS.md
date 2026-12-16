@@ -79,8 +79,8 @@ responsibility; the engine deployment helper handles engine dependencies.
 ## Engine SDK identity
 
 `bg2e_configure_plugin_sdk(engine_target)` is used when creating the source-built
-shared engine. It emits `PRODUCT_DIR/sdk/include/bg2e/plugin/BuildConfig.hpp` and
-`PRODUCT_DIR/sdk/bg2e-sdk.cmake`. The generated include root precedes source headers
+shared engine. Under `PRODUCT_DIR/sdk` it emits `include/bg2e/plugin/BuildConfig.hpp`,
+`include/bg2e/VersionConfig.hpp`, `version.json` and `bg2e-sdk.cmake`. The generated include root precedes source headers
 for the engine and its consumers. `BG2E_PLUGIN_ABI_OPTIONS` is an optional CMake
 list of additional ABI-sensitive compiler switches applied publicly to the engine
 and therefore inherited by applications/plugins. Its digest enters the SDK ABI

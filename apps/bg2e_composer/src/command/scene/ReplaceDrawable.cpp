@@ -100,74 +100,6 @@ const CommandInfo& ReplaceDrawable::info() const noexcept
     return _info;
 }
 
-
-CommandMemory ReplaceDrawable::memory() const
-{
-    CommandMemory result{sizeof(*this) + 65536, {}};
-    // Geometry tickets are per retained realization, never per instance.
-    for (const auto& resource : {_before, _after})
-    {
-        const auto mesh = resource->mesh();
-        const auto bytes = mesh->vertices.capacity() * sizeof(bg2e::geo::VertexPNUUT) +
-            mesh->indices.capacity() * sizeof(uint32_t) + mesh->submeshes.capacity() * sizeof(bg2e::geo::Submesh);
-        result.resources.push_back({mesh, bytes});
-        result.resources.push_back({resource->drawMesh(), bytes * 2 + 65536});
-        for (const auto& blas : resource->rayTracingMeshes())
-        {
-            result.resources.push_back({blas, blas->retainedBytes() + 65536});
-        }
-        for (uint32_t sub = 0; sub < resource->submeshesCount(); ++sub)
-        {
-            result.localBytes += 131072 + resource->submeshName(sub).capacity() + resource->submeshGroupName(sub).capacity();
-            auto material = resource->drawMaterial(sub);
-            for (uint32_t slot = 0; slot < 6; ++slot)
-            {
-                const auto texture = material->texture(static_cast<bg2e::draw::TextureSlot>(slot));
-                const auto image = texture ? texture->imageResource() : nullptr;
-                if (texture && texture->base()->sourceOwner())
-                {
-                    result.resources.push_back({texture->base()->sourceOwner(), texture->base()->sourceBytes()});
-                }
-                if (texture && texture->base()->type() == bg2e::base::Texture::TypeProcedural)
-                {
-                    const auto* source = texture->base()->proceduralTextureGenerator();
-                    if (source)
-                    {
-                        result.localBytes += 3 * size_t(source->width()) * source->height() * source->bytesPerPixel();
-                    }
-                }
-                if (image)
-                {
-                    const auto bytes = size_t(image->width()) * image->height() * image->arrayLayers() *
-                        bg2e::gpu::pixelFormatBytes(image->pixelFormat()) * 2;
-                    result.resources.push_back({image, bytes});
-                }
-            }
-        }
-    }
-    for (const auto& item : _instances)
-    {
-        for (const auto& state : {item.before, item.after})
-        {
-            result.resources.push_back({state, state->bytes});
-            result.localBytes += state->growthBytes();
-        }
-        result.localBytes += 4 * (item.beforeComponents.capacity() + item.afterComponents.capacity()) * sizeof(std::shared_ptr<bg2e::scene::Component>);
-    }
-    for (const auto* state : {&_selectionBefore, &_selectionAfter})
-    {
-        result.localBytes += 4 * (state->items.capacity() * sizeof(bg2e::manipulation::SelectionItem) +
-            state->nodes.capacity() * sizeof(std::weak_ptr<bg2e::scene::Node>));
-    }
-    if (const auto selection = _selection.lock())
-    {
-        result.localBytes += 4 * (selection->selectedItems().size() + selection->selectedNodes().size()) *
-            (sizeof(bg2e::manipulation::SelectionItem) + sizeof(std::weak_ptr<bg2e::scene::Node>));
-    }
-    return result;
-}
-
-
 CommandResult ReplaceDrawable::execute() noexcept
 {
     return apply(true);
@@ -209,6 +141,8 @@ CommandResult ReplaceDrawable::apply(bool forward) noexcept
         for (const auto& item : _instances)
         {
             const auto node = item.node.lock();
+            item.before->refreshResources();
+            item.after->refreshResources();
             const auto& components = forward ? item.beforeComponents : item.afterComponents;
             if (!node || !stage->contains(node.get()) || node->orderedComponents() != components)
             {

@@ -10,7 +10,7 @@ must leave the model unchanged. If cancellation fails or is still pending, keep
 the session alive and retry before rebinding or cleanup. `EditSession` retries
 pending cancellation on later frames and prevents updates/commit overtaking it.
 
-The core transaction captures the original state once, budgets each preview
+The core transaction captures the original state once, validates each preview
 before update, restores the preceding preview on failed update, then either
 adopts the final value or restores the initial value. Commit never calls
 `execute()` again. Returning to the original values produces no history entry.
@@ -117,5 +117,5 @@ these changes have not been compiled or exercised interactively.
 - Request undo, save or selection change while dragging: settlement follows the
   final update, and a command queued behind the gesture is not lost.
 - Verify texture replacement/paste still follows the discrete resource path,
-  and stale targets, renderer replacement and memory rejection cannot leave an
+  and stale targets, renderer replacement and rejected proposals cannot leave an
   unowned preview or publish a partial multi-target update.

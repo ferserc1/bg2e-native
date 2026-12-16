@@ -18,7 +18,6 @@
 
 #include "SceneSettingsCommand.hpp"
 
-#include <limits>
 #include <stdexcept>
 
 namespace bg2e_composer::command {
@@ -39,17 +38,6 @@ class SettingsChild final : public bg2e::app::Command {
     {
         return _info;
     }
-    bg2e::app::CommandMemory memory() const override
-    {
-        auto result = _child->memory();
-        if (result.localBytes > std::numeric_limits<size_t>::max() - 4096)
-        {
-            throw std::length_error("Scene settings memory overflow");
-        }
-        result.localBytes += 4096;
-        return result;
-    }
-
     bg2e::app::CommandResult execute() noexcept override
     {
         return _child->execute();
@@ -84,17 +72,6 @@ SceneSettingsCommand::SceneSettingsCommand(std::vector<std::unique_ptr<bg2e::app
 const bg2e::app::CommandInfo& SceneSettingsCommand::info() const noexcept
 {
     return _batch->info();
-}
-
-bg2e::app::CommandMemory SceneSettingsCommand::memory() const
-{
-    auto result = _batch->memory();
-    if (result.localBytes > std::numeric_limits<size_t>::max() - 4096)
-    {
-        throw std::length_error("Scene settings memory overflow");
-    }
-    result.localBytes += 4096;
-    return result;
 }
 
 bg2e::app::CommandResult SceneSettingsCommand::execute() noexcept

@@ -2,6 +2,8 @@
 
 **Entry** Read the [phase contract](summary.md) and [handoff](../progress.md). Requires [step 06](step_06.md).
 
+See the [Composer regression and SDK handoff](validation.md).
+
 ## Work
 
 1. Review the migration map from step 01. Document the engine API, reflected component registration, cloning, persistence, simulation, restart workflow and the source constant controlling Composer history depth. Record public version decisions and the headers required by the SDK exporter.
@@ -19,6 +21,6 @@ All example implementation, packaging and end-to-end verification belong to [SDK
 
 ## Acceptance
 
-Close phase 2 with the documented API, existing regression results and the phase 3 validation checklist. Track example results under phase 3.
+Prepare the final test pass with the documented API, existing regression results and the phase 3 validation checklist. Track example results under phase 3.
 
-Update [progress](../progress.md) with evidence and pending checks. Next [scripts step 01](../scripts/step_01.md).
+Update [progress](../progress.md) with evidence and pending checks. Next [step 08](step_08.md).

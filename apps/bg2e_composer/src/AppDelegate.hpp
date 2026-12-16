@@ -396,6 +396,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         bool released = false;
     };
     friend class EditorUi;
+    friend class ProjectTools;
     void reconcileTransformKeys();
     bool _drawingWorkspaceUi = false;
     std::unordered_map<bg2e::app::KeyEvent::Key, TransformKeyPress> _transformKeys;

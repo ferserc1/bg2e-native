@@ -2,6 +2,8 @@
 
 `bg2e_composer`, implemented in [apps/bg2e_composer](../../apps/bg2e_composer/README.md), edits complete scenes through `bg2e::draw`. The standalone draw lightmap generator is not delivered by Composer.
 
+See [editable application components](../api/scene/ComponentEditing.md) for plugin registration, restart requirements, undo depth and specialized project tools.
+
 ## Launch and deployment
 
 Run `bg2e_composer [--backend vulkan|metal]`; `--help` lists accepted arguments. Use a backend available on the host. The existing CMake target is `bg2e_composer`; the shared SDL bundle helper deploys engine shaders and assets. Launch with that resource tree, or the macOS bundle and its `Contents/MacOS/bg2e_composer` executable. Native file dialogs require Xcode on macOS; use Ninja on Linux and Visual Studio 17 2022 on Windows. The repository configuration requires `VULKAN_SDK`. See [packaging](../../scripts/PACKAGING.md); source routing alone does not establish native package launch coverage.

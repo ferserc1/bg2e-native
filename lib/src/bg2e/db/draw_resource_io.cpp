@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/detail/EditableScene.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include <bg2e/db/image.hpp>
 #include <bg2e/draw/MaterialBase.hpp>
@@ -40,6 +41,7 @@
 #include <set>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -58,6 +60,7 @@ void warn(SceneSaveReport& report, const std::string& message)
 using Representations = std::map<const scene::Component*, std::shared_ptr<json::JsonNode>>;
 
 struct SceneReferences {
+    bool editable = false;
     std::set<std::string> identifiers;
     std::string mainCamera;
     scene::PlayerControllerComponent* selectedPlayer = nullptr;
@@ -106,6 +109,18 @@ std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
             {
                 throw std::runtime_error("Component serializer returned no object");
             }
+            if (references.editable)
+            {
+                const auto expected = component->typeName();
+                if (expected.empty() || !scene::ComponentFactoryRegistry::get().contains(expected))
+                {
+                    throw std::runtime_error("Missing component factory. Check the provider plugin.");
+                }
+                if (ObjectReader(value).getString("type") != expected)
+                {
+                    throw std::runtime_error("Serialized component type does not match its registration");
+                }
+            }
             components.push_back(value);
             if (component.get() == references.selectedPlayer)
             {
@@ -122,10 +137,18 @@ std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
         }
         catch (const std::exception& error)
         {
+            if (references.editable)
+            {
+                throw std::runtime_error(node.name() + "/" + component->typeName() + ": " + error.what());
+            }
             warn(report, node.name() + "/" + component->typeName() + ": " + error.what());
         }
         catch (...)
         {
+            if (references.editable)
+            {
+                throw std::runtime_error(node.name() + "/" + component->typeName() + ": unknown serialization error");
+            }
             warn(report, node.name() + "/" + component->typeName() + ": unknown serialization error");
         }
     }
@@ -141,7 +164,7 @@ std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
 
 std::shared_ptr<json::JsonNode> sceneDocument(scene::Node& root,
     const std::filesystem::path& base, scene::SceneProgressCallback callback, SceneSaveReport& report,
-    const Representations* overrides = nullptr)
+    const Representations* overrides = nullptr, bool editable = false)
 {
     scene::SceneSaveProgress progress;
     progress.callback = callback;
@@ -157,6 +180,7 @@ std::shared_ptr<json::JsonNode> sceneDocument(scene::Node& root,
     progress.total = count(count, root);
     using namespace json;
     SceneReferences references;
+    references.editable = editable;
     auto* owner = root.scene();
     if (owner)
     {
@@ -1334,8 +1358,8 @@ bool saveScene(scene::Node* root, draw::Engine& engine, const std::filesystem::p
     return saveScene(root, engine, path, progress, report);
 }
 
-bool saveScene(scene::Node* root, draw::Engine& engine, const std::filesystem::path& path,
-    scene::SceneProgressCallback progress, SceneSaveReport& report) noexcept
+static bool publishScene(scene::Node* root, draw::Engine& engine, const std::filesystem::path& path,
+    scene::SceneProgressCallback progress, SceneSaveReport& report, bool editable) noexcept
 try
 {
     report = {};
@@ -1359,7 +1383,7 @@ try
     {
         throw std::runtime_error("Export has unavailable model/image references; prior document and files preserved");
     }
-    auto document = sceneDocument(*root, publication.destination.parent_path(), progress, report, &exports.representations);
+    auto document = sceneDocument(*root, publication.destination.parent_path(), progress, report, &exports.representations, editable);
     try
     {
         stageExternalReferences(document, publication, report, exports.blocked);
@@ -1397,6 +1421,18 @@ catch (...)
     report.error = "Unknown scene save error";
     std::fprintf(stderr, "%s\n", report.error.c_str());
     return false;
+}
+
+bool saveScene(scene::Node* root, draw::Engine& engine, const std::filesystem::path& path,
+    scene::SceneProgressCallback progress, SceneSaveReport& report) noexcept
+{
+    return publishScene(root, engine, path, std::move(progress), report, false);
+}
+
+bool detail::saveEditableScene(scene::Node* root, draw::Engine& engine,
+    const std::filesystem::path& path, SceneSaveReport& report) noexcept
+{
+    return publishScene(root, engine, path, nullptr, report, true);
 }
 
 

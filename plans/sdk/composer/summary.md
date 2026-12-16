@@ -33,5 +33,6 @@ Configure the maximum number of retained commands in Composer source through a s
 5. [Move reflected value commands and mementos into the engine](step_05.md)
 6. [Integrate persistence, simulation and optional editor extensions](step_06.md)
 7. [Document the API and hand off SDK validation](step_07.md)
+8. [Repair test compilation and execution](step_08.md)
 
 Follow the [resume protocol](../summary.md#resume-protocol) after every step. Builds and runtime checks require explicit authorization.

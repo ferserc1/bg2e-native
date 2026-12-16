@@ -19,6 +19,7 @@
 #include <bg2e/plugin/ComponentRegistrar.hpp>
 
 #include "ModuleState.hpp"
+#include "../scene/EditingRegistration.hpp"
 
 #include <utility>
 
@@ -84,9 +85,17 @@ ComponentRegistrar::Result ComponentRegistrar::registerComponent(const std::stri
     scene::ComponentFactoryRegistry::DefaultCreator factory,
     std::optional<reflection::TypeInfo> metadata)
 {
+    return registerType(type, std::move(factory), std::move(metadata), nullptr);
+}
+
+ComponentRegistrar::Result ComponentRegistrar::registerType(const std::string& type,
+    scene::ComponentFactoryRegistry::DefaultCreator factory,
+    std::optional<reflection::TypeInfo> metadata, const std::type_info* concreteType)
+{
     using Registry = scene::ComponentFactoryRegistry;
     if (!_module.acceptingWork() || type.empty() || !factory ||
-        (metadata && metadata->typeName != type))
+        (metadata && metadata->typeName != type) ||
+        (concreteType && (!metadata || !scene::editing::detail::Registration::valid(*metadata))))
     {
         return record(type, Result::Invalid);
     }
@@ -120,6 +129,10 @@ ComponentRegistrar::Result ComponentRegistrar::registerComponent(const std::stri
                 registry.remove(type, _module.id());
                 return record(type, static_cast<Result>(reflected));
             }
+        }
+        if (concreteType)
+        {
+            scene::editing::detail::Registration::bind(type, *concreteType);
         }
         // Record only fully committed factory/reflection contributions.
         _componentTypes.push_back(type);

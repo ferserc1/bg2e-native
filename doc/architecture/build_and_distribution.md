@@ -79,3 +79,41 @@ these source rules establishes successful installation, relocation or execution.
 [Private build wiring](../../lib/cmake/jolt.cmake) builds vendored Jolt 5.3.0 statically and compiles the `bg2e_physics` object adapter with the same precision configuration. [The engine](../../lib/CMakeLists.txt) links the implementation privately. `BG2E_PHYSICS_DOUBLE_PRECISION` defaults to OFF. Changing it requires reconfiguration and rebuilding the backend and adapter. Query the linked choice with [Runtime::usesDoublePositions](../api/physics/World.md). Public position types stay double.
 
 The backend and adapter hide internal C++ symbols on macOS and Linux. Public declarations retain default visibility there and use the engine export convention on Windows. SDK clients include `bg2e/physics/all.hpp` and link bg2e. No separate Jolt shared library or JPH headers are required. Distribution installs the [MIT license](../../lib/third_party/jolt/LICENSE) under `licenses/jolt/LICENSE`. See [packaging](../../scripts/PACKAGING.md).
+
+## Release versions
+
+Release maintainers edit the root `version.json` before publishing. Each
+object contains exactly three decimal integers from 0 through 2147483647.
+Evaluate each object independently and apply its highest increment once.
+Reset lower fields to zero. For example, from 4.2.3 a bug fix, optimization
+or shader correction yields 4.2.4, an additive API yields 4.3.0 and removing
+a public function or changing incompatible behavior yields 5.0.0.
+
+- **engine** covers the library, compiled dependencies and shaders. Any change
+  to released code requires a fresh number. Documentation, example and host
+  changes alone do not. Engine 4.0.0 replaces the 3.0.0 version API and layout.
+- **sdk** covers project creation, maintenance and packaging. Keep 0.1.0
+  through development and gate 1.0.0 on complete workflow acceptance.
+- **plugins** covers the engine plugin API. The initial 1.0.0 preserves
+  bootstrap contract 1. Review additive Composer features for a minor bump.
+  Application and plugin authors maintain their own product versions.
+
+### Release checklist
+
+1. Review all three increments, public layout changes, ABI identity and
+   persisted scene compatibility. Never reuse a release for changed sources.
+2. Configure and rebuild each native SDK. After a toolchain change rebuild
+   the engine, applications and modules together. Check generated headers,
+   installed records, runtime queries and the shared About dialog.
+3. Before adding a native platform, include `cmake/Versions.cmake` and call
+   `bg2e_check_platform_versions(project_record platform_record)` with paths to
+   the two version files. Any unequal triple requires Update. Git, timestamps
+   and hashes are provenance only. Reusing an unpublished number hides edits.
+4. Verify native ABI diagnostics and plugin rejection cases on each platform.
+   Matching releases alone cannot establish binary compatibility.
+
+For existing projects, refresh the precompiled library and headers with the
+platform's update_libraries script, migrate [version calls](../api/index.md#loaded-library-versions),
+reconfigure and rebuild every consumer. Mixing pre-4 hosts or plugins with
+the new binaries is unsupported. Custom builds must supply VersionConfig.hpp
+from the paired SDK even when using the build-options fallback.

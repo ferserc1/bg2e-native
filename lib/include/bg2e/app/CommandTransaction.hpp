@@ -31,7 +31,8 @@ class BG2E_API CommandTransaction : public Command {
     virtual CommandResult begin() noexcept = 0;
     // Full upper bound for the resulting preview AND before/redo/recovery state.
     // Includes update payload ownership until the update completes.
-    virtual CommandMemory memoryForUpdate(const std::any& value) const = 0;
+    // Entries-only histories validate proposals in update(), without estimates.
+    virtual CommandMemory memoryForUpdate(const std::any& value) const;
 
     // Failed update restores the preceding preview, not the original baseline.
     virtual CommandResult update(const std::any& value) noexcept = 0;

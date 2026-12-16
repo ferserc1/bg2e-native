@@ -39,17 +39,6 @@ const CommandInfo& EditMetadata::info() const noexcept
     return _info;
 }
 
-CommandMemory EditMetadata::memory() const
-{
-    size_t bytes = sizeof(*this) + 1024 + _request.targets.capacity() * sizeof(bg2e::manipulation::SelectionItem);
-    for (const auto& target : _request.targets)
-    {
-        const auto value = read(target);
-        bytes += 8 * (sizeof(Value) + value.text.capacity() + _request.text.capacity());
-    }
-    return {bytes, {}};
-}
-
 EditMetadata::Value EditMetadata::read(const bg2e::manipulation::SelectionItem& item) const
 {
     auto stage = _stage.lock();

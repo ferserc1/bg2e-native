@@ -16,10 +16,22 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <bg2e/app/Command.hpp>
+#include <bg2e/app/CommandTransaction.hpp>
+
+#include <stdexcept>
 
 namespace bg2e::app {
 
 Command::~Command() = default;
+
+CommandMemory Command::memory() const
+{
+    throw std::logic_error("Byte-limited history requires a command memory estimate");
+}
+
+CommandMemory CommandTransaction::memoryForUpdate(const std::any&) const
+{
+    throw std::logic_error("Byte-limited history requires a transaction update estimate");
+}
 
 }

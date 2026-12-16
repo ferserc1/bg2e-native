@@ -16,19 +16,25 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/app/CommandHistory.hpp>
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/detail/EditableScene.hpp>
+#include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/EnvironmentComponent.hpp>
+#include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include <bg2e/scene/Scene.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/scene/TransformComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
 
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 void require(bool condition, const char* message)
@@ -76,6 +82,168 @@ class EmptySaveComponent final : public bg2e::scene::TransformComponent {
         return nullptr;
     }
 };
+
+void editableScenePreflight()
+{
+    using namespace bg2e;
+    auto record = json::JSON(json::JsonObject{{"type", json::JSON("missing.ProjectComponent")}});
+    auto components = json::JSON(json::JsonList{record});
+    auto nested = json::JSON(json::JsonObject{{"name", json::JSON("Nested")}, {"components", components}});
+    auto root = json::JSON(json::JsonObject{{"children", json::JSON(json::JsonList{nested})}});
+    auto nodes = json::JSON(json::JsonList{root});
+    auto reject = [&](const std::string& reason)
+    {
+        try
+        {
+            db::detail::checkEditableNodes(json::ArrayReader(nodes));
+        }
+        catch (const std::invalid_argument& error)
+        {
+            const std::string message = error.what();
+            return message.find("Nested") != std::string::npos && message.find(reason) != std::string::npos;
+        }
+        return false;
+    };
+    require(reject("missing.ProjectComponent"), "Missing nested provider was not diagnosed");
+    record->objectValue()["type"] = json::JSON("Camera");
+    require(db::detail::checkEditableNodes(json::ArrayReader(nodes)) == 2, "Valid nested scene rejected");
+    components->listValue().push_back(record);
+    require(reject("duplicate component Camera"), "Duplicate component would overwrite an earlier record");
+    record->objectValue().erase("type");
+    require(reject("missing component type"), "Untyped component would be silently dropped");
+}
+
+void propertyEditing()
+{
+    using namespace bg2e;
+    using namespace bg2e::scene::editing;
+    using app::CommandStatus;
+    auto node = std::make_shared<scene::Node>("Property owner");
+    auto capture = std::make_shared<scene::EnvironmentCaptureComponent>();
+    auto environment = std::make_shared<scene::EnvironmentComponent>();
+    node->addComponent(capture);
+    node->addComponent(environment);
+    auto history = app::CommandHistory::entriesOnly(5, {}, {});
+    const auto original = capture->baseName();
+    PropertyEdit name{{{capture->typeName(), "baseName", {}, false}},
+        reflection::PropertyType::String, std::string("Preview")};
+    require(history->beginTransaction(editProperty(capture, name)).accepted() &&
+        history->updateTransaction(name).accepted() && capture->baseName() == "Preview",
+        "String preview failed");
+    auto invalid = name;
+    invalid.path.front().property = "directory";
+    require(history->updateTransaction(invalid).status == CommandStatus::Rejected &&
+        capture->baseName() == "Preview", "Changed path modified the preview");
+    require(history->cancelTransaction().accepted() && capture->baseName() == original &&
+        history->undoCount() == 0, "Cancellation retained history or changed the baseline");
+
+    require(history->execute(editProperty(capture, name)).status == CommandStatus::Applied,
+        "String command failed");
+    name.proposed = std::string("Later");
+    auto stale = editProperty(capture, name);
+    require(history->execute(editMembership(node, capture, nullptr)).accepted() &&
+        stale->execute().status == CommandStatus::Rejected && capture->baseName() == "Preview",
+        "Detached target accepted a stale edit");
+    require(history->undo().accepted() && capture->ownerNode() == node.get() &&
+        history->undo().accepted() && capture->baseName() == original &&
+        history->redo().accepted() && capture->baseName() == "Preview",
+        "Restored component lost its property history");
+    auto trigger = std::make_shared<scene::TriggerComponent>();
+    node->addComponent(trigger);
+    const auto baseline = trigger->settings();
+    PropertyEdit radius{{{trigger->typeName(), "radius", {}, false}},
+        reflection::PropertyType::Float, 1.25f};
+    require(history->beginTransaction(editProperty(trigger, radius)).accepted() &&
+        history->updateTransaction(radius).accepted(), "Trigger preview failed");
+    radius.proposed = -1.0f;
+    require(history->updateTransaction(radius).status == CommandStatus::Failed &&
+        trigger->settings().radius == 1.25f && history->cancelTransaction().accepted() &&
+        trigger->settings() == baseline, "Invalid trigger setting lost the preceding preview or baseline");
+
+    const bool visible = environment->skyboxVisible();
+    PropertyEdit visibility{{{environment->typeName(), "skyboxVisible", {}, false}},
+        reflection::PropertyType::Bool, !visible};
+    require(history->execute(editProperty(environment, visibility)).accepted() &&
+        environment->skyboxVisible() != visible && history->undo().accepted() &&
+        environment->skyboxVisible() == visible, "Boolean property did not round-trip");
+}
+
+void structuralEditing()
+{
+    using namespace bg2e;
+    using namespace bg2e::scene::editing;
+    using app::CommandStatus;
+    auto root = std::make_shared<scene::Node>("Root");
+    auto first = std::make_shared<scene::Node>("First");
+    auto branch = std::make_shared<scene::Node>("Branch");
+    auto last = std::make_shared<scene::Node>("Last");
+    root->addChild(first);
+    root->addChild(branch);
+    root->addChild(last);
+    auto transform = createComponent("Transform");
+    auto camera = createComponent("Camera");
+    camera->setPriority(transform->priority());
+    auto history = app::CommandHistory::entriesOnly(5, {}, {});
+    const auto apply = [&](std::unique_ptr<app::Command> command)
+    {
+        require(history->execute(std::move(command)).status == CommandStatus::Applied,
+            "Structural edit failed");
+    };
+    apply(editMembership(branch, nullptr, transform));
+    apply(editMembership(branch, nullptr, camera));
+    const auto order = branch->orderedComponents();
+    apply(editMembership(branch, transform, nullptr));
+    require(!transform->ownerNode(), "Removed component is still attached");
+    require(history->undo().status == CommandStatus::Applied && branch->orderedComponents() == order &&
+        transform->ownerNode() == branch.get(), "Undo lost component identity or equal-priority order");
+    require(history->redo().status == CommandStatus::Applied && !transform->ownerNode(),
+        "Redo did not detach the same instance");
+    require(history->undo().status == CommandStatus::Applied, "Could not restore component");
+    auto duplicate = editMembership(branch, nullptr, createComponent("Transform"));
+    require(duplicate->execute().status == CommandStatus::Rejected && branch->orderedComponents() == order,
+        "Duplicate membership was published");
+
+    auto child = std::make_shared<scene::Node>("Nested");
+    child->addComponent(new scene::TransformComponent());
+    branch->addChild(child);
+    const auto siblings = root->children();
+    auto copy = cloneBranch(*branch);
+    require(!copy->parent() && copy->identifier() != branch->identifier() &&
+        copy->transform() != branch->transform() && copy->children().front()->parent() == copy.get(),
+        "Branch clone shares authored identity");
+    copy->children().front()->transform()->setTranslation(3, 4, 5);
+    require(child->transform()->translation() != glm::vec3(3, 4, 5), "Nested clone shares transform state");
+    apply(editNodes(NodeEdit::Remove, {branch, child, branch}, {}, {}));
+    require(!branch->parent() && child->parent() == branch.get(), "Nested removal split the branch");
+    require(history->undo().status == CommandStatus::Applied && root->children() == siblings,
+        "Removal undo lost sibling order");
+    apply(editNodes(NodeEdit::Replace, {copy}, root, branch));
+    require(root->children()[1] == copy && !branch->parent(), "Replacement lost sibling position");
+    require(history->undo().status == CommandStatus::Applied && root->children() == siblings,
+        "Replacement undo lost original identity");
+    apply(editNodes(NodeEdit::Reparent, {branch}, first, {}));
+    require(branch->parent() == first.get(), "Reparent failed");
+    require(history->undo().status == CommandStatus::Applied && root->children() == siblings,
+        "Reparent undo lost original position");
+    auto cycle = editNodes(NodeEdit::Reparent, {branch}, child, {});
+    require(cycle->execute().status == CommandStatus::Rejected && root->children() == siblings,
+        "Cycle changed the hierarchy");
+
+    auto insertion = editNodes(NodeEdit::Insert, {copy}, root, {});
+    require(insertion->execute().status == CommandStatus::Applied && root->children().back() == copy,
+        "Insertion lost the detached instance");
+    require(insertion->undo().status == CommandStatus::Applied && root->children() == siblings,
+        "Insertion undo lost sibling order");
+    root->addChild(new scene::Node("Unexpected sibling"));
+    const auto changed = root->children();
+    require(insertion->redo().status == CommandStatus::Rejected && root->children() == changed &&
+        !copy->parent(), "Stale insertion overwrote a newer sibling");
+
+    auto pending = editNodes(NodeEdit::Insert, {copy}, root, {});
+    copy->children().front()->addComponent(new CustomTransform());
+    require(pending->execute().status == CommandStatus::Rejected && root->children() == changed &&
+        !copy->parent(), "Invalid descendant caused partial insertion");
+}
 
 void partialSave(const std::filesystem::path& directory)
 {
@@ -462,6 +630,9 @@ int main(int argc, char** argv)
         {
             throw std::invalid_argument("Usage: composer_schema_probe EXISTING_DISPOSABLE_DIRECTORY");
         }
+        editableScenePreflight();
+        structuralEditing();
+        propertyEditing();
         run(argv[1]);
         partialSave(argv[1]);
         std::cout << "Composer schema and clone checks passed\n";

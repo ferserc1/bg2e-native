@@ -35,21 +35,6 @@ const CommandInfo& TransformInteraction::info() const noexcept
     return _info;
 }
 
-
-CommandMemory TransformInteraction::memory() const
-{
-    // The two fixed Composer callbacks retain weak identities only. Include
-    // their callable storage and the fixed command label/category allocations.
-    return {sizeof(*this) + 1024, {}};
-}
-
-
-CommandMemory TransformInteraction::memoryForUpdate(const std::any&) const
-{
-    return memory();
-}
-
-
 CommandResult TransformInteraction::begin() noexcept
 {
     try

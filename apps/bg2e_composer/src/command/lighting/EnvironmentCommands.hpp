@@ -33,7 +33,6 @@ class EditEnvironment final : public bg2e::app::Command {
         std::function<Generator*()> generator);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;
@@ -46,7 +45,6 @@ class EditEnvironment final : public bg2e::app::Command {
     Generator* _identity = nullptr;
     Generator::State _beforeResources, _afterResources;
     std::shared_ptr<const bg2e::draw::environment::EnvironmentResources> _expected;
-    bg2e::app::CommandMemory _memory;
     bool _applied = false;
     bg2e::app::CommandInfo _info{"Edit environment", "environment.properties"};
 
@@ -62,7 +60,6 @@ class AdoptEnvironmentPreset final : public bg2e::app::Command {
         const std::shared_ptr<bg2e::scene::Node>& preset, std::function<Generator*()> generator);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;
@@ -90,7 +87,6 @@ class AdoptEnvironmentPreset final : public bg2e::app::Command {
     Generator* _identity = nullptr;
     Generator::State _beforeResources, _afterResources;
     std::shared_ptr<const bg2e::draw::environment::EnvironmentResources> _expected;
-    bg2e::app::CommandMemory _memory;
     bool _applied = false;
     bg2e::app::CommandInfo _info{"Apply environment preset", "environment.preset"};
 

@@ -2,6 +2,8 @@
 
 **Entry** Read the [phase contract](summary.md) and [handoff](../progress.md). Requires step 01.
 
+See the [Composer regression and SDK handoff](../composer/validation.md#native-sdk-export).
+
 ## Work
 
 1. Reuse the native generator selection and isolated output approach in package_linux.sh, package_macos.sh and package_windows.ps1. Reuse the engine-only target from update_libraries.*. Create separate private builds and PRODUCT_DIR locations for Debug and Release by default. When a configuration is specified, prepare only that one. Avoid cached IDE trees, existing bin products, examples and unrelated applications. Verify actual shader target dependencies and explicitly request missing producers if necessary.

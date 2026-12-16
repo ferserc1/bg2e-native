@@ -29,7 +29,8 @@ uses the same contract for preview/adoption. `CompositeCommand` owns immutable
 children. `CommandReleaseSink` may delay destruction, retaining tickets and
 engine/module owners until native work is safe to release.
 
-The core defaults to 256 entries and 1 GiB. Successful edits automatically evict oldest entries when retention limits are exceeded. Failed
+Composer uses the entry-only factory with five entries and command-owned
+leases. The ordinary constructor defaults to 256 entries and 1 GiB. Successful edits automatically evict oldest entries when retention limits are exceeded. Failed
 recovery faults history; `reportExternalFault` covers host-side publication
 that could not be restored. `resetBaseline` requires a greater generation after
 producers stop.

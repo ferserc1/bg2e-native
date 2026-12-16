@@ -22,6 +22,7 @@
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/scene/ComponentIssues.hpp>
 #include <bg2e/scene/Component.hpp>
+#include "../scene/EditingRegistration.hpp"
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/ui/Layout.hpp>
 #include <bg2e/ui/Text.hpp>
@@ -500,6 +501,20 @@ void ComponentInspector::draw()
                 continue;
             }
 
+            // A project interface may precede Component in a multiply inherited type.
+            void* instance = comp.get();
+            if (scene::editing::detail::Registration::find(comp->typeName()))
+            {
+                const auto& component = *comp;
+                if (!scene::editing::detail::Registration::find(comp->typeName(), &typeid(component)))
+                {
+                    Text::text("Component type does not match its editable registration");
+                    Group::popId();
+                    continue;
+                }
+                instance = dynamic_cast<void*>(comp.get());
+            }
+
             if (_editSession)
             {
                 std::function<void(const ReflectionActionIntent&)> action;
@@ -514,7 +529,7 @@ void ComponentInspector::draw()
                         }
                     };
                 }
-                ReflectionWidget::drawEditIntents(comp.get(), *typeInfo, *_editSession, action);
+                ReflectionWidget::drawEditIntents(instance, *typeInfo, *_editSession, action);
                 Group::popId();
                 continue;
             }
@@ -524,16 +539,16 @@ void ComponentInspector::draw()
             {
                 if (property.type == reflection::PropertyType::Resource && property.getter)
                 {
-                    resources.push_back({&property, resourceValue(property, comp.get())});
+                    resources.push_back({&property, resourceValue(property, instance)});
                 }
             }
 
-            bool componentChanged = ReflectionWidget::drawProperties(comp.get(), *typeInfo);
+            bool componentChanged = ReflectionWidget::drawProperties(instance, *typeInfo);
             size_t changedResources = 0;
             size_t rejectedResources = 0;
             for (const auto& resource : resources)
             {
-                const auto selected = resourceValue(*resource.property, comp.get());
+                const auto selected = resourceValue(*resource.property, instance);
                 if (selected == resource.value)
                 {
                     continue;
@@ -543,7 +558,7 @@ void ComponentInspector::draw()
                 if (_onResourceChanged && !_onResourceChanged(
                                               comp.get(), resource.property->name, resource.value, selected))
                 {
-                    restoreResource(resource, comp.get());
+                    restoreResource(resource, instance);
                     ++rejectedResources;
                 }
             }
@@ -558,7 +573,7 @@ void ComponentInspector::draw()
             {
                 changed = true;
             }
-            ReflectionWidget::drawActions(comp.get(), *typeInfo);
+            ReflectionWidget::drawActions(instance, *typeInfo);
         }
 
         Group::popId();

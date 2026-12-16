@@ -26,10 +26,12 @@
 #include <bg2e/db/scene.hpp>
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/Scene.hpp>
 
 #include <cmath>

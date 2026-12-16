@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <command/Dispatcher.hpp>
 #include <command/library/OpenLibrary.hpp>
 
 #include <bg2e/app/CommandHistory.hpp>
@@ -74,7 +75,8 @@ void navigationReplay()
     alternate.root().append(std::move(node));
     db::saveLibrary(alternate, second);
 
-    app::CommandHistory history;
+    bg2e_composer::command::Dispatcher dispatcher(1, true, {}, {}, {});
+    auto& history = dispatcher.history();
     const auto saved = history.documentState();
     require(history.execute(std::make_unique<OpenLibrary>(browser, second)).accepted() &&
         !browser->browser().currentGroup(), "Alternate library did not open at the root");

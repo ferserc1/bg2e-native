@@ -133,11 +133,15 @@ void AboutWindow::draw()
         centered(_applicationTitle);
         if (_version.empty())
         {
-            const auto version = bg2e::getVersion();
-            centered("Version " + std::to_string(version.major) + "." +
-                std::to_string(version.minor) + "." + std::to_string(version.patch) +
-                " (" + std::string(version.buildType) + ")");
-            centered("Commit " + std::string(version.gitCommit));
+            const auto formatVersion = [](Version version)
+            {
+                return std::to_string(version.major) + "." +
+                    std::to_string(version.minor) + "." + std::to_string(version.patch);
+            };
+            centered("Engine " + formatVersion(getEngineVersion()) + " (" + getBuildType() + ")");
+            centered("Commit " + std::string(getVersionCommit()));
+            centered("SDK " + formatVersion(getSDKVersion()));
+            centered("Plugin API " + formatVersion(getPluginAPIVersion()));
         }
         else
         {

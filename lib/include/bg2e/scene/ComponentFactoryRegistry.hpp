@@ -29,6 +29,15 @@
 #include <utility>
 #include <vector>
 #include <cstdint>
+#include <typeinfo>
+
+namespace bg2e::reflection {
+struct TypeInfo;
+}
+
+namespace bg2e::scene::editing::detail {
+struct Registration;
+}
 
 namespace bg2e {
 
@@ -66,9 +75,13 @@ class BG2E_API ComponentFactoryRegistry {
         draw::Engine& engine, SceneLoadProgress* progress = nullptr);
 
   private:
+    friend struct editing::detail::Registration;
+
     struct FactoryEntry {
         DefaultCreator createDefault;
         Owner owner = 0;
+        const std::type_info* editableClass = nullptr;
+        std::weak_ptr<const reflection::TypeInfo> editableMetadata{};
     };
 
     std::unordered_map<std::string, FactoryEntry> _registry;

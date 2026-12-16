@@ -25,7 +25,6 @@
 #include <typeinfo>
 #include <set>
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 
 namespace bg2e_composer::command::lighting {
@@ -41,43 +40,19 @@ bool equal(const bg2e::scene::EnvironmentComponent& a, const bg2e::scene::Enviro
         color(a.skyZenithColor(), b.skyZenithColor()) && color(a.groundColor(), b.groundColor());
 }
 
-size_t checked(size_t a, size_t b, bool product = false)
-{
-    if (product ? (a && b > std::numeric_limits<size_t>::max() / a) : b > std::numeric_limits<size_t>::max() - a)
-    {
-        throw std::length_error("Environment history memory overflow");
-    }
-    return product ? a * b : a + b;
-}
-
-void account(bg2e::app::CommandMemory& memory,
+void validateResources(
     const std::shared_ptr<const bg2e::draw::environment::EnvironmentResources>& resources)
 {
     if (!resources)
     {
         throw std::invalid_argument("Environment history requires a published GPU state");
     }
-    memory.resources.push_back({resources, 65536});
     for (const auto& image : {resources->sky, resources->irradiance, resources->prefilteredSpecular, resources->brdf})
     {
         if (!image)
         {
             throw std::invalid_argument("Incomplete retained environment");
         }
-        auto width = image->width(), height = image->height();
-        const auto texel = bg2e::gpu::pixelFormatBytes(image->pixelFormat());
-        if (!texel)
-        {
-            throw std::invalid_argument("Unsupported retained environment format");
-        }
-        size_t bytes = 0;
-        for (uint32_t level = 0; level < image->mipLevels(); ++level)
-        {
-            bytes = checked(bytes, checked(checked(width, height, true), texel, true));
-            width = std::max(1u, width / 2);
-            height = std::max(1u, height / 2);
-        }
-        memory.resources.push_back({image, checked(bytes, image->arrayLayers(), true)});
     }
 }
 }
@@ -105,20 +80,13 @@ EditEnvironment::EditEnvironment(std::weak_ptr<StageScene> stage,
     auto active = owner ? owner->environmentNode() : nullptr;
     _afterResources = active && active->environment() == target.get()
         ? _identity->prepareState(_after.get()) : _identity->captureState();
-    _memory.localBytes = checked(65536, checked(_before->environmentImage().capacity(),
-        checked(_after->environmentImage().capacity(), _alternate->environmentImage().capacity())));
-    account(_memory, _expected);
-    account(_memory, _afterResources.resources);
+    validateResources(_expected);
+    validateResources(_afterResources.resources);
 }
 
 const bg2e::app::CommandInfo& EditEnvironment::info() const noexcept
 {
     return _info;
-}
-
-bg2e::app::CommandMemory EditEnvironment::memory() const
-{
-    return _memory;
 }
 
 bg2e::app::CommandResult EditEnvironment::execute() noexcept
@@ -308,34 +276,13 @@ AdoptEnvironmentPreset::AdoptEnvironmentPreset(const std::shared_ptr<StageScene>
     _expected = _identity->resources();
     _beforeResources = _identity->captureState();
     _afterResources = _identity->prepareState(environment.get());
-    _memory.localBytes = checked(65536, checked(_memberships.capacity() * (sizeof(Membership) + 1024), stage->editingStateBytes() * 8));
-    for (const auto& membership : _memberships)
-    {
-        _memory.localBytes = checked(_memory.localBytes,
-            checked(membership.before.capacity(), membership.after.capacity()) * sizeof(std::weak_ptr<Component>) * 8);
-    }
-    for (const auto& component : _retained)
-    {
-        _memory.localBytes = checked(_memory.localBytes, 65536);
-        if (auto value = std::dynamic_pointer_cast<bg2e::scene::EnvironmentComponent>(component))
-        {
-            _memory.localBytes = checked(_memory.localBytes, value->environmentImage().capacity());
-        }
-    }
-    _memory.localBytes = checked(_memory.localBytes, (_before.children.capacity() + _after.children.capacity()) * sizeof(std::weak_ptr<Node>) * 8);
-    _memory.resources.push_back({_rig, _rig->bytes});
-    account(_memory, _expected);
-    account(_memory, _afterResources.resources);
+    validateResources(_expected);
+    validateResources(_afterResources.resources);
 }
 
 const bg2e::app::CommandInfo& AdoptEnvironmentPreset::info() const noexcept
 {
     return _info;
-}
-
-bg2e::app::CommandMemory AdoptEnvironmentPreset::memory() const
-{
-    return _memory;
 }
 
 bg2e::app::CommandResult AdoptEnvironmentPreset::execute() noexcept

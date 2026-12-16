@@ -20,19 +20,20 @@
 
 #include <bg2e/common.hpp>
 
-#include <string_view>
-
 namespace bg2e {
 
 struct Version {
     int major;
     int minor;
     int patch;
-    std::string_view gitCommit; // Full Git commit hash, or "unknown".
-    std::string_view buildType; // "debug" or "release".
 };
 
-// Returns the version of the loaded engine library.
-BG2E_API Version getVersion() noexcept;
+BG2E_API Version getEngineVersion() noexcept;
+BG2E_API Version getSDKVersion() noexcept;
+BG2E_API Version getPluginAPIVersion() noexcept;
+
+// Null-terminated strings owned by the loaded library.
+BG2E_API const char* getVersionCommit() noexcept;
+BG2E_API const char* getBuildType() noexcept;
 
 }

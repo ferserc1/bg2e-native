@@ -224,7 +224,7 @@ after the logo and before the license.
 |--------|-------------|
 | `setLogo(path)` | Load an image through the active UI session's icon cache. An empty path omits the logo. |
 | `setApplication(title, copyright)` | Set the application title and copyright text. |
-| `setVersion(version)` | Display a custom version string. An empty string uses `bg2e::getVersion()` to show the engine version, build type, and Git commit. |
+| `setVersion(version)` | Display a custom version string. An empty string restores the Engine, SDK and Plugin API lines, including engine build type and Git commit. Composer uses these defaults. |
 | `setLicense(license)` | Set the `AboutWindow::License` fields `title`, `description`, `url`, and `showLink`. The defaults display the GNU General Public License v3 notice and a button linking to the official text. Set `showLink` to `false` to hide the button. |
 
 bg2 engine is licensed under the GNU GPLv3. Changing or removing the

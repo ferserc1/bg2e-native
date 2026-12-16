@@ -3,7 +3,7 @@
 ## Admission to publication
 
 1. UI/application creates a command from an explicit request.
-2. `prepare` validates undoability, generation, policy and estimated memory;
+2. `prepare` validates undoability, generation, policy and, for byte-limited histories, estimated memory;
    a move-only reservation owns command and reserved storage.
 3. Queue admission reports acceptance, while completion reports application.
    `pump()` schedules one FIFO head using the host executor.
@@ -41,7 +41,12 @@ commands have `None` impact and do not dirty authored scene state.
 
 ## Limits and release
 
-Default retention limits are 256 entries/1 GiB. Preparation and transaction
+Composer uses `CommandHistory::entriesOnly` with a five-entry default.
+Changing `maxHistoryCommands` in Dispatcher.cpp and rebuilding Composer selects
+a limit from one through ten. No estimate hooks run. The release sink receives
+empty accounting data and retains each command through its safe boundary.
+
+For the ordinary constructor, default retention limits are 256 entries/1 GiB. Preparation and transaction
 updates reserve storage and validate memory estimates before mutation, without
 rejecting work because history is full. Successful edits and transaction
 commits automatically discard oldest applied entries to satisfy both limits.

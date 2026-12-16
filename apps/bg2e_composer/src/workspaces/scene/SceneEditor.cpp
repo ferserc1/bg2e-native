@@ -219,6 +219,7 @@ void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegat
     _componentInspectorDrawn = true;
     _componentInspector.draw();
     drawTextEditors(delegate, *target);
+    _projectTools.draw(delegate, *target);
     ui::Layout::endChild();
 }
 

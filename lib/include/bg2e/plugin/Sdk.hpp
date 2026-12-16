@@ -19,6 +19,7 @@
 #pragma once
 
 #include <bg2e/common.hpp>
+#include <bg2e/VersionConfig.hpp>
 #include <bg2e/plugin/BuildConfig.hpp>
 
 #include <cstddef>
@@ -26,9 +27,7 @@
 #include <string>
 #include <memory>
 
-#define BG2E_PLUGIN_CONTRACT_VERSION 1u
-#define BG2E_SDK_VERSION "0.1.0"
-#define BG2E_SDK_ABI_ID "bg2e-plugin-sdk-2"
+#define BG2E_SDK_ABI_ID "bg2e-plugin-sdk-3"
 // Increment SDK_ABI_ID whenever a public C++ layout/contract changes. The CMake
 // helper supplies additional ABI-sensitive options identically for both targets.
 #ifndef BG2E_SDK_BUILD_ABI

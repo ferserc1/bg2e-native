@@ -20,7 +20,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -29,30 +28,6 @@
 namespace bg2e_composer::command::geometry {
 namespace {
 using Mesh = bg2e::draw::Drawable::Mesh;
-
-size_t add(size_t a, size_t b)
-{
-    if (b > std::numeric_limits<size_t>::max() - a)
-    {
-        throw std::length_error("Geometry history memory overflow");
-    }
-    return a + b;
-}
-
-size_t multiply(size_t a, size_t b)
-{
-    if (a && b > std::numeric_limits<size_t>::max() / a)
-    {
-        throw std::length_error("Geometry history memory overflow");
-    }
-    return a * b;
-}
-
-size_t bytes(const Mesh& mesh)
-{
-    return add(sizeof(Mesh), add(multiply(mesh.vertices.capacity(), sizeof(bg2e::geo::VertexPNUUT)),
-        add(multiply(mesh.indices.capacity(), sizeof(uint32_t)), multiply(mesh.submeshes.capacity(), sizeof(bg2e::geo::Submesh)))));
-}
 
 bool finite(const glm::vec3& value)
 {
@@ -151,7 +126,6 @@ GeometryEdit::GeometryEdit(const std::shared_ptr<StageScene>& stage,
         throw std::invalid_argument("Prepared geometry must preserve submesh membership");
     }
     _groups.front().after = std::make_shared<Mesh>(prepared);
-    _groups.front().capacityBound = std::max(_groups.front().capacityBound, bytes(prepared));
     prepareInitial();
 }
 
@@ -190,7 +164,6 @@ void GeometryEdit::captureTargets(const std::shared_ptr<StageScene>& stage,
         {
             Group group;
             group.mesh = drawable->mesh();
-            group.capacityBound = bytes(*drawable->mesh());
             _groups.push_back(std::move(group));
         }
     }
@@ -230,10 +203,6 @@ void GeometryEdit::validate() const
         if (!mesh)
         {
             throw std::logic_error("Geometry storage identity is stale");
-        }
-        if (bytes(*mesh) > group.capacityBound)
-        {
-            throw std::logic_error("Geometry storage grew outside its admitted memory bound");
         }
         validateData(*mesh);
     }
@@ -330,7 +299,6 @@ void GeometryEdit::prepareInitial()
             group.after = std::move(next);
         }
         validateData(*group.after);
-        group.capacityBound = std::max({group.capacityBound, bytes(*group.before), bytes(*group.after)});
         _effective = _effective || !equal(*group.before, *group.after);
     }
     if (!_effective)
@@ -347,57 +315,6 @@ void GeometryEdit::prepareInitial()
 const bg2e::app::CommandInfo& GeometryEdit::info() const noexcept
 {
     return _info;
-}
-
-bg2e::app::CommandMemory GeometryEdit::memory() const
-{
-    validate();
-    size_t budget = add(sizeof(*this), add(multiply(_groups.capacity(), sizeof(Group)), multiply(_targets.capacity(), sizeof(Target))));
-    for (const auto& group : _groups)
-    {
-        auto mesh = group.mesh.lock();
-        size_t payload = group.capacityBound;
-        if (group.before)
-        {
-            payload = std::max(payload, bytes(*group.before));
-        }
-        if (group.after)
-        {
-            payload = std::max(payload, bytes(*group.after));
-        }
-        // Includes retained fallback data, transient CPU candidates, old/new
-        // raster CPU copies, uploads, native payload and recovery publications.
-        budget = add(budget, multiply(payload, 8));
-        for (const auto& target : _targets)
-        {
-            if (_groups[target.group].mesh.lock() == mesh)
-            {
-                budget = add(budget, add(65536, multiply(payload, 8)));
-            }
-        }
-    }
-    for (const auto& target : _targets)
-    {
-        budget = add(budget, target.alternate.accelerationBytes());
-        if (auto drawable = target.drawable.lock())
-        {
-            for (const auto& blas : drawable->rayTracingMeshes())
-            {
-                budget = add(budget, add(65536, blas->retainedBytes()));
-            }
-        }
-    }
-    bg2e::app::CommandMemory result{budget, {}};
-    for (const auto& target : _targets)
-    {
-        if (auto owner = target.alternate.resourceOwner())
-        {
-            // Native payload is reserved above. Register a resource identity so
-            // Composer drains GPU work before destroying an evicted command.
-            result.resources.push_back({std::move(owner), 0});
-        }
-    }
-    return result;
 }
 
 bg2e::app::CommandResult GeometryEdit::execute() noexcept

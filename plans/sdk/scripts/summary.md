@@ -1,6 +1,6 @@
 # Phase 3 — Native SDK creation, maintenance and delivery
 
-**Entry** Complete [versioning](../versioning/summary.md) and [Composer](../composer/summary.md). Confirm CMake and template edit permission for this phase. Keep existing create_standalone_project, update_libraries and engine distribution workflows available. Use scripts/PACKAGING.md, cmake/PLUGINS.md, doc/architecture/build_and_distribution.md and doc/tutorials/bg2e_player/README.md as starting points. Check source before reusing helpers.
+**Entry** Complete [versioning](../versioning/summary.md) and [Composer](../composer/summary.md), including [test repair](../composer/step_08.md). Confirm CMake and template edit permission for this phase. Keep existing create_standalone_project, update_libraries and engine distribution workflows available. Use scripts/PACKAGING.md, cmake/PLUGINS.md, doc/architecture/build_and_distribution.md and doc/tutorials/bg2e_player/README.md as starting points. Check source before reusing helpers.
 
 ## Commands and ownership
 

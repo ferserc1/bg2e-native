@@ -207,7 +207,9 @@ fi
 
 SDK_PROFILE="${REPO_ROOT}/bin/${CURRENT_PLATFORM}/sdk"
 [ -f "${SDK_PROFILE}/include/bg2e/plugin/BuildConfig.hpp" ] || die "Missing paired plugin SDK build header; rebuild the engine SDK first."
+[ -f "${SDK_PROFILE}/include/bg2e/VersionConfig.hpp" ] || die "Missing paired version header; rebuild the engine SDK first."
 [ -f "${SDK_PROFILE}/bg2e-sdk.cmake" ] || die "Missing paired plugin SDK manifest; rebuild the engine SDK first."
+[ -f "${SDK_PROFILE}/version.json" ] || die "Missing paired version record; rebuild the engine SDK first."
 
 [ -d "${TARGET_PATH}" ] && die "Target directory already exists: ${TARGET_PATH}"
 
@@ -255,8 +257,11 @@ cp "${REPO_ROOT}/lib/third_party/jolt/LICENSE" "${TARGET_PATH}/licenses/jolt/"
 mkdir -p "${TARGET_PATH}/doc/api/plugin"
 cp "${REPO_ROOT}/doc/api/plugin/unloading.md" "${TARGET_PATH}/doc/api/plugin/"
 cp "${REPO_ROOT}/cmake/stage_engine_runtime.cmake" "${TARGET_PATH}/cmake/"
+cp "${REPO_ROOT}/cmake/Versions.cmake" "${TARGET_PATH}/cmake/"
 cp "${SDK_PROFILE}/bg2e-sdk.cmake" "${TARGET_PATH}/cmake/"
+cp "${SDK_PROFILE}/version.json" "${TARGET_PATH}/cmake/"
 cp "${SDK_PROFILE}/include/bg2e/plugin/BuildConfig.hpp" "${TARGET_PATH}/include/bg2e/plugin/"
+cp "${SDK_PROFILE}/include/bg2e/VersionConfig.hpp" "${TARGET_PATH}/include/bg2e/"
 cp "${SCRIPT_DIR}/templates/ApplicationPlugin.cpp" "${TARGET_PATH}/plugin/src/"
 cp "${SCRIPT_DIR}/templates/PLUGIN_README.md" "${TARGET_PATH}/plugin/README.md"
 

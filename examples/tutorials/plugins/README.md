@@ -15,6 +15,11 @@ available through the engine inspector's Add Component list. Their serialization
 policy is unchanged: these tutorial components are excluded from scene files.
 The executable neither includes these implementation headers nor registers types.
 
+Rotation opts in with `registerEditableComponent`. The host lists its metadata,
+validates a proposed speed without applying it and checks rejection of read-only,
+wrong-type, non-finite and unknown enum edits. Reflection Samples keeps ordinary
+registration. Both use the same standalone inspector.
+
 `bg2e_add_plugin` deploys the module to the application's private `plugins` folder.
 MainLoop discovers it before graphics/scene initialization; the application has no
 explicit-load fallback. Linux/Windows use the isolated runtime root

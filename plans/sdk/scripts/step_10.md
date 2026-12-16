@@ -2,6 +2,8 @@
 
 **Entry** Read the [phase contract](summary.md) and [handoff](../progress.md). Requires step 09 and the [Composer validation checklist](../composer/step_07.md).
 
+See the [Composer regression and SDK handoff](../composer/validation.md#generated-project-checks).
+
 ## Agent responsibilities
 
 1. Use the actual creation script from the engine repository to generate a fresh standalone project in a unique writable temporary directory outside the engine checkout. Use the native front end and default configurations. Follow the build authorization rules for the engine export performed by the script. Keep the generated project available after handoff.
@@ -26,4 +28,4 @@ Provide a checklist for Windows, Linux and macOS. Record results for each platfo
 
 ## Acceptance and release
 
-Record the handoff path, completed generation checks and pending developer tests in [progress](../progress.md). Project generation completes the agent handoff. Keep platform verification and release pending until the developer reports the required results. Review regressions in legacy workflows and the release checklist with the maintainer. Publish SDK 1.0.0 only after acceptance and authorization, then regenerate and verify the final versioned exports.
+Record the handoff path, completed generation checks and pending developer tests in [progress](../progress.md). Project generation completes the agent handoff. Keep platform verification and release pending until the developer reports the required results. Review regressions in legacy workflows and the release checklist with the maintainer. Once implementation of all three phases is complete, apply the [fixed validation baseline](../summary.md#version-freeze-during-implementation) once, regenerate all native exports and repeat the workflow with those versions. Publish only after acceptance and authorization.

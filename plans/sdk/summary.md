@@ -14,7 +14,7 @@ The engine repository owns creation and maintenance. The application repository 
 | 2 | [Composer](composer/summary.md) | Move reusable component editing from Composer into the engine API. Reflected application components support authoring, five-step history and simulation without per-type editor code. |
 | 3 | [SDK scripts](scripts/summary.md) | Produce and maintain native SDKs, share one module between both hosts, and package a standalone product for each supported OS. |
 
-The versioning document is one work unit. Within each later phase follow the numbered files in order. Each file specifies its entry state, work and evidence required to finish. The next row in the phase index is the successor. Finish phase 1 before Composer step 01 and finish Composer before scripts step 01.
+The versioning document is one work unit. Within each later phase follow the numbered files in order. Each file specifies its entry state, work and evidence required to finish. The next row in the phase index is the successor. Finish phase 1 before Composer step 01 and finish Composer through [test repair](composer/step_08.md) before scripts step 01.
 
 ## Resume protocol
 
@@ -23,6 +23,17 @@ The versioning document is one work unit. Within each later phase follow the num
 3. Follow repository rules including the architecture prerequisite for engine internals. Locate the current reference if the named file has moved. Do not compile, run compilation-triggering tests, generators or packagers without explicit user authorization. The checks below describe future verification. Perform available source and document checks and record deferred checks precisely. Avoid assuming that a platform was verified from another OS.
 4. Work on the recorded step. At a boundary update [progress](progress.md) in the same change. Record the step ID, date, decisions and approvals, files touched, checks and results per platform, unresolved issues and **one exact next action** with a relative link. Include instructions to resume an interrupted step without losing local work.
 5. Distinguish implemented, verified, blocked and pending verification. Leave the pointer on an unfinished blocker. If implementation can continue independently of an unavailable check, record its owner step and carry it forward. Do not declare release readiness while required checks remain open. After the last step record completion or the first outstanding verification task.
+
+## Version freeze during implementation
+
+Do not change any release version during the three implementation phases.
+These changes are pre-production. Keep the current development record intact.
+After all three phases are implemented, set the final validation baseline once
+to **engine 4.0.0, SDK 1.0.0, plugin API 1.1.0**. Regenerate all native exports
+and validate the complete workflow with that fixed baseline. Keep it fixed
+through acceptance. Begin counting subsequent version changes under the
+release rules only once that validated baseline enters production. Continue
+checking exact platform records and native ABI compatibility throughout.
 
 ## Release invariants
 

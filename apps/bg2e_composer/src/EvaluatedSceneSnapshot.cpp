@@ -18,6 +18,7 @@
 
 #include "EvaluatedSceneSnapshot.hpp"
 
+#include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/scene/EnvironmentComponent.hpp>
@@ -29,7 +30,6 @@
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <chrono>
 #include <stdexcept>
-#include <typeinfo>
 
 namespace bg2e_composer {
 namespace {
@@ -120,16 +120,7 @@ std::shared_ptr<bg2e::scene::Node> copyEvaluatedNode(
             {
                 continue;
             }
-            auto cloned = component->clone();
-            const auto* original = component.get();
-            const auto* replica = cloned.get();
-            if (!replica || replica == original || replica->ownerNode() || typeid(*replica) != typeid(*original))
-            {
-                throw std::invalid_argument("Cannot isolate component: " + component->typeName());
-            }
-            cloned->setPriority(component->priority());
-            cloned->setIgnoreSerialization(component->ignoreSerialization());
-            copy->addComponent(std::move(cloned));
+            copy->addComponent(bg2e::scene::editing::cloneComponent(*component));
         }
         return copy;
     }

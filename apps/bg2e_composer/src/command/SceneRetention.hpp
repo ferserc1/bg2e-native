@@ -30,10 +30,10 @@ namespace command {
 // eviction/discard; only StageScene releases detached native data, after a drain.
 class SceneRetention {
   private:
+    std::shared_ptr<void> _registryLease; // Outlives all retained asset/control blocks.
     bool _preparedEnvironment = false;
     std::vector<bg2e::draw::DrawableUsageLease> _resourceUses;
     std::vector<bg2e::draw::DrawableResourceHandle> _resourceIdentities;
-    std::shared_ptr<void> _registryLease; // Outlives all retained asset/control blocks.
 
   public:
     explicit SceneRetention(std::shared_ptr<bg2e::scene::Node> node, bool preparedEnvironment = false);
@@ -41,11 +41,8 @@ class SceneRetention {
 
     std::shared_ptr<bg2e::scene::Node> node;
     std::shared_ptr<bg2e::scene::Component> component;
-    size_t bytes = 0;
 
-    size_t currentBytes() const;
-    size_t growthBytes() const;
-    void refreshBudget();
+    void refreshResources();
     bool detached() const;
     void release(StageScene& stage);
 };

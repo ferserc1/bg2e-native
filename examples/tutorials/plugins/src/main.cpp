@@ -17,6 +17,7 @@
  */
 
 #include <bg2e.hpp>
+#include <bg2e/app/CommandHistory.hpp>
 #include <bg2e/ui/NodeEditor.hpp>
 #include <bg2e/app/PreferencesStore.hpp>
 #include <bg2e/draw/RenderSettingsPreferences.hpp>
@@ -27,11 +28,13 @@
 
 
 #include <algorithm>
+#include <any>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <regex>
 #include <stdexcept>
@@ -398,12 +401,71 @@ class SceneDelegate final : public draw::DefaultRenderLoopDelegate {
         nested->addComponent(scene::TransformComponent::makeTranslated(0, 0.3f, 0));
         root->addChild(nested);
         auto rotatingModel = addDrawable(nested, "Original model", model, {-3, 0, 0});
-        auto* rotation = scene::ComponentFactoryRegistry::get().createDefault("tutorial.Rotation");
-        if (!rotation)
+        auto rotation = scene::editing::createComponent("tutorial.Rotation");
+        auto attach = scene::editing::editMembership(rotatingModel, nullptr, rotation);
+        if (attach->execute().status != app::CommandStatus::Applied)
         {
-            throw std::runtime_error("The tutorial component plugin was not discovered in plugins before scene creation");
+            throw std::runtime_error("Cannot attach tutorial.Rotation");
         }
-        rotatingModel->addComponent(rotation);
+
+        // Query the module through the SDK without including its component class.
+        const auto* metadata = scene::editing::editableType(rotation->typeName());
+        if (!metadata || !scene::editing::supportsComponent(*rotation))
+        {
+            throw std::runtime_error("Missing editable rotation registration");
+        }
+        for (const auto& field : metadata->properties)
+        {
+            std::cout << metadata->typeName << "." << field.name
+                      << (field.isReadOnly() ? " (read only)" : " (writable)") << '\n';
+        }
+        const scene::editing::PropertyEdit proposal{
+            {{metadata->typeName, "speed", {}, false}}, reflection::PropertyType::Float, 90.0f
+        };
+        if (auto reason = scene::editing::validateProperty(*rotation, proposal))
+        {
+            throw std::runtime_error(*reason);
+        }
+
+        // Preview a drag through the same engine transaction used by Composer.
+        const auto* speed = metadata->property("speed");
+        const auto readSpeed = [&]()
+        {
+            return std::any_cast<float>(speed->getter(dynamic_cast<void*>(rotation.get())));
+        };
+        const auto initialSpeed = readSpeed();
+        auto history = app::CommandHistory::entriesOnly(5, {}, {});
+        auto limit = proposal;
+        limit.proposed = 500.0f;
+        if (!history->beginTransaction(scene::editing::editProperty(rotation, proposal)).accepted() ||
+            !history->updateTransaction(proposal).accepted() || readSpeed() != 90.0f ||
+            !history->updateTransaction(limit).accepted() || readSpeed() != 360.0f ||
+            !history->commitTransaction().accepted() || history->undoCount() != 1 ||
+            !history->undo().accepted() || readSpeed() != initialSpeed ||
+            !history->redo().accepted() || readSpeed() != 360.0f ||
+            !history->undo().accepted() || readSpeed() != initialSpeed)
+        {
+            throw std::runtime_error("Rotation preview or normalized history replay failed");
+        }
+
+        const auto rejected = [rotation](const char* name, reflection::PropertyType type, std::any value)
+        {
+            return scene::editing::validateProperty(*rotation, {
+                {{rotation->typeName(), name, {}, false}}, type, std::move(value)
+            }).has_value();
+        };
+        auto readOnly = scene::editing::editProperty(rotation, {
+            {{metadata->typeName, "componentType", {}, false}}, reflection::PropertyType::String, std::string("other")
+        });
+        if (readOnly->execute().status != app::CommandStatus::Rejected ||
+            scene::editing::isEditableComponent("tutorial.ReflectionSamples") ||
+            !rejected("componentType", reflection::PropertyType::String, std::string("other")) ||
+            !rejected("speed", reflection::PropertyType::Float, 1.0) ||
+            !rejected("speed", reflection::PropertyType::Float, std::numeric_limits<float>::infinity()) ||
+            !rejected("axis", reflection::PropertyType::Enum, int64_t{99}))
+        {
+            throw std::runtime_error("Unexpected editable registration or accepted invalid rotation setting");
+        }
 
         _state.clone = model->clone();
         _state.clone->materialDefinition(0).setAlbedo(base::Color(0.3f, 0.8f, 1));

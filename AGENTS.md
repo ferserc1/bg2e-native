@@ -274,3 +274,10 @@ Always use English for the content of generated documents and files, regardless 
 - Debugging information in low-level graphics APIs, especially `bg2e::gpu`, is essential functionality. Never treat it as optional, cosmetic, or expendable merely because it does not affect production rendering output.
 - Require meaningful, nonempty debug identifiers when creating GPU objects in every build configuration. Preserve and propagate these identifiers to native graphics objects, including derived views, internal buffers, and third-party integration resources. Use names that identify the resource's role (for example, `gbuffer-albedo-image`) and distinguish related objects.
 - Do not remove, disable, or weaken object naming or other graphics diagnostics without explicit user authorization. If a platform cannot publish native names, retain the identifiers and report the limitation.
+
+## Release maintenance
+
+Keep engine, SDK tooling and plugin API releases in root `version.json`.
+Use `cmake/Versions.cmake` for script-mode reads and platform checks.
+Follow the [release checklist](doc/architecture/build_and_distribution.md#release-versions)
+before publishing. Rebuild the engine and all consumers after toolchain changes.

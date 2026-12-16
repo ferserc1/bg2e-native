@@ -89,7 +89,6 @@ class StageScene {
     };
     EditingState editingState() const;
     void restoreEditingState(const EditingState& state);
-    size_t editingStateBytes() const;
     void cleanupRetainedNode(const std::shared_ptr<bg2e::scene::Node>& node);
     void discardCandidate(const std::shared_ptr<bg2e::scene::Node>& candidate) noexcept;
     void releaseRetired();

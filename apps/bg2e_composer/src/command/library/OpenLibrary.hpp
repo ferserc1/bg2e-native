@@ -37,7 +37,6 @@ class LibraryBrowserState {
 
     struct Catalog {
         std::shared_ptr<bg2e::db::LibraryEditSession> session;
-        std::size_t retainedBytes = 0;
     };
 
     std::shared_ptr<const Catalog> load(const std::filesystem::path& path);
@@ -57,7 +56,6 @@ class OpenLibrary final : public bg2e::app::Command {
         const std::filesystem::path& path);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;

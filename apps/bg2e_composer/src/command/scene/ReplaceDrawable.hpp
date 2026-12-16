@@ -30,7 +30,6 @@ class ReplaceDrawable final : public bg2e::app::Command {
         std::shared_ptr<bg2e::scene::DrawableComponent> owner, std::shared_ptr<bg2e::draw::Drawable> replacement);
 
     const bg2e::app::CommandInfo& info() const noexcept override;
-    bg2e::app::CommandMemory memory() const override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
     bg2e::app::CommandResult redo() noexcept override;

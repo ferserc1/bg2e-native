@@ -22,6 +22,7 @@
 #include <bg2e/draw/RendererDebug.hpp>
 
 #include "../../AppDelegate.hpp"
+#include "../../ProjectTools.hpp"
 
 #include <bg2e/ui/Performance.hpp>
 #include <bg2e/ui/Window.hpp>
@@ -39,6 +40,8 @@
 #include <memory>
 
 namespace bg2e::ui { class LibraryBrowser; }
+
+namespace bg2e_composer { class EditorUi; }
 
 namespace bg2e_composer::actions { class ActionRegistry; }
 
@@ -62,6 +65,9 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
 
   private:
     friend class actions::ActionRegistry;
+    friend class bg2e_composer::EditorUi;
+
+    ProjectTools _projectTools;
 
     void initDrawableBrowser();
     void drawDebug(const std::shared_ptr<AppDelegate>& delegate);

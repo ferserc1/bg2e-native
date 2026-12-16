@@ -6,6 +6,10 @@
 
 **Namespace:** `bg2e::plugin` (with `bg2e::app` integration)
 
+Before instantiation, the loader checks descriptor size, plugin API major,
+exact SDK text and native ABI compatibility. Project tooling separately checks
+the full engine, SDK and plugin API versions. See [SDK compatibility](Sdk.md).
+
 ## Automatic discovery
 
 The application installs its delegates with `Application::init` before calling

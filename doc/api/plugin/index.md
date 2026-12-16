@@ -13,6 +13,8 @@ Plugin authors implement `Plugin::info` and `Plugin::registerComponents`, then u
 exports. SDK headers and CMake supply compatibility values automatically.
 MainLoop discovers modules in `PlatformTools::pluginPath()` before graphics startup.
 
+[Make a component editable in Composer](../scene/ComponentEditing.md) covers module-only development, persistence, history and optional tools.
+
 ## Module areas
 
 | API | Documentation | Purpose |

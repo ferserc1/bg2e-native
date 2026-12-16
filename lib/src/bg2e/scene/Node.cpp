@@ -20,6 +20,7 @@
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
+#include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/TransformVisitor.hpp>
 
@@ -292,17 +293,7 @@ std::shared_ptr<Node> Node::clone() const
     // copy, so the new node shares no component state with this one.
     for (const auto& comp : orderedComponents())
     {
-        auto component = comp->clone();
-        const auto* clonedComponent = component.get();
-        const auto* originalComponent = comp.get();
-        if (!clonedComponent || clonedComponent == originalComponent || clonedComponent->ownerNode() ||
-            typeid(*clonedComponent) != typeid(*originalComponent))
-        {
-            throw std::logic_error("Component clone must preserve its concrete type and return a detached independent instance: " + comp->typeName());
-        }
-        component->setPriority(comp->priority());
-        component->setIgnoreSerialization(comp->ignoreSerialization());
-        copy->addComponentImpl(std::move(component), true);
+        copy->addComponentImpl(editing::cloneComponent(*comp), true);
     }
 
     // Recursively deep copy the child subtree.

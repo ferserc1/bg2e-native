@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/ui/ReflectionWidget.hpp>
+#include "../reflection/ResolveProperty.hpp"
 #include <bg2e/reflection/Registry.hpp>
 #include <bg2e/base/Color.hpp>
 #include <bg2e/math/base.hpp>
@@ -309,61 +310,8 @@ bool ReflectionWidget::drawProperties(
 const reflection::PropertyInfo* ReflectionWidget::resolveProperty(void* root,
     const reflection::TypeInfo& rootInfo, const ReflectionPropertyPath& path, void*& owner)
 {
-    owner = nullptr;
-    if (!root || path.empty() || path.size() > reflection::maxObjectDepth + 1)
-    {
-        return nullptr;
-    }
-    auto* current = root;
-    const auto* info = &rootInfo;
-    auto& registry = reflection::TypeRegistry::get();
-    for (size_t i = 0; i < path.size(); ++i)
-    {
-        const auto& segment = path[i];
-        if (!info || info->typeName != segment.ownerType)
-        {
-            return nullptr;
-        }
-        const auto* property = info->property(segment.property);
-        if (!property || property->isReadOnly())
-        {
-            return nullptr;
-        }
-        if (i + 1 == path.size())
-        {
-            owner = current;
-            return property;
-        }
-        if (property->type == PropertyType::Object && property->objectMutableGetter)
-        {
-            current = property->objectMutableGetter(current);
-            info = registry.type(property->objectTypeName);
-        }
-        else if (property->type == PropertyType::PolymorphicObject &&
-            property->polymorphicObjectMutableGetter && property->polymorphicTypeKey &&
-            property->polymorphicTypeKey(current) == segment.subtypeKey)
-        {
-            current = property->polymorphicObjectMutableGetter(current);
-            info = registry.type(property->polymorphicBaseTypeName);
-            if (current && segment.subtypeObject)
-            {
-                const auto* subtype = registry.subtype(property->polymorphicBaseTypeName, segment.subtypeKey);
-                current = registry.subtypeObject(property->polymorphicBaseTypeName, segment.subtypeKey, current);
-                info = subtype ? registry.type(subtype->typeName) : nullptr;
-            }
-        }
-        else
-        {
-            return nullptr;
-        }
-        if (!current)
-        {
-            return nullptr;
-        }
-    }
-    return nullptr;
+    return reflection::detail::resolveProperty(root, rootInfo, path, owner);
 }
-
 
 bool ReflectionWidget::drawEditIntents(void* instance, const reflection::TypeInfo& info,
     EditSession& session, const std::function<void(const ReflectionActionIntent&)>& action,

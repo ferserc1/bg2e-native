@@ -1,0 +1,32 @@
+/*
+ *    business grade graphic engine (bg2 engine)
+ *    Copyright (C) 2026  Fernando Serrano Carpena
+ *
+ *    This program is free software: you can redistribute it and/or modify
+ *    it under the terms of the GNU General Public License as published by
+ *    the Free Software Foundation, either version 3 of the License, or
+ *    (at your option) any later version.
+ *
+ *    This program is distributed in the hope that it will be useful,
+ *    but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *    GNU General Public License for more details.
+ *
+ *    You should have received a copy of the GNU General Public License
+ *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#define BG2E_ENGINE_VERSION_MAJOR @BG2E_ENGINE_MAJOR@
+#define BG2E_ENGINE_VERSION_MINOR @BG2E_ENGINE_MINOR@
+#define BG2E_ENGINE_VERSION_PATCH @BG2E_ENGINE_PATCH@
+#define BG2E_SDK_VERSION_MAJOR @BG2E_SDK_MAJOR@
+#define BG2E_SDK_VERSION_MINOR @BG2E_SDK_MINOR@
+#define BG2E_SDK_VERSION_PATCH @BG2E_SDK_PATCH@
+#define BG2E_PLUGINS_VERSION_MAJOR @BG2E_PLUGINS_MAJOR@
+#define BG2E_PLUGINS_VERSION_MINOR @BG2E_PLUGINS_MINOR@
+#define BG2E_PLUGINS_VERSION_PATCH @BG2E_PLUGINS_PATCH@
+
+#define BG2E_SDK_VERSION "@BG2E_SDK@"
+#define BG2E_PLUGIN_CONTRACT_VERSION @BG2E_PLUGINS_MAJOR@u

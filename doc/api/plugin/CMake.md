@@ -75,6 +75,8 @@ The source engine's `bg2e_configure_plugin_sdk(engine_target)` emits:
 
 ```text
 PRODUCT_DIR/sdk/include/bg2e/plugin/BuildConfig.hpp
+PRODUCT_DIR/sdk/include/bg2e/VersionConfig.hpp
+PRODUCT_DIR/sdk/version.json
 PRODUCT_DIR/sdk/bg2e-sdk.cmake
 ```
 
@@ -106,7 +108,7 @@ The imported shared engine has these SDK properties:
 
 | Property | Meaning |
 |----------|---------|
-| `BG2E_SDK_INCLUDE_DIRECTORY` | Include root containing the generated `bg2e/plugin/BuildConfig.hpp`. |
+| `BG2E_SDK_INCLUDE_DIRECTORY` | Include root containing the generated `bg2e/plugin/BuildConfig.hpp` and `bg2e/VersionConfig.hpp`. |
 | `BG2E_PLUGIN_ABI_OPTIONS` | Declared compatible additional options from the SDK manifest. |
 | `INTERFACE_COMPILE_OPTIONS` | Propagates those options to consumers. |
 | `MSVC_RUNTIME_LIBRARY` | Actual compatible runtime choice from the engine's manifest. |

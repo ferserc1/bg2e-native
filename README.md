@@ -225,3 +225,9 @@ Set `BG2E_RUN_INTERACTIVE_TESTS=ON` at configure time to enable the keyboard and
 mouse test. Add `-L manual` to your CTest command and close the test window
 after checking the input events. The visual acceptance procedures in the
 individual test READMEs still require manual verification.
+
+## Engine 4 migration
+
+Refresh older SDKs and rebuild hosts and plugins. The [version API](doc/api/index.md#loaded-library-versions)
+now exposes engine, SDK and plugin API versions separately. See the
+[release checklist](doc/architecture/build_and_distribution.md#release-versions) for `version.json` and platform compatibility.
