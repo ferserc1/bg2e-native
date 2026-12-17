@@ -78,7 +78,7 @@ function(build_native)
     source_state(before)
     export_common("${WORK}/stage")
     foreach(config IN LISTS configs)
-        set(build "${WORK}/${config}")
+        set(build "${BUILD_ROOT}/${config}")
         execute_process(COMMAND "${CMAKE_COMMAND}" -S "${engine}" -B "${build}" -G "${generator}" ${extra}
             "-DPRODUCT_DIR=${build}/products" "-DVULKAN_SDK=${SDK_ROOT}"
             "-DCMAKE_BUILD_TYPE=${config}" -DBG2E_EXPORT_NATIVE_SDK=ON
@@ -111,10 +111,32 @@ function(export_sdk stage sdk configuration)
     if(EXISTS "${work}" OR IS_SYMLINK "${work}")
         message(FATAL_ERROR "Scratch path already exists")
     endif()
+    set(build_root "${work}")
+    if(CMAKE_HOST_WIN32)
+        # MSBuild and the FidelityFX shader compiler create deeply nested paths.
+        # Keep their intermediates outside the per-project transaction directory.
+        set(temp "$ENV{TEMP}")
+        if(NOT IS_ABSOLUTE "${temp}" OR NOT IS_DIRECTORY "${temp}")
+            set(temp "$ENV{TMP}")
+        endif()
+        if(NOT IS_ABSOLUTE "${temp}" OR NOT IS_DIRECTORY "${temp}")
+            message(FATAL_ERROR "Set TEMP or TMP to an existing absolute Windows temporary directory")
+        endif()
+        file(REAL_PATH "${temp}" temp)
+        string(SUBSTRING "${token}" 0 12 build_id)
+        set(build_root "${temp}/bg2e-${build_id}")
+        if(EXISTS "${build_root}" OR IS_SYMLINK "${build_root}")
+            message(FATAL_ERROR "SDK build directory already exists: ${build_root}")
+        endif()
+        file(MAKE_DIRECTORY "${build_root}")
+    endif()
     file(MAKE_DIRECTORY "${work}")
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DWORK=${work}" "-DSDK_ROOT=${sdk}"
-        "-DCONFIGURATION=${configuration}" -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
+        "-DBUILD_ROOT=${build_root}" "-DCONFIGURATION=${configuration}" -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
         RESULT_VARIABLE status)
+    if(CMAKE_HOST_WIN32)
+        file(REMOVE_RECURSE "${build_root}")
+    endif()
     # NO_REPLACE uses a hard link on some platforms and fails for directories.
     # The caller owns the scratch parent exclusively.
     if(EXISTS "${stage}" OR IS_SYMLINK "${stage}")
@@ -129,7 +151,7 @@ function(export_sdk stage sdk configuration)
 endfunction()
 
 if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
-    if(NOT IS_DIRECTORY "${WORK}" OR NOT IS_DIRECTORY "${SDK_ROOT}" OR
+    if(NOT IS_DIRECTORY "${WORK}" OR NOT IS_DIRECTORY "${BUILD_ROOT}" OR NOT IS_DIRECTORY "${SDK_ROOT}" OR
        NOT CONFIGURATION MATCHES "^(Debug|Release)?$")
         message(FATAL_ERROR "Use export_sdk from the application project tools")
     endif()

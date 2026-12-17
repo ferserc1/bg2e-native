@@ -18,6 +18,12 @@
 #include "ImportServer.hpp"
 
 #include "../../third_party/cpp-httplib/httplib.h"                // app-local vendored header; no CMake include-path change required
+#ifdef _WIN32
+// WinSock brings in legacy macros that collide with Projection::near() and far().
+#undef near
+#undef far
+#endif
+
 #include <bg2e/json/JsonParser.hpp> // engine JSON parser
 #include <bg2e/json/JsonNode.hpp>
 #include <bg2e/app/MainLoop.hpp>

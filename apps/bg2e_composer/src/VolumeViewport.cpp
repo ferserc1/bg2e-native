@@ -26,6 +26,8 @@
 #include <bg2e/scene/TransformComponent.hpp>
 
 #include <algorithm>
+#include <limits>
+#include <stdexcept>
 
 namespace bg2e_composer {
 
@@ -37,6 +39,11 @@ std::shared_ptr<bg2e::scene::Node> makeVolumeAnalysisNode(bg2e::draw::Engine& en
     const bg2e::geobuild::EvaluatedGeometry& geometry, const glm::mat4& world)
 {
     using namespace bg2e;
+    constexpr auto maxIndex = std::numeric_limits<uint32_t>::max();
+    if (geometry.indices.size() > maxIndex)
+    {
+        throw std::overflow_error("Volume analysis mesh exceeds the 32-bit index count limit");
+    }
     auto mesh = std::make_shared<draw::Drawable::Mesh>();
     mesh->vertices.reserve(geometry.positions.size());
     for (const auto& position : geometry.positions)
@@ -45,7 +52,15 @@ std::shared_ptr<bg2e::scene::Node> makeVolumeAnalysisNode(bg2e::draw::Engine& en
         vertex.position = glm::vec3(position);
         mesh->vertices.push_back(vertex);
     }
-    mesh->indices.assign(geometry.indices.begin(), geometry.indices.end());
+    mesh->indices.reserve(geometry.indices.size());
+    for (const auto index : geometry.indices)
+    {
+        if (index > maxIndex || index >= geometry.positions.size())
+        {
+            throw std::out_of_range("Volume analysis mesh contains an invalid vertex index");
+        }
+        mesh->indices.push_back(static_cast<uint32_t>(index));
+    }
     mesh->submeshes.push_back({0, static_cast<uint32_t>(mesh->indices.size())});
 
     auto drawable = std::make_shared<draw::Drawable>();
