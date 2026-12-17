@@ -21,13 +21,10 @@
 #include "command/material/MaterialInteraction.hpp"
 #include "command/lighting/EnvironmentCommands.hpp"
 
-#include <bg2e/geo/modifiers.hpp>
 #include <bg2e/utils/MaterialModifier.hpp>
 #include <bg2e/reflection/Registry.hpp>
 #include <bg2e/json/JsonParser.hpp>
 #include <bg2e/scene/TransformComponent.hpp>
-#include <bg2e/scene/TextComponent.hpp>
-#include <cstdio>
 
 #include <fstream>
 #include <bg2e/db/scene.hpp>
@@ -40,25 +37,7 @@ namespace bg2e_composer {
 
 bool AppDelegate::geometryEditAvailable() const
 {
-    if (!document() || !_selection || !valueEditAvailable())
-    {
-        return false;
-    }
-    bool found = false;
-    for (const auto& item : _selection->selectedItems())
-    {
-        if (!item || item->expired())
-        {
-            continue;
-        }
-        const auto node = item->node.lock();
-        if (!item->lockMesh() || (node && node->getComponent<bg2e::scene::TextComponent>()))
-        {
-            return false;
-        }
-        found = true;
-    }
-    return found;
+    return document() && _selection && valueEditAvailable() && !_selection->selectedNodes().empty();
 }
 
 
@@ -70,42 +49,16 @@ void AppDelegate::editGeometry(command::geometry::Operation operation)
     }
     try
     {
-        std::vector<bg2e::manipulation::SelectionItem> targets;
-        for (const auto& item : _selection->selectedItems())
-        {
-            if (item && item->lockRenderable() && !item->lockMesh())
-            {
-                bg2e::app::MessageBox::showInfo("Shared instance geometry", "Instance geometry is read-only. Edit the owning model or change the instance's submesh transform instead.");
-                return;
-            }
-            if (item && item->lockMesh())
-            {
-                targets.push_back(*item);
-            }
-        }
-        if (targets.empty())
-        {
-            return;
-        }
         command::Effects effects;
         effects.lightmapSources = true;
         effects.renderHistories = true;
         effects.selection = true;
-        queueSceneCommand([weak = weak_from_this(), targets = std::move(targets), operation]() -> std::unique_ptr<bg2e::app::Command>
+        queueSceneCommand([weak = weak_from_this(), nodes = _selection->selectedNodes(), operation]() -> std::unique_ptr<bg2e::app::Command>
         {
             auto owner = weak.lock();
             if (!owner)
             {
                 throw std::logic_error("Geometry receiver expired");
-            }
-            for (const auto& target : targets)
-            {
-                auto node = target.node.lock();
-                if (node && node->getComponent<bg2e::scene::TextComponent>())
-                {
-                    std::fprintf(stderr, "Text quad geometry is procedural; edit its rectangle or node transform instead.\n");
-                    return {};
-                }
             }
             auto stopProducers = [weak]
             {
@@ -114,7 +67,7 @@ void AppDelegate::editGeometry(command::geometry::Operation operation)
                     active->invalidateLightmapSources();
                 }
             };
-            return std::make_unique<command::geometry::TransformGeometry>(owner->_stage, targets, operation, stopProducers);
+            return std::make_unique<command::geometry::TransformGeometry>(owner->_stage, nodes, operation, stopProducers);
         }, effects);
     }
     catch (const std::exception& error)

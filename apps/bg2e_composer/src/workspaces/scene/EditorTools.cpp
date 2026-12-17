@@ -211,24 +211,6 @@ void SceneWorkspace::drawTools(const std::shared_ptr<AppDelegate>& delegate)
             drawMetadata(command::scene::MetadataField::Group, "Group", true);
             drawMetadata(command::scene::MetadataField::Visibility, "Visible", true);
         }
-        if (!target->getComponent<bg2e::scene::TextComponent>() && !target->drawableInstance())
-        {
-            ui::Text::separator("Geometry (whole selected meshes)");
-            using GeometryOperation = command::geometry::Operation;
-            const std::pair<const char*, GeometryOperation> operations[]{
-                {"Z up to Y up", GeometryOperation::ZUpToYUp},
-                {"Center geometry", GeometryOperation::Center},
-                {"Put on floor", GeometryOperation::PutOnFloor},
-                {"cm to m", GeometryOperation::CentimetersToMeters}
-            };
-            for (const auto& [label, operation] : operations)
-            {
-                if (ui::Button::button(label))
-                {
-                    delegate->editGeometry(operation);
-                }
-            }
-        }
         if (ui::Button::button("Copy material"))
         {
             delegate->copyMaterial();

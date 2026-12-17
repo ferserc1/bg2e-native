@@ -23,6 +23,14 @@
 
 #include <bg2e/math/glm.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <utility>
+#include <limits>
+#include <stdexcept>
+#include <unordered_map>
+
 namespace bg2e {
 namespace geo {
 
@@ -164,18 +172,175 @@ class ApplyTransformModifier : public Modifier<MeshT> {
 
     void apply() override
     {
-        auto RM = glm::mat3(_transform);
-        auto NM = glm::transpose(glm::inverse(RM));
-        for (auto& v : this->_mesh->vertices)
+        const glm::dmat3 linear(_transform);
+        const auto normalMatrix = glm::transpose(glm::inverse(linear));
+        for (auto& vertex : this->_mesh->vertices)
         {
-            v.position = glm::vec3(_transform * glm::vec4(v.position, 1.0f));
-            v.normal = glm::normalize(RM * v.normal);
-            v.tangent = glm::normalize(RM * v.tangent);
+            vertex.position = glm::vec3(_transform * glm::vec4(vertex.position, 1));
+            if (vertex.normal != glm::vec3(0))
+            {
+                vertex.normal = glm::vec3(glm::normalize(normalMatrix * glm::dvec3(vertex.normal)));
+            }
+            if (vertex.tangent != glm::vec3(0))
+            {
+                vertex.tangent = glm::vec3(glm::normalize(linear * glm::dvec3(vertex.tangent)));
+            }
         }
     }
 
   protected:
     glm::mat4 _transform;
+};
+
+// Bake a transform expressed in the mesh's parent space. Each submesh keeps
+// its authored coordinate frame. Vertices shared across different frames may
+// need distinct results, even when the submeshes overlap in the index buffer.
+template <class MeshT>
+class BakeGeometryTransformModifier : public Modifier<MeshT> {
+  public:
+    BakeGeometryTransformModifier(const glm::mat4& transform, std::vector<glm::mat4> frames)
+        : _transform(transform), _frames(std::move(frames))
+    {
+    }
+
+    void apply() override
+    {
+        auto& mesh = *this->_mesh;
+        const auto determinant = glm::determinant(glm::dmat3(_transform));
+        if (!std::isfinite(determinant) || determinant == 0)
+        {
+            throw std::invalid_argument("Baking requires an invertible linear transform");
+        }
+        if (_frames.empty() || _frames.size() != mesh.submeshes.size())
+        {
+            throw std::invalid_argument("Baking requires one coordinate frame per submesh");
+        }
+        if (std::all_of(_frames.begin(), _frames.end(), [&](const auto& frame)
+            {
+                return frame == _frames.front();
+            }))
+        {
+            ApplyTransformModifier<MeshT>(&mesh, localTransform(_frames.front())).apply();
+            return;
+        }
+
+        // Reuse a vertex within its coordinate frame. Separate only the vertex
+        // domains that require different transforms.
+        struct Domain {
+            glm::mat4 frame;
+            MeshT mesh;
+            std::unordered_map<uint32_t, uint32_t> remap;
+            size_t offset = 0;
+        };
+        std::vector<Domain> domains;
+        std::vector<size_t> submeshDomains;
+        std::vector<bool> referenced(mesh.vertices.size(), false);
+        MeshT result;
+        for (size_t sub = 0; sub < _frames.size(); ++sub)
+        {
+            auto domain = std::find_if(domains.begin(), domains.end(), [&](const Domain& item)
+            {
+                return item.frame == _frames[sub];
+            });
+            if (domain == domains.end())
+            {
+                domains.push_back({_frames[sub]});
+                domain = std::prev(domains.end());
+            }
+            submeshDomains.push_back(static_cast<size_t>(domain - domains.begin()));
+            const auto range = mesh.submeshes[sub];
+            if (range.indexCount > std::numeric_limits<uint32_t>::max() - result.indices.size())
+            {
+                throw std::length_error("Baked mesh exceeds the 32-bit index limit");
+            }
+            result.submeshes.push_back({static_cast<uint32_t>(result.indices.size()), range.indexCount});
+            for (size_t i = 0; i < range.indexCount; ++i)
+            {
+                const auto index = mesh.indices.at(static_cast<size_t>(range.firstIndex) + i);
+                const auto [it, inserted] = domain->remap.try_emplace(index, static_cast<uint32_t>(domain->mesh.vertices.size()));
+                if (inserted)
+                {
+                    domain->mesh.vertices.push_back(mesh.vertices.at(index));
+                    referenced[index] = true;
+                }
+                result.indices.push_back(it->second);
+            }
+        }
+        for (auto& domain : domains)
+        {
+            if (domain.mesh.vertices.size() > std::numeric_limits<uint32_t>::max() - result.vertices.size())
+            {
+                throw std::length_error("Baked mesh exceeds the 32-bit vertex limit");
+            }
+            ApplyTransformModifier<MeshT>(&domain.mesh, localTransform(domain.frame)).apply();
+            domain.offset = result.vertices.size();
+            result.vertices.insert(result.vertices.end(), domain.mesh.vertices.begin(), domain.mesh.vertices.end());
+        }
+        for (size_t sub = 0; sub < result.submeshes.size(); ++sub)
+        {
+            const auto range = result.submeshes[sub];
+            const auto offset = static_cast<uint32_t>(domains[submeshDomains[sub]].offset);
+            for (size_t i = 0; i < range.indexCount; ++i)
+            {
+                result.indices[range.firstIndex + i] += offset;
+            }
+        }
+        // Unindexed vertices have no submesh frame. Keep them in mesh space.
+        MeshT unindexed;
+        for (size_t i = 0; i < referenced.size(); ++i)
+        {
+            if (!referenced[i])
+            {
+                unindexed.vertices.push_back(mesh.vertices[i]);
+            }
+        }
+        if (unindexed.vertices.size() > std::numeric_limits<uint32_t>::max() - result.vertices.size())
+        {
+            throw std::length_error("Baked mesh exceeds the 32-bit vertex limit");
+        }
+        ApplyTransformModifier<MeshT>(&unindexed, _transform).apply();
+        result.vertices.insert(result.vertices.end(), unindexed.vertices.begin(), unindexed.vertices.end());
+        mesh = std::move(result);
+    }
+
+  private:
+    glm::mat4 _transform;
+    std::vector<glm::mat4> _frames;
+
+    glm::mat4 localTransform(const glm::mat4& frame) const
+    {
+        if (frame == glm::mat4(1))
+        {
+            return _transform;
+        }
+        const glm::dmat4 basis(frame);
+        const auto determinant = glm::determinant(basis);
+        if (!std::isfinite(determinant) || determinant == 0)
+        {
+            throw std::invalid_argument("Cannot bake through a singular submesh frame");
+        }
+        return glm::mat4(glm::inverse(basis) * glm::dmat4(_transform) * basis);
+    }
+};
+
+// A change of length units affects positions only.
+template <class MeshT>
+class ScalePositionsModifier : public Modifier<MeshT> {
+  public:
+    explicit ScalePositionsModifier(float factor) : _factor(factor)
+    {
+    }
+
+    void apply() override
+    {
+        for (auto& vertex : this->_mesh->vertices)
+        {
+            vertex.position *= _factor;
+        }
+    }
+
+  private:
+    float _factor;
 };
 
 template <class MeshT>
@@ -286,36 +451,40 @@ class ConvertAxisModifier : public Modifier<MeshT> {
     {
     }
 
+    ConvertAxisModifier(Mode mode, bool normalizeDirections)
+        : _mode(mode), _normalizeDirections(normalizeDirections)
+    {
+    }
+
     void apply() override
     {
         if (!_mesh)
         {
             return;
         }
-
+        const auto convert = [this](const glm::vec3& v)
+        {
+            return _mode == Mode::YtoZ ? glm::vec3(v.x, v.z, -v.y) : glm::vec3(v.x, -v.z, v.y);
+        };
         for (auto& v : _mesh->vertices)
         {
-            glm::vec3 p = v.position;
-            glm::vec3 n = v.normal;
-            glm::vec3 t = v.tangent;
-
-            if (_mode == Mode::YtoZ)
+            v.position = convert(v.position);
+            v.normal = convert(v.normal);
+            v.tangent = convert(v.tangent);
+            if (_normalizeDirections && v.normal != glm::vec3(0))
             {
-                v.position = {p.x, p.z, -p.y};
-                v.normal = glm::normalize(glm::vec3{n.x, n.z, -n.y});
-                v.tangent = glm::normalize(glm::vec3{t.x, t.z, -t.y});
+                v.normal = glm::normalize(v.normal);
             }
-            else
-            { // ZtoY
-                v.position = {p.x, -p.z, p.y};
-                v.normal = glm::normalize(glm::vec3{n.x, -n.z, n.y});
-                v.tangent = glm::normalize(glm::vec3{t.x, -t.z, t.y});
+            if (_normalizeDirections && v.tangent != glm::vec3(0))
+            {
+                v.tangent = glm::normalize(v.tangent);
             }
         }
     }
 
   private:
     Mode _mode;
+    bool _normalizeDirections = true;
 };
 
 // TODO: Code not tested

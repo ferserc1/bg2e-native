@@ -13,6 +13,27 @@ CPU geometry is deduplicated by Mesh identity and published once per shared mesh
 Materials, Drawable identities and submesh membership remain unchanged. Vertex
 and index counts may change; the number of submeshes must remain fixed.
 
+## Drawable menu
+
+Composer registers the seven Scene workspace actions under **Drawable** for both
+the menu and the customizable toolbar. Each invocation edits the whole drawable
+of each eligible selected node and creates one undo entry for the batch.
+Composer logs the name and reason for each skipped node. Drawable instances,
+procedural text and the visual output of a geometry builder are read-only here.
+
+**Apply Transform** bakes the node's local matrix into its geometry and resets
+the node matrix to identity. **Apply Scale** bakes the lengths of its local
+axes. The residual matrix preserves translation, axis directions, shear and
+reflection. Both actions require an existing transform and skip singular
+transforms. Submesh coordinate frames are preserved. When different frames
+require different positions for a shared vertex, the modifier splits that vertex.
+
+Composer plans the selected nodes in parent-first order. Each bake prepends
+its matrix to the direct children's local transforms, creating a transform
+component where needed. A selected child uses that compensated matrix for its
+own edit. Undo restores the original meshes and matrices and removes any
+transform components added by the action.
+
 ## Publication and replay
 
 Known geometry producers stop before preparation and publication. Before each
@@ -26,7 +47,7 @@ The command keeps the displaced complete native version. Undo and redo exchange
 that version with the live one, using exact captured CPU payloads rather than
 reapplying inverse arithmetic or rebuilding BLAS. Axis conversion maps
 `(x,y,z)` to `(x,-z,y)`; normal and tangent magnitudes, zero vectors, winding and
-UV sets are preserved by the supported transforms. Redo does not recalculate
+UV sets are preserved by axis conversion. Redo does not recalculate
 bounds from the current selection.
 
 Replay checks document membership, Mesh/Drawable identity, live CPU/raster
@@ -51,8 +72,8 @@ fence retirement. It uses more history memory to keep replay deterministic.
 
 ## Resource-backed instances and owner replacement
 
-Instance selections are appearance targets only. Mixed owner/instance geometry
-actions reject; UV2 generation remains owner-only. Resource-backed instances share
+Mixed selections skip direct instance targets and edit eligible owners. UV2
+generation remains owner-only. Resource-backed instances share
 the owner's raster/BLAS versions, so they do not receive independent native builds
 when shared geometry is exchanged. History retains each required resource version
 through explicit History leases and charges independent appearance separately.

@@ -18,6 +18,10 @@
 
 #include "GeometryCommands.hpp"
 
+#include <bg2e/base/Log.hpp>
+#include <bg2e/geo/modifiers.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
+#include <bg2e/scene/TextComponent.hpp>
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -32,6 +36,18 @@ using Mesh = bg2e::draw::Drawable::Mesh;
 bool finite(const glm::vec3& value)
 {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
+bool finite(const glm::mat4& matrix)
+{
+    for (int column = 0; column < 4; ++column)
+    {
+        if (!finite(glm::vec3(matrix[column])) || !std::isfinite(matrix[column].w))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void validateData(const Mesh& mesh)
@@ -97,6 +113,8 @@ const char* name(Operation operation)
 {
     switch (operation)
     {
+    case Operation::ApplyTransform: return "Apply Transform";
+    case Operation::ApplyScale: return "Apply Scale";
     case Operation::ZUpToYUp: return "Convert geometry from Z up to Y up";
     case Operation::Center: return "Center geometry";
     case Operation::PutOnFloor: return "Put geometry on floor";
@@ -108,11 +126,15 @@ const char* name(Operation operation)
 }
 
 GeometryEdit::GeometryEdit(const std::shared_ptr<StageScene>& stage,
-    const std::vector<bg2e::manipulation::SelectionItem>& targets, Operation operation, std::function<void()> stopProducers)
+    const std::vector<std::weak_ptr<bg2e::scene::Node>>& nodes, Operation operation, std::function<void()> stopProducers)
     : _stage(stage), _stopProducers(std::move(stopProducers)), _operation(operation), _info{name(operation), "geometry.transform"}
 {
-    captureTargets(stage, targets);
-    prepareInitial();
+    planSelectedNodes(stage, nodes);
+    if (!_targets.empty())
+    {
+        validate();
+        prepareInitial();
+    }
 }
 
 GeometryEdit::GeometryEdit(const std::shared_ptr<StageScene>& stage,
@@ -130,8 +152,8 @@ GeometryEdit::GeometryEdit(const std::shared_ptr<StageScene>& stage,
 }
 
 TransformGeometry::TransformGeometry(const std::shared_ptr<StageScene>& stage,
-    const std::vector<bg2e::manipulation::SelectionItem>& targets, Operation operation, std::function<void()> stopProducers)
-    : GeometryEdit(stage, targets, operation, std::move(stopProducers))
+    const std::vector<std::weak_ptr<bg2e::scene::Node>>& nodes, Operation operation, std::function<void()> stopProducers)
+    : GeometryEdit(stage, nodes, operation, std::move(stopProducers))
 {
 }
 
@@ -139,6 +161,155 @@ ReplaceGeometry::ReplaceGeometry(const std::shared_ptr<StageScene>& stage,
     const bg2e::manipulation::SelectionItem& target, const bg2e::draw::Drawable::Mesh& prepared, std::function<void()> stopProducers, std::function<bool()> sourceValid)
     : GeometryEdit(stage, target, prepared, std::move(stopProducers), std::move(sourceValid))
 {
+}
+
+GeometryEdit::Pose& GeometryEdit::pose(const std::shared_ptr<bg2e::scene::Node>& node)
+{
+    auto [it, inserted] = _poses.try_emplace(node.get());
+    auto& edit = it->second;
+    if (inserted)
+    {
+        edit.node = node;
+        if (auto* transform = node->transform())
+        {
+            edit.transform = std::static_pointer_cast<bg2e::scene::TransformComponent>(transform->shared_from_this());
+            edit.before = edit.after = transform->matrix();
+        }
+        else
+        {
+            edit.added = true;
+            edit.transform = std::make_shared<bg2e::scene::TransformComponent>();
+        }
+    }
+    return edit;
+}
+
+const char* GeometryEdit::planBake(const std::shared_ptr<bg2e::scene::Node>& node,
+    const bg2e::draw::Drawable& drawable, Target& target, Group& group)
+{
+    using bg2e::scene::TransformComponent;
+    const auto pending = _poses.find(node.get());
+    if (!node->transform())
+    {
+        return "requires a TransformComponent";
+    }
+    const auto matrix = pending == _poses.end() ? node->transform()->matrix() : pending->second.after;
+    const auto determinant = glm::determinant(glm::dmat3(matrix));
+    if (!finite(matrix) || !std::isfinite(determinant) || determinant == 0)
+    {
+        return "the node transform is singular or non-finite";
+    }
+    glm::mat4 remaining(1);
+    group.bake = matrix;
+    if (_operation == Operation::ApplyScale)
+    {
+        const auto scale = TransformComponent::extractScale(matrix);
+        if (!finite(scale) || glm::compMin(scale) == 0)
+        {
+            return "the node axis lengths are zero or non-finite";
+        }
+        remaining = matrix;
+        group.bake = glm::scale(glm::mat4(1), scale);
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            remaining[axis] /= scale[axis];
+        }
+    }
+    if (group.bake == glm::mat4(1))
+    {
+        return nullptr;
+    }
+    for (uint32_t sub = 0; sub < drawable.submeshesCount(); ++sub)
+    {
+        const auto frame = drawable.submeshTransform(sub);
+        if (!finite(frame) || glm::determinant(glm::dmat4(frame)) == 0)
+        {
+            return "a submesh coordinate frame is singular or non-finite";
+        }
+        group.frames.push_back(frame);
+    }
+    pose(node).after = remaining;
+    for (const auto& child : node->children())
+    {
+        auto& childPose = pose(child);
+        childPose.after = group.bake * childPose.after;
+        target.children.push_back(child);
+    }
+    return nullptr;
+}
+
+void GeometryEdit::planSelectedNodes(const std::shared_ptr<StageScene>& stage,
+    const std::vector<std::weak_ptr<bg2e::scene::Node>>& nodes)
+{
+    using namespace bg2e::scene;
+    if (!stage || !stage->document().root)
+    {
+        throw std::invalid_argument("Geometry editing requires an open document");
+    }
+    // A selected child's effective local matrix includes any bake from its parent.
+    std::vector<std::pair<size_t, std::shared_ptr<Node>>> ordered;
+    std::set<Node*> seen;
+    for (const auto& weak : nodes)
+    {
+        if (auto node = weak.lock(); node && stage->contains(node.get()) && seen.insert(node.get()).second)
+        {
+            size_t depth = 0;
+            for (auto parent = node->parent(); parent; parent = parent->parent())
+            {
+                ++depth;
+            }
+            ordered.emplace_back(depth, node);
+        }
+    }
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b)
+    {
+        return a.first < b.first;
+    });
+    const bool bake = _operation == Operation::ApplyTransform || _operation == Operation::ApplyScale;
+    for (const auto& entry : ordered)
+    {
+        const auto& node = entry.second;
+        auto component = node->drawable();
+        auto drawable = component ? component->drawable() : nullptr;
+        auto builder = node->getComponent<GeometryBuilderComponent>();
+        const char* reason = nullptr;
+        if (node->drawableInstance())
+        {
+            reason = "DrawableInstance geometry belongs to its owner";
+        }
+        else if (!drawable || !drawable->mesh() || !drawable->isLoaded())
+        {
+            reason = "requires a loaded Drawable";
+        }
+        else if (builder && builder->outputOwner() == component)
+        {
+            reason = "the Drawable is generated by GeometryBuilderComponent";
+        }
+        else if (node->getComponent<TextComponent>())
+        {
+            reason = "the Drawable is generated by TextComponent";
+        }
+        Group group;
+        Target target{node, drawable, _groups.size()};
+        if (!reason && bake)
+        {
+            reason = planBake(node, *drawable, target, group);
+        }
+        if (reason)
+        {
+            bg2e_log_warning << name(_operation) << " skipped node '" << node->name()
+                << "' (" << reason << ")" << bg2e_log_end;
+            continue;
+        }
+        if (bake && group.bake == glm::mat4(1))
+        {
+            continue;
+        }
+        group.mesh = drawable->mesh();
+        _groups.push_back(std::move(group));
+        _targets.push_back(std::move(target));
+    }
+    _effective = !_poses.empty();
 }
 
 void GeometryEdit::captureTargets(const std::shared_ptr<StageScene>& stage,
@@ -197,6 +368,16 @@ void GeometryEdit::validate() const
     {
         throw std::logic_error("Geometry command has no live targets");
     }
+    for (const auto& [key, edit] : _poses)
+    {
+        auto node = edit.node.lock();
+        auto expected = edit.added && !_applied ? nullptr : edit.transform.get();
+        if (!node || !stage->contains(node.get()) || node->transform() != expected ||
+            (expected && expected->matrix() != (_applied ? edit.after : edit.before)) || !finite(edit.after))
+        {
+            throw std::logic_error("Geometry target transform changed or is invalid");
+        }
+    }
     for (const auto& group : _groups)
     {
         auto mesh = group.mesh.lock();
@@ -216,6 +397,26 @@ void GeometryEdit::validate() const
             !equal(*drawable->mesh(), drawable->drawMesh()->meshData()))
         {
             throw std::logic_error("Geometry identity or raster realization changed");
+        }
+        const auto& frames = _groups[target.group].frames;
+        if (!frames.empty())
+        {
+            if (node->children().size() != target.children.size() ||
+                !std::equal(target.children.begin(), target.children.end(), node->children().begin(),
+                    [](const auto& captured, const auto& child)
+                    {
+                        return captured.lock() == child;
+                    }) || frames.size() != drawable->submeshesCount())
+            {
+                throw std::logic_error("Geometry target children or submesh membership changed");
+            }
+            for (uint32_t sub = 0; sub < frames.size(); ++sub)
+            {
+                if (frames[sub] != drawable->submeshTransform(sub))
+                {
+                    throw std::logic_error("Submesh coordinate frame changed");
+                }
+            }
         }
         const auto& tracing = drawable->rayTracingMeshes();
         if (tracing.size() != (drawable->rayTracingEnabled() ? drawable->submeshesCount() : 0))
@@ -271,30 +472,33 @@ void GeometryEdit::prepareInitial()
         if (!_replacement)
         {
             auto next = std::make_shared<Mesh>(*source);
-            glm::mat4 matrix(1);
-            glm::mat3 directions(1);
-            if (_operation == Operation::Center || _operation == Operation::PutOnFloor)
+            using namespace bg2e::geo;
+            const auto applyModifier = [&](auto modifier)
             {
-                bg2e::geo::AABoundingBox<Mesh> bounds(*source);
-                const glm::vec3 offset = _operation == Operation::Center ? -bounds.center() : glm::vec3(0, -bounds.min().y, 0);
-                matrix = glm::translate(matrix, offset);
-            }
-            else if (_operation == Operation::ZUpToYUp)
+                modifier.setMesh(next.get());
+                modifier.apply();
+            };
+            switch (_operation)
             {
-                matrix[1] = glm::vec4(0, 0, 1, 0);
-                matrix[2] = glm::vec4(0, -1, 0, 0);
-                directions = glm::mat3(matrix);
-            }
-            else
-            {
-                const float scale = _operation == Operation::CentimetersToMeters ? 0.01f : 100.0f;
-                matrix = glm::scale(matrix, glm::vec3(scale));
-            }
-            for (auto& vertex : next->vertices)
-            {
-                vertex.position = glm::vec3(matrix * glm::vec4(vertex.position, 1));
-                vertex.normal = directions * vertex.normal;
-                vertex.tangent = directions * vertex.tangent;
+            case Operation::Center:
+                applyModifier(CenterGeometryModifier<Mesh>{});
+                break;
+            case Operation::PutOnFloor:
+                applyModifier(PutOnFloorGeometryModifier<Mesh>{});
+                break;
+            case Operation::ZUpToYUp:
+                applyModifier(ConvertAxisModifier<Mesh>(ConvertAxisModifier<Mesh>::Mode::ZtoY, false));
+                break;
+            case Operation::CentimetersToMeters:
+                applyModifier(ScalePositionsModifier<Mesh>(0.01f));
+                break;
+            case Operation::MetersToCentimeters:
+                applyModifier(ScalePositionsModifier<Mesh>(100.0f));
+                break;
+            case Operation::ApplyTransform:
+            case Operation::ApplyScale:
+                applyModifier(BakeGeometryTransformModifier<Mesh>(group.bake, group.frames));
+                break;
             }
             group.after = std::move(next);
         }
@@ -332,6 +536,55 @@ bg2e::app::CommandResult GeometryEdit::redo() noexcept
     return apply(true, false);
 }
 
+bg2e::app::CommandResult GeometryEdit::publishPoses(bool forward) noexcept
+{
+    using namespace bg2e::app;
+    const auto write = [](Pose& edit, bool apply)
+    {
+        auto node = edit.node.lock();
+        if (!node)
+        {
+            throw std::logic_error("Geometry target node expired");
+        }
+        if (edit.added)
+        {
+            if (apply && node->transform() != edit.transform.get())
+            {
+                node->addComponent(edit.transform);
+            }
+            else if (!apply && node->transform() == edit.transform.get())
+            {
+                node->removeComponent(edit.transform);
+            }
+        }
+        edit.transform->setMatrix(apply ? edit.after : edit.before);
+    };
+    for (auto it = _poses.begin(); it != _poses.end(); ++it)
+    {
+        try
+        {
+            write(it->second, forward);
+        }
+        catch (...)
+        {
+            try
+            {
+                // Include the failing attachment in case it changed membership.
+                for (auto undo = std::make_reverse_iterator(std::next(it)); undo != _poses.rend(); ++undo)
+                {
+                    write(undo->second, !forward);
+                }
+                return {CommandStatus::Failed, "Could not publish geometry target transforms"};
+            }
+            catch (...)
+            {
+                return {CommandStatus::Faulted, "Could not restore geometry target transforms"};
+            }
+        }
+    }
+    return {CommandStatus::Applied, {}};
+}
+
 bg2e::app::CommandResult GeometryEdit::apply(bool forward, bool initial) noexcept
 {
     using namespace bg2e::app;
@@ -344,6 +597,10 @@ bg2e::app::CommandResult GeometryEdit::apply(bool forward, bool initial) noexcep
         if (initial && _sourceValid && !_sourceValid())
         {
             return {CommandStatus::Rejected, "Prepared geometry job or source revision changed"};
+        }
+        if (_targets.empty() && initial)
+        {
+            return {};
         }
         validate();
         if (!_effective && initial)
@@ -378,6 +635,11 @@ bg2e::app::CommandResult GeometryEdit::apply(bool forward, bool initial) noexcep
         }
         // Drain all readers of the old CPU/raster/BLAS version before exchange.
         drawables.front()->engine()->device()->waitIdleForResourceUpdate();
+        const auto poses = publishPoses(forward);
+        if (!poses.accepted())
+        {
+            return poses;
+        }
         // Every fallible allocation/upload has completed. Retain displaced CPU
         // data locally and complete GPU versions in the command throughout publication.
         for (size_t i = 0; i < sources.size(); ++i)
@@ -389,7 +651,7 @@ bg2e::app::CommandResult GeometryEdit::apply(bool forward, bool initial) noexcep
         {
             if (!drawables[i]->exchangeGeometry(_targets[i].alternate))
             {
-                bool recovered = true;
+                bool recovered = publishPoses(!forward).accepted();
                 for (size_t j = 0; j < i; ++j)
                 {
                     recovered = drawables[j]->exchangeGeometry(_targets[j].alternate) && recovered;

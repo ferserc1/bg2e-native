@@ -31,6 +31,7 @@ void ActionRegistry::registerActions()
     registerEdit();
     registerView();
     registerCreateNode();
+    registerDrawable();
     registerVolume();
     registerSimulation();
     registerWindow();

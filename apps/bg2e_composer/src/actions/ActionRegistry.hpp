@@ -37,6 +37,7 @@ class ActionRegistry {
     void registerEdit();
     void registerView();
     void registerCreateNode();
+    void registerDrawable();
     void registerVolume();
     void registerSimulation();
     void registerWindow();

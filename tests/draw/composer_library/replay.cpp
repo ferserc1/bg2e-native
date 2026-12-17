@@ -17,6 +17,7 @@
  */
 
 #include <StageScene.hpp>
+#include <command/geometry/GeometryCommands.hpp>
 #include <command/material/MaterialCommands.hpp>
 #include <command/scene/ImportCommand.hpp>
 
@@ -24,6 +25,7 @@
 #include <bg2e/db/LibraryEditSession.hpp>
 #include <bg2e/db/library.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/geo/cube.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 
 #include <filesystem>
@@ -49,6 +51,93 @@ void applied(app::CommandResult result)
     if (result.status != app::CommandStatus::Applied)
     {
         throw std::runtime_error("Expected a published history command: " + std::string(result.message));
+    }
+}
+
+void replayGeometry(const std::shared_ptr<StageScene>& stage, app::CommandHistory& history,
+    const std::shared_ptr<scene::Node>& parent, const std::shared_ptr<scene::Node>& instance)
+{
+    using command::geometry::Operation;
+    auto resource = parent->drawable()->drawable();
+    auto child = std::make_shared<scene::Node>("Selected child");
+    auto childResource = std::make_shared<draw::Drawable>();
+    auto childMesh = std::shared_ptr<geo::Mesh>(geo::createCube(2, 2, 2));
+    // Both submeshes use the same source vertices in different coordinate frames.
+    childMesh->submeshes.assign(2, {0, static_cast<uint32_t>(childMesh->indices.size())});
+    childResource->setMesh(childMesh);
+    childResource->load(resource->engine());
+    child->addComponent(new scene::DrawableComponent(childResource));
+    child->addComponent(scene::TransformComponent::makeRotated(0.7f, 0, 0, 1));
+    parent->addChild(child);
+    auto leaf = std::make_shared<scene::Node>("Unselected leaf");
+    child->addChild(leaf);
+    const auto childFrame = glm::translate(glm::mat4(1), glm::vec3(3, 0, 1));
+    childResource->setSubmeshTransform(childFrame);
+
+    const bool hadTransform = parent->transform() != nullptr;
+    auto parentTransform = parent->transform();
+    if (!parentTransform)
+    {
+        parent->addComponent(new scene::TransformComponent());
+        parentTransform = parent->transform();
+    }
+    const auto original = parentTransform->matrix();
+    auto matrix = glm::scale(glm::mat4(1), glm::vec3(-2, 3, 1));
+    matrix[1].x = 1;
+    matrix[3] = glm::vec4(3, 4, 5, 1);
+    parentTransform->setMatrix(matrix);
+    const auto childLocal = child->transform()->matrix();
+    const auto leafWorld = leaf->worldMatrix();
+    const auto childPoint = [&](uint32_t sub)
+    {
+        const auto index = childMesh->indices.at(childMesh->submeshes.at(sub).firstIndex);
+        return child->worldMatrix() * childResource->submeshTransform(sub) * glm::vec4(childMesh->vertices.at(index).position, 1);
+    };
+    const auto firstPoint = childPoint(0);
+    const auto secondPoint = childPoint(1);
+    const auto originalVertex = resource->mesh()->vertices.front().position;
+    const auto count = history.undoCount();
+    const std::vector<std::weak_ptr<scene::Node>> selected{child, instance, parent};
+    for (auto operation : {Operation::ApplyTransform, Operation::ApplyScale})
+    {
+        applied(history.execute(std::make_unique<command::geometry::TransformGeometry>(stage, selected, operation)));
+        const auto checkForward = [&]
+        {
+            require(history.undoCount() == count + 1 && leaf->transform(), "Missing compound geometry edit");
+            require(glm::length(childPoint(0) - firstPoint) < 1e-4f && glm::length(childPoint(1) - secondPoint) < 1e-4f,
+                "Baking moved vertices shared across different submesh frames");
+            for (int col = 0; col < 4; ++col)
+            {
+                require(glm::length(leaf->worldMatrix()[col] - leafWorld[col]) < 1e-4f, "Baking moved a descendant");
+            }
+            if (operation == Operation::ApplyTransform)
+            {
+                require(parentTransform->matrix() == glm::mat4(1) && child->transform()->matrix() == glm::mat4(1),
+                    "Selected transforms were not reset");
+            }
+            else
+            {
+                require(glm::length(parentTransform->scaleValue() - glm::vec3(1)) < 1e-5f &&
+                    glm::length(child->transform()->scaleValue() - glm::vec3(1)) < 1e-5f &&
+                    glm::determinant(glm::mat3(parentTransform->matrix())) < 0,
+                    "Apply Scale did not preserve the reflection with unit axis lengths");
+            }
+            require(instance->drawableInstance()->geometry() == resource->mesh(),
+                "The instance lost its shared geometry");
+        };
+        checkForward();
+        applied(history.undo());
+        require(!leaf->transform() && parentTransform->matrix() == matrix && child->transform()->matrix() == childLocal &&
+            resource->mesh()->vertices.front().position == originalVertex, "Undo lost the initial geometry or transforms");
+        applied(history.redo());
+        checkForward();
+        applied(history.undo());
+    }
+    parentTransform->setMatrix(original);
+    parent->removeChild(child);
+    if (!hadTransform)
+    {
+        parent->removeComponent(parentTransform->shared_from_this());
     }
 }
 
@@ -142,6 +231,7 @@ void replay(draw::Engine& engine, const fs::path& fixture, const fs::path& scrat
     instance->setMaterial(initialInstance);
     instance->loadResources(engine);
     stage->prepareTools(instanceNode);
+    replayGeometry(stage, history, drawableNode, instanceNode);
     auto ownerLive = drawable->drawMaterial(0);
     auto instanceLive = instance->drawMaterial(0);
     const auto ownerBefore = ownerLive->materialAttributes().roughness();
