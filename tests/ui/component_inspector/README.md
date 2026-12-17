@@ -10,7 +10,7 @@
 
 ## Transform gizmos with an application component
 
-1. In the [Workshop scene](../../../doc/sdk_quickstart.md#6-connect-the-trigger-in-composer), select **Light zone** with both **Trigger** and **Light Trigger** attached. Stay in the scene workspace.
+1. In the [Workshop scene](../../../doc/sdk_quickstart_part_1.md#6-connect-the-trigger-in-composer), select **Light zone** with both **Trigger** and **Light Trigger** attached. Stay in the scene workspace.
 2. Drag the translation, rotation and scale handles in separate gestures. After each drag, verify that one Undo restores the previous local transform and one Redo restores the result.
 3. Start another drag and switch focus away from Composer before releasing the mouse. Verify that the transform returns to its pre-drag value and the next Undo reverses the last completed gesture.
 4. Verify that both components remain attached and their settings are unchanged.

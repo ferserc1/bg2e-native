@@ -44,6 +44,7 @@ class PlayerControllerComponent;
 class BG2E_API Scene {
     friend class physics::SimulationDelegate;
     friend class Component;
+    friend class Node;
   public:
     ~Scene();
 
@@ -173,6 +174,8 @@ class BG2E_API Scene {
   private:
     static std::filesystem::path configuredScene(const char* role);
 
+    // Pending operations capture both scene identity and this generation.
+    std::shared_ptr<uint64_t> _mutationGeneration = std::make_shared<uint64_t>(0);
     physics::SimulationDelegate* _simulation = nullptr;
     bool _playerSelected = false;
     std::weak_ptr<Node> _mainPlayerNode;

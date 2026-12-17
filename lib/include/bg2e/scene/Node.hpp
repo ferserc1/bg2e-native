@@ -110,6 +110,19 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
         _steady = s;
     }
 
+    // Nearest domain, including the current node. Other shortcuts are local.
+    Node* physicsDomainNode();
+    PhysicsDomainComponent* physicsDomain();
+    RigidBodyComponent* rigidBody();
+    ColliderComponent* collider();
+    TriggerComponent* trigger();
+
+    // Queue a fully prepared detached subtree at the next main-loop safe update.
+    void spawn(std::shared_ptr<Node> child);
+    void spawn(std::shared_ptr<Node> child, std::function<void(Node*)> callback);
+    void despawn();
+    void despawn(std::function<void(Node*)> callback);
+
     void addChild(Node* node);
     void addChild(std::shared_ptr<Node> node);
     void removeChild(const std::shared_ptr<Node>& node);

@@ -125,6 +125,7 @@ void SimulationDelegate::start(std::shared_ptr<scene::Scene> source)
     _scene = std::move(source);
     try
     {
+        ++*_scene->_mutationGeneration;
         initialize();
         _scene->_simulation = this;
         auto* player = _scene->mainPlayer();
@@ -175,6 +176,7 @@ void SimulationDelegate::stop() noexcept
     _domains.clear();
     _suspensionAnchor.reset();
     _globalElapsed = 0;
+    ++*_scene->_mutationGeneration;
     _scene.reset();
 }
 
@@ -337,6 +339,18 @@ void SimulationDelegate::focusLost()
 void SimulationDelegate::initialize()
 {
     _triggers = std::make_unique<TriggerState>();
+    bindSubtree(*_scene->rootNode());
+}
+
+void SimulationDelegate::bindSubtree(Node& root)
+{
+    if (!enabledInScene(&root, _scene->rootNode()))
+    {
+        return;
+    }
+    const auto firstDomainCount = _domains.size();
+    const auto firstBody = _bodies.size();
+    const auto firstCharacter = _characters.size();
     // Traverse in authoring order, including nested domains. Only the local
     // gravity enters the solver. Domain-to-scene transport stays in the graph.
     const auto bind = [&](auto&& visit, Node& source, size_t domainIndex,
@@ -433,19 +447,248 @@ void SimulationDelegate::initialize()
             visit(visit, *child, domainIndex, owner, character);
         }
     };
-    bind(bind, *_scene->rootNode(), SIZE_MAX, nullptr, false);
-    for (const auto& body : _bodies)
+    size_t domain = SIZE_MAX;
+    SimulationBody* inherited = nullptr;
+    bool characterRoot = false;
+    for (auto* parent = root.parent(); parent; parent = parent->parent())
     {
-        body->prepare(_runtime);
+        if (parent->getComponent<DomainComponent>())
+        {
+            auto found = std::ranges::find(_domains, parent->shared_from_this(), &Domain::node);
+            if (found == _domains.end())
+            {
+                throw std::invalid_argument("Parent domain is outside the running simulation");
+            }
+            domain = static_cast<size_t>(found - _domains.begin());
+            break;
+        }
+        if (parent->rigidBody())
+        {
+            inherited = _owners.at(parent);
+        }
+        if (auto* controller = parent->getComponent<Controller>())
+        {
+            controller->configuration();
+            characterRoot = true;
+        }
     }
-    for (auto& character : _characters)
+    bind(bind, root, domain, inherited, characterRoot);
+    for (size_t i = firstBody; i < _bodies.size(); ++i)
     {
+        _bodies[i]->prepare(_runtime);
+    }
+    if (inherited)
+    {
+        inherited->prepare(_runtime);
+    }
+    for (size_t i = firstCharacter; i < _characters.size(); ++i)
+    {
+        auto& character = _characters[i];
         const auto feet = glm::dvec3(character.node->transform()->matrix()[3]);
         character.handle = world(character.domain).createCharacter(character.settings, feet);
+        character.registered = true;
     }
     prepareTriggers(true);
     _batch.reserve(_domains.size());
-    _jobs = std::make_unique<SimulationJobs>(_domains.size());
+    if (!_jobs || firstDomainCount != _domains.size())
+    {
+        _jobs = std::make_unique<SimulationJobs>(_domains.size());
+    }
+}
+
+void SimulationDelegate::attachSubtree(Node& root)
+{
+    try
+    {
+        bindSubtree(root);
+        while (_started < _participants.size())
+        {
+            _participants[_started++].component->simulationStarted();
+        }
+    }
+    catch (...)
+    {
+        detachSubtree(root);
+        throw;
+    }
+}
+
+void SimulationDelegate::validateRemoval(Node& root) const
+{
+    const auto hasCamera = [&](auto&& visit, Node& node) -> bool
+    {
+        if (&node == &root || node.disabled())
+        {
+            return false;
+        }
+        if (node.camera())
+        {
+            return true;
+        }
+        return std::ranges::any_of(node.children(), [&](const auto& child)
+        {
+            return visit(visit, *child);
+        });
+    };
+    if (!hasCamera(hasCamera, *_scene->rootNode()))
+    {
+        throw std::invalid_argument("A running scene requires an enabled camera");
+    }
+    if (!root.getComponent<DomainComponent>() && enabledInScene(&root, _scene->rootNode()))
+    {
+        for (auto* parent = root.parent(); parent; parent = parent->parent())
+        {
+            if (parent->getComponent<DomainComponent>())
+            {
+                break;
+            }
+            if (auto* character = parent->getComponent<Controller>())
+            {
+                // Validate the character with the departing branch excluded.
+                root.setEnabled(false);
+                try
+                {
+                    character->configuration();
+                }
+                catch (...)
+                {
+                    root.setEnabled(true);
+                    throw;
+                }
+                root.setEnabled(true);
+                break;
+            }
+        }
+    }
+}
+
+void SimulationDelegate::detachSubtree(Node& root)
+{
+    auto removing = [&](Node* node)
+    {
+        while (node && node != &root)
+        {
+            node = node->parent();
+        }
+        return node != nullptr;
+    };
+    for (auto& body : _bodies)
+    {
+        if (!removing(&body->owner()))
+        {
+            body->removePieces(root, _runtime);
+        }
+    }
+    if (auto* player = _scene->activePlayer(); player && removing(player->ownerNode()))
+    {
+        _scene->setActivePlayer(nullptr);
+    }
+    std::vector<size_t> participants(_participants.size(), SIZE_MAX);
+    size_t next = 0;
+    for (size_t i = 0; i < participants.size(); ++i)
+    {
+        if (!removing(_participants[i].node.lock().get()))
+        {
+            participants[i] = next++;
+        }
+    }
+    for (size_t i = _started; i > 0; --i)
+    {
+        if (participants[i - 1] == SIZE_MAX)
+        {
+            _participants[i - 1].component->simulationStopped();
+            --_started;
+        }
+    }
+    auto& triggers = *_triggers;
+    std::erase_if(triggers.sensors, [&](auto& sensor)
+    {
+        auto id = participants.at(sensor.participant);
+        if (id == SIZE_MAX && sensor.world)
+        {
+            sensor.world->destroyBody(sensor.handle);
+        }
+        sensor.participant = id;
+        return id == SIZE_MAX;
+    });
+    std::erase_if(triggers.rigid, [&](auto& entry)
+    {
+        entry.first = participants.at(entry.first);
+        return entry.first == SIZE_MAX;
+    });
+    std::set<TriggerState::Pair> active;
+    for (auto [a, b] : triggers.active)
+    {
+        if (participants[a] != SIZE_MAX && participants[b] != SIZE_MAX)
+        {
+            active.emplace(participants[a], participants[b]);
+        }
+    }
+    active.swap(triggers.active);
+    std::erase_if(_characters, [&](auto& character)
+    {
+        if (removing(character.node.get()))
+        {
+            if (character.registered)
+            {
+                world(character.domain).destroyCharacter(character.handle);
+            }
+            return true;
+        }
+        character.participant = participants.at(character.participant);
+        return false;
+    });
+    std::vector<size_t> domains(_domains.size(), SIZE_MAX);
+    next = 0;
+    for (size_t i = 0; i < _domains.size(); ++i)
+    {
+        auto& domain = _domains[i];
+        if (!removing(domain.node.get()))
+        {
+            domains[i] = next++;
+        }
+        std::erase_if(domain.bodies, [&](auto* body)
+        {
+            return removing(&body->owner());
+        });
+    }
+    std::erase_if(_rigidOwners, removing);
+    std::erase_if(_owners, [&](const auto& entry)
+    {
+        return removing(&entry.second->owner());
+    });
+    std::erase_if(_bodies, [&](const auto& body)
+    {
+        return removing(&body->owner());
+    });
+    std::erase_if(_domains, [&](const auto& domain)
+    {
+        return removing(domain.node.get());
+    });
+    std::erase_if(_participants, [&](const auto& item)
+    {
+        return removing(item.node.lock().get());
+    });
+    for (auto& item : _participants)
+    {
+        if (item.domain != SIZE_MAX)
+        {
+            item.domain = domains.at(item.domain);
+        }
+    }
+    for (auto& character : _characters)
+    {
+        character.domain = domains.at(character.domain);
+    }
+    _batch.clear();
+    for (const auto& sensor : triggers.sensors)
+    {
+        if (sensor.world)
+        {
+            sensor.world->bindParticipant(sensor.handle, sensor.participant);
+        }
+    }
+    // Remaining rigid and character handles are rebound before each solving tick.
 }
 
 bg2e::physics::BodyHandle SimulationDelegate::body(const bg2e::scene::Node& owner) const
@@ -763,13 +1006,14 @@ void SimulationDelegate::update(float seconds)
     {
         _scene->setActivePlayer(nullptr);
     }
+    for (const auto& item : _participants)
+    {
+        item.component->simulationUpdate(seconds);
+    }
     auto anchor = _suspensionAnchor.lock();
     auto* active = _scene->activePlayer();
     auto* occupied = active ? active->ownerNode() : anchor.get();
-    while (occupied && !occupied->getComponent<DomainComponent>())
-    {
-        occupied = occupied->parent();
-    }
+    occupied = occupied ? occupied->physicsDomainNode() : nullptr;
     const auto camera = _scene->mainCamera()->ownerNode()->worldPosition();
     constexpr int maxSteps = 8;
     const double globalStep = WorldSettings{}.stepSeconds;

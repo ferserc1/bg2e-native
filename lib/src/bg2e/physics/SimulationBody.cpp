@@ -73,6 +73,39 @@ SimulationBody::~SimulationBody()
     }
 }
 
+void SimulationBody::removePieces(scene::Node& root, const Runtime& runtime)
+{
+    const auto removing = [&](const Piece& piece)
+    {
+        for (auto* node = piece.collider->ownerNode(); node; node = node->parent())
+        {
+            if (node == &root)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (std::ranges::none_of(_pieces, removing))
+    {
+        return;
+    }
+    auto retained = _pieces;
+    std::erase_if(retained, removing);
+    retained.swap(_pieces);
+    _piecesChanged = true;
+    try
+    {
+        prepare(runtime);
+    }
+    catch (...)
+    {
+        retained.swap(_pieces);
+        _piecesChanged = false;
+        throw;
+    }
+}
+
 void SimulationBody::addPiece(std::shared_ptr<Collider> collider)
 {
     _pieces.emplace_back().collider = std::move(collider);
@@ -185,7 +218,7 @@ void SimulationBody::prepare(const bg2e::physics::Runtime& runtime)
         // Layer edits affect trigger delivery only, including for sleeping bodies.
         _settings.triggerMask = rigid->settings().triggerMask;
     }
-    const bool rebuild = !live || !rigid || _settings != rigid->settings() ||
+    const bool rebuild = _piecesChanged || !live || !rigid || _settings != rigid->settings() ||
         std::ranges::any_of(_pieces, [](const Piece& piece)
         {
             return piece.changed();
@@ -245,6 +278,7 @@ void SimulationBody::prepare(const bg2e::physics::Runtime& runtime)
         }
         _handle = candidate;
         _pieces.swap(pieces);
+        _piecesChanged = false;
         _scale = scale;
         if (rigid)
         {

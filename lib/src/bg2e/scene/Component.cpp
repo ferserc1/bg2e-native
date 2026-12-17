@@ -23,7 +23,78 @@
 #include <bg2e/physics/SimulationDelegate.hpp>
 #include <stdexcept>
 
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
+
 namespace bg2e::scene {
+
+Node* Component::physicsDomainNode()
+{
+    return _owner ? _owner->physicsDomainNode() : nullptr;
+}
+
+PhysicsDomainComponent* Component::physicsDomain()
+{
+    return _owner ? _owner->physicsDomain() : nullptr;
+}
+
+RigidBodyComponent* Component::rigidBody()
+{
+    return _owner ? _owner->rigidBody() : nullptr;
+}
+
+ColliderComponent* Component::collider()
+{
+    return _owner ? _owner->collider() : nullptr;
+}
+
+TriggerComponent* Component::trigger()
+{
+    return _owner ? _owner->trigger() : nullptr;
+}
+
+bool Component::spawn(std::shared_ptr<Node> child)
+{
+    if (!_owner)
+    {
+        return false;
+    }
+    _owner->spawn(std::move(child));
+    return true;
+}
+
+bool Component::spawn(std::shared_ptr<Node> child, std::function<void(Node*)> callback)
+{
+    if (!_owner)
+    {
+        return false;
+    }
+    _owner->spawn(std::move(child), std::move(callback));
+    return true;
+}
+
+bool Component::despawn()
+{
+    if (!_owner)
+    {
+        return false;
+    }
+    _owner->despawn();
+    return true;
+}
+
+bool Component::despawn(std::function<void(Node*)> callback)
+{
+    if (!_owner)
+    {
+        return false;
+    }
+    _owner->despawn(std::move(callback));
+    return true;
+}
+
 
 bool Component::setRelativeMouseMode(bool enabled)
 {

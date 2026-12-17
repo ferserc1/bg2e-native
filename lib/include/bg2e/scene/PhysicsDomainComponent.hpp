@@ -40,6 +40,16 @@ public:
     }
     void setSuspensionDistance(float metres);
 
+    glm::mat4 relativeMatrix(Node* node) const;
+    glm::mat4 relativeRigidMatrix(Node* node) const;
+    glm::vec3 relativePosition(Node* node) const;
+    glm::vec3 relativePosition(Node* node, const glm::vec3& point) const;
+    glm::vec3 relativeVector(Node* node, const glm::vec3& vector) const;
+    glm::vec3 relativeDirection(Node* node, const glm::vec3& direction) const;
+    glm::vec3 rightVector(Node* node) const;
+    glm::vec3 upVector(Node* node) const;
+    glm::vec3 forwardVector(Node* node) const;
+
     std::string frameError() const;
     void collectDependencyIssues(const ComponentValidationContext& context,
         std::vector<ComponentIssue>& issues) const override;

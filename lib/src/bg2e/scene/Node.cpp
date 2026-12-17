@@ -23,6 +23,7 @@
 #include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/TransformVisitor.hpp>
+#include <bg2e/scene/FindNodeVisitor.hpp>
 
 #include <bg2e/base/Log.hpp>
 #include <bg2e/scene/Scene.hpp>
@@ -33,7 +34,155 @@
 #include <typeinfo>
 #include <unordered_set>
 
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/RigidBodyComponent.hpp>
+#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerComponent.hpp>
+#include <bg2e/app/MainLoop.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
+
 namespace bg2e::scene {
+
+Node* Node::physicsDomainNode()
+{
+    auto* domain = physicsDomain();
+    return domain ? domain->ownerNode() : nullptr;
+}
+
+PhysicsDomainComponent* Node::physicsDomain()
+{
+    for (auto* node = this; node; node = node->parent())
+    {
+        if (auto* domain = node->getComponent<PhysicsDomainComponent>())
+        {
+            return domain;
+        }
+    }
+    return nullptr;
+}
+
+RigidBodyComponent* Node::rigidBody()
+{
+    return getComponent<RigidBodyComponent>();
+}
+
+ColliderComponent* Node::collider()
+{
+    return getComponent<ColliderComponent>();
+}
+
+TriggerComponent* Node::trigger()
+{
+    return getComponent<TriggerComponent>();
+}
+
+void Node::spawn(std::shared_ptr<Node> child)
+{
+    spawn(std::move(child), {});
+}
+
+void Node::spawn(std::shared_ptr<Node> child, std::function<void(Node*)> callback)
+{
+    auto* loop = app::MainLoop::current();
+    auto* source = scene();
+    if (!loop || !source || !child || child->parent() || child->scene())
+    {
+        return;
+    }
+    auto generation = source->_mutationGeneration;
+    loop->safeUpdateScene([weak = weak_from_this(), root = sceneRoot()->weak_from_this(), source, generation, revision = *generation,
+        child = std::move(child), callback = std::move(callback)]
+    {
+        auto node = weak.lock();
+        auto tree = root.lock();
+        if (!tree || tree->_scene != source || !node || !FindNodeVisitor{}.belongsToScene(node.get(), tree.get()) ||
+            generation != source->_mutationGeneration || revision != *generation)
+        {
+            return;
+        }
+        if (child->parent() || child->scene() || child.get() == tree.get())
+        {
+            return;
+        }
+        node->addChild(child);
+        try
+        {
+            if (source->_simulation)
+            {
+                source->_simulation->attachSubtree(*child);
+            }
+        }
+        catch (const std::exception& error)
+        {
+            node->removeChild(child);
+            bg2e_log_error << "Spawn failed: " << error.what() << bg2e_log_end;
+            return;
+        }
+        catch (...)
+        {
+            node->removeChild(child);
+            throw;
+        }
+        source->updateLights();
+        source->updateEnvironment();
+        if (callback)
+        {
+            callback(child.get());
+        }
+    });
+}
+
+void Node::despawn()
+{
+    despawn({});
+}
+
+void Node::despawn(std::function<void(Node*)> callback)
+{
+    auto* loop = app::MainLoop::current();
+    auto* source = scene();
+    if (!loop || !source || !parent())
+    {
+        return;
+    }
+    auto generation = source->_mutationGeneration;
+    loop->safeUpdateScene([weak = weak_from_this(), root = sceneRoot()->weak_from_this(), source, generation, revision = *generation,
+        expectedParent = parent()->weak_from_this(), callback = std::move(callback)]
+    {
+        auto node = weak.lock();
+        auto tree = root.lock();
+        if (!tree || tree->_scene != source || !node || !FindNodeVisitor{}.belongsToScene(node.get(), tree.get()) ||
+            generation != source->_mutationGeneration || revision != *generation)
+        {
+            return;
+        }
+        auto parent = expectedParent.lock();
+        if (!parent || node->parent() != parent.get())
+        {
+            return;
+        }
+        if (source->_simulation)
+        {
+            try
+            {
+                source->_simulation->validateRemoval(*node);
+                source->_simulation->detachSubtree(*node);
+            }
+            catch (const std::exception& error)
+            {
+                bg2e_log_error << "Despawn failed: " << error.what() << bg2e_log_end;
+                return;
+            }
+        }
+        parent->removeChild(node);
+        source->updateEnvironment();
+        if (callback)
+        {
+            callback(node.get());
+        }
+    });
+}
+
 
 namespace {
 std::string nodeUuid()

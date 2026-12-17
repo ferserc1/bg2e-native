@@ -24,6 +24,7 @@
 #include <bg2e/app/KeyEvent.hpp>
 #include <bg2e/json/JsonNode.hpp>
 
+#include <functional>
 #include <string>
 #include <filesystem>
 
@@ -39,6 +40,11 @@ namespace scene {
 
 class Node;
 class Scene;
+class PhysicsDomainComponent;
+class RigidBodyComponent;
+class ColliderComponent;
+class TriggerComponent;
+
 struct SceneLoadProgress;
 
 class BG2E_API Component : public std::enable_shared_from_this<Component> {
@@ -51,6 +57,19 @@ class BG2E_API Component : public std::enable_shared_from_this<Component> {
     {
         return _owner;
     }
+    // Nearest domain, including the current node. Other shortcuts are local.
+    Node* physicsDomainNode();
+    PhysicsDomainComponent* physicsDomain();
+    RigidBodyComponent* rigidBody();
+    ColliderComponent* collider();
+    TriggerComponent* trigger();
+
+    // Delegate deferred operations to the owner. False means there is no owner.
+    bool spawn(std::shared_ptr<Node> child);
+    bool spawn(std::shared_ptr<Node> child, std::function<void(Node*)> callback);
+    bool despawn();
+    bool despawn(std::function<void(Node*)> callback);
+
     Scene* scene();
 
     uint32_t priority() const
@@ -89,6 +108,13 @@ class BG2E_API Component : public std::enable_shared_from_this<Component> {
     virtual void simulationStopped() noexcept
     {
     }
+
+    // Once per running simulation update, before any fixed steps.
+    // Delta is the full scene frame duration in seconds.
+    virtual void simulationUpdate(float /* delta */)
+    {
+    }
+
     virtual void beforePhysicsStep(float /* delta */)
     {
     }

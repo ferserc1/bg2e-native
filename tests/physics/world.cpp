@@ -375,6 +375,29 @@ struct Fixture {
     }
 };
 
+void domainCoordinates()
+{
+    Fixture fixture;
+    auto nested = childOf(*fixture.root, "Nested", {10, 0, 0});
+    nested->addComponent(new Domain());
+    auto emitter = childOf(*nested, "Emitter", {2, 3, 4});
+    emitter->transform()->scale(2.0f);
+    auto* component = emitter->transform();
+    auto* domain = component->physicsDomain();
+    check(domain && component->physicsDomainNode() == nested.get() &&
+        domain == nested->physicsDomain(), "Nearest domain lookup failed");
+    check(domain->relativePosition(emitter.get(), {1, 0, 0}) == glm::vec3(4, 3, 4) &&
+        domain->relativeVector(emitter.get(), {1, 0, 0}) == glm::vec3(1, 0, 0),
+        "Domain conversion confused points and physical vectors");
+    Domain detached;
+    check(!detached.physicsDomain() && !detached.spawn(emitter) && !detached.despawn(),
+        "Detached component reported an owner");
+    rejects([&]
+    {
+        detached.relativeMatrix(emitter.get());
+    });
+}
+
 void ownershipAndPersistence()
 {
     Fixture fixture;
@@ -854,11 +877,26 @@ public:
     {
         motion += glm::ivec2(dx, dy);
     }
+    void simulationUpdate(float delta) override
+    {
+        ++updates;
+        frameDelta = delta;
+        stepsAtUpdate = steps;
+    }
     void beforePhysicsStep(float) override
     {
         ++steps;
     }
 
+    void afterPhysicsStep(float) override
+    {
+        ++completedSteps;
+    }
+
+    unsigned updates = 0;
+    float frameDelta = 0;
+    unsigned stepsAtUpdate = 0;
+    unsigned completedSteps = 0;
     unsigned starts = 0;
     unsigned stops = 0;
     bool failStart = false;
@@ -1115,7 +1153,14 @@ void cameraAndPlayerSession()
     check(simulation.isRunning() && scene->activePlayer() == player.get(),
         "Cursor release stopped the session or changed players");
     simulation.relativeMouseMove(4, -2);
+    const float step = WorldSettings{}.stepSeconds;
+    simulation.update(step / 2);
+    check(firstListener->updates == 1 && firstListener->frameDelta == step / 2 &&
+        firstListener->steps == 0, "Frame update required a fixed step");
     simulation.update(2 * WorldSettings{}.stepSeconds);
+    check(firstListener->updates == 2 && secondListener->updates == 2 &&
+        firstListener->frameDelta == 2 * step && firstListener->stepsAtUpdate == 0 &&
+        firstListener->completedSteps == 2, "Expected one frame update before both fixed steps");
     check(firstListener->motion == glm::ivec2(4, -2) && secondListener->motion == firstListener->motion &&
         firstListener->steps == 2 && secondListener->steps == 2, "Graph listeners missed input or fixed updates");
     simulation.keyDown(Key::KeyEscape);
@@ -1126,6 +1171,9 @@ void cameraAndPlayerSession()
     check(!scene->isSimulating() && !scene->activePlayer(), "Stop retained simulation state");
     check(firstListener->starts == 1 && secondListener->starts == 1 &&
         firstListener->stops == 1 && secondListener->stops == 1, "Unbalanced component lifecycle");
+    simulation.update(step);
+    check(firstListener->updates == 2 && firstListener->steps == 2 && firstListener->completedSteps == 2,
+        "Stopped simulation delivered frame or physics callbacks");
     secondListener->failStart = true;
     rejects([&]
     {
@@ -1535,6 +1583,7 @@ int main()
         lifetime(runtime);
         domainSession(true);
         domainSession(false);
+        domainCoordinates();
         ownershipAndPersistence();
         sceneMotion();
         meshAndScale(runtime);

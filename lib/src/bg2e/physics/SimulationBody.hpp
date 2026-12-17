@@ -33,6 +33,7 @@ public:
     SimulationBody(const SimulationBody&) = delete;
     SimulationBody& operator=(const SimulationBody&) = delete;
 
+    void removePieces(scene::Node& root, const Runtime& runtime);
     void addPiece(std::shared_ptr<bg2e::scene::ColliderComponent> collider);
     void prepare(const bg2e::physics::Runtime& runtime);
     void publish();
@@ -77,6 +78,7 @@ private:
     std::vector<Piece> _pieces;
     RigidBody::Settings _settings;
     bg2e::physics::BodyHandle _handle;
+    bool _piecesChanged = false;
     glm::vec3 _scale{1};
 };
 

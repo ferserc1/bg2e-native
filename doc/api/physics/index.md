@@ -84,4 +84,6 @@ To temporarily show a menu, call `releaseIfNeeded()`. It remembers an existing c
 
 ### Component lifecycle
 
+Use `Component::simulationUpdate(float delta)` for animation during playback. Each running `SimulationDelegate::update(seconds)` calls it once per participant before any fixed steps, with the full elapsed seconds. It runs even without physics domains or when a domain is suspended. Only participants whose clock advances receive `beforePhysicsStep` and `afterPhysicsStep` for each fixed step. All three callbacks cease when the session stops.
+
 Override `Component::simulationStarted()` and `Component::simulationStopped() noexcept` for per-session initialization and cleanup. The delegate selects the initial player before invoking start callbacks on enabled participants in traversal order. The active FPS requests capture at this point. The delegate does not impose a new capture policy after startup. Stop invokes callbacks in reverse order, including the participant that threw during a failed start. A cleanup callback must handle partial initialization. The delegate releases any remaining capture on exit.

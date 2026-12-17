@@ -302,6 +302,7 @@ void Scene::setSceneRoot(std::shared_ptr<Node> sceneRoot)
         _selectedEnvironment.reset();
         _sceneRoot->_scene = nullptr;
     }
+    ++*_mutationGeneration;
     _sceneRoot = sceneRoot;
     _textFonts.clear();
     _reloadTextFonts = false;
@@ -326,6 +327,7 @@ std::shared_ptr<Node> Scene::releaseSceneRoot()
     _textFonts.clear();
     _reloadTextFonts = false;
     invalidateTextFonts();
+    ++*_mutationGeneration;
     auto root = std::move(_sceneRoot);
     if (root)
     {

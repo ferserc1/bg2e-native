@@ -1,5 +1,9 @@
 # Scene graph contracts
 
+Start with [Writing a scene component](Component.md) for lifecycle callbacks,
+scene access, persistence, dependency diagnostics and a complete animated component
+for standalone applications and SDK plugins.
+
 For the on-disk owner and instance component schemas, see the
 [drawable scene format](../db/DrawableSceneFormat.md).
 

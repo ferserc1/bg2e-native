@@ -123,6 +123,7 @@ private:
         bg2e::physics::CharacterHandle handle{};
         glm::vec3 command{0};
         size_t participant = SIZE_MAX;
+        bool registered = false;
     };
 
     bool releaseMouse(bool temporary) noexcept;
@@ -130,7 +131,12 @@ private:
     struct TriggerState;
     std::unique_ptr<TriggerState> _triggers;
 
+    friend class scene::Node;
     void initialize();
+    void bindSubtree(scene::Node& root);
+    void attachSubtree(scene::Node& root);
+    void validateRemoval(scene::Node& root) const;
+    void detachSubtree(scene::Node& root);
     void prepareTriggers(bool initializing);
     void collectTriggers();
     void dispatchTriggers();

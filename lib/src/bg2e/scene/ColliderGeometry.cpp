@@ -248,14 +248,7 @@ RigidBodyComponent::Frame RigidBodyComponent::frame() const
 
 PhysicsDomainComponent* ColliderComponent::domain() const
 {
-    for (auto* node = ownerNode(); node; node = node->parent())
-    {
-        if (auto* domain = node->getComponent<PhysicsDomainComponent>())
-        {
-            return domain;
-        }
-    }
-    return nullptr;
+    return ownerNode() ? ownerNode()->physicsDomain() : nullptr;
 }
 
 RigidBodyComponent* ColliderComponent::bodyOwner() const

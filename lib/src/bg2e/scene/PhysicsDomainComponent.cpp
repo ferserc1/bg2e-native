@@ -27,6 +27,82 @@
 
 namespace bg2e::scene {
 
+glm::mat4 PhysicsDomainComponent::relativeMatrix(Node* node) const
+{
+    auto* domain = ownerNode();
+    if (!domain || !node || domain->sceneRoot() != node->sceneRoot())
+    {
+        throw std::invalid_argument("Domain and source must belong to the same tree");
+    }
+    glm::mat4 matrix(1.0f);
+    for (auto* current = node; current; current = current->parent())
+    {
+        if (current == domain)
+        {
+            return matrix;
+        }
+        if (auto* transform = current->transform())
+        {
+            matrix = transform->matrix() * matrix;
+        }
+    }
+    return domain->invertedWorldMatrix() * matrix;
+}
+
+glm::mat4 PhysicsDomainComponent::relativeRigidMatrix(Node* node) const
+{
+    const auto matrix = relativeMatrix(node);
+    const auto basis = glm::mat3(matrix);
+    if (!(glm::determinant(basis) > 0.0f))
+    {
+        throw std::invalid_argument("A rigid orientation needs a nondegenerate right-handed basis");
+    }
+    const auto forward = glm::normalize(basis[2]);
+    const auto right = glm::normalize(glm::cross(basis[1], forward));
+    glm::mat4 pose(1.0f);
+    pose[0] = glm::vec4(right, 0);
+    pose[1] = glm::vec4(glm::cross(forward, right), 0);
+    pose[2] = glm::vec4(forward, 0);
+    pose[3] = matrix[3];
+    return pose;
+}
+
+glm::vec3 PhysicsDomainComponent::relativePosition(Node* node) const
+{
+    return glm::vec3(relativeMatrix(node)[3]);
+}
+
+glm::vec3 PhysicsDomainComponent::relativePosition(Node* node, const glm::vec3& point) const
+{
+    return glm::vec3(relativeMatrix(node) * glm::vec4(point, 1));
+}
+
+glm::vec3 PhysicsDomainComponent::relativeVector(Node* node, const glm::vec3& vector) const
+{
+    return glm::mat3(relativeRigidMatrix(node)) * vector;
+}
+
+glm::vec3 PhysicsDomainComponent::relativeDirection(Node* node, const glm::vec3& direction) const
+{
+    const auto vector = relativeVector(node, direction);
+    return vector == glm::vec3(0) ? vector : glm::normalize(vector);
+}
+
+glm::vec3 PhysicsDomainComponent::rightVector(Node* node) const
+{
+    return glm::vec3(relativeRigidMatrix(node)[0]);
+}
+
+glm::vec3 PhysicsDomainComponent::upVector(Node* node) const
+{
+    return glm::vec3(relativeRigidMatrix(node)[1]);
+}
+
+glm::vec3 PhysicsDomainComponent::forwardVector(Node* node) const
+{
+    return glm::vec3(relativeRigidMatrix(node)[2]);
+}
+
 void PhysicsDomainComponent::setGravity(const glm::vec3& gravity)
 {
     if (!std::isfinite(gravity.x) || !std::isfinite(gravity.y) || !std::isfinite(gravity.z))
