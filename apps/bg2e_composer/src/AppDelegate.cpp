@@ -91,7 +91,29 @@ std::shared_ptr<bg2e::scene::Node> AppDelegate::createScene()
     {
         if (auto owner = weak.lock())
         {
-            owner->selectPickedItem(std::move(item), additive);
+            const auto picked = item;
+            owner->selectPickedItem(std::move(item), additive, [weak, picked](auto result)
+            {
+                auto owner = weak.lock();
+                if (!owner || !result.accepted())
+                {
+                    return;
+                }
+                owner->_viewportTreeReveal.reset();
+                auto node = picked.node.lock();
+                if (!node)
+                {
+                    return;
+                }
+                const auto drawable = picked.lockRenderable();
+                const bool selected = picked.kind == bg2e::manipulation::PickKind::Drawable
+                    ? owner->_selection->isSelected(node.get(), drawable.get(), picked.submesh)
+                    : owner->_selection->isSelected(node.get());
+                if (selected)
+                {
+                    owner->_viewportTreeReveal = node;
+                }
+            });
         }
     });
     initializeTransformInteractions();

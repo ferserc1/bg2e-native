@@ -21,6 +21,7 @@
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/manipulation/SelectionManager.hpp>
 #include <imgui.h>
+#include <vector>
 
 namespace bg2e::ui {
 
@@ -28,15 +29,30 @@ static const std::string kNodePayloadType = "BG2E_SCENE_NODE";
 
 void SceneTree::draw()
 {
-    if (!_root)
-    {
-        return;
-    }
-
     drawNode(_root);
 }
 
+void SceneTree::draw(scene::Node* reveal)
+{
+    std::vector<scene::Node*> path;
+    for (auto* node = reveal; node; node = node->parent())
+    {
+        path.push_back(node);
+        if (node == _root)
+        {
+            drawNode(_root, path);
+            return;
+        }
+    }
+    draw();
+}
+
 void SceneTree::drawNode(scene::Node* node)
+{
+    drawNode(node, {});
+}
+
+void SceneTree::drawNode(scene::Node* node, std::span<scene::Node* const> revealPath)
 {
     if (!node)
     {
@@ -65,7 +81,29 @@ void SceneTree::drawNode(scene::Node* node)
     const auto& nodeName = node->name();
     const char* label = nodeName.empty() ? "(unnamed)" : nodeName.c_str();
 
+    if (!revealPath.empty() && revealPath.back() != node)
+    {
+        revealPath = {};
+    }
+    if (revealPath.size() > 1)
+    {
+        ImGui::SetNextItemOpen(true);
+    }
+
     bool open = ImGui::TreeNodeEx((void*)node, flags, "%s", label);
+
+    if (revealPath.size() == 1)
+    {
+        const auto* list = ImGui::GetWindowDrawList();
+        if (ImGui::GetItemRectMin().y < list->GetClipRectMin().y)
+        {
+            ImGui::SetScrollHereY(0.0f);
+        }
+        else if (ImGui::GetItemRectMax().y > list->GetClipRectMax().y)
+        {
+            ImGui::SetScrollHereY(1.0f);
+        }
+    }
 
     if (ImGui::IsItemClicked())
     {
@@ -79,9 +117,10 @@ void SceneTree::drawNode(scene::Node* node)
     {
         if (!(flags & ImGuiTreeNodeFlags_Leaf))
         {
+            const auto childPath = revealPath.empty() ? revealPath : revealPath.first(revealPath.size() - 1);
             for (auto& child : node->children())
             {
-                drawNode(child.get());
+                drawNode(child.get(), childPath);
             }
         }
         ImGui::TreePop();

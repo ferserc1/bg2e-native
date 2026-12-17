@@ -98,7 +98,7 @@ void AppDelegate::reloadTextFonts()
 
 
 bg2e::app::CommandResult AppDelegate::submitSceneCommand(std::unique_ptr<bg2e::app::Command> action,
-    command::Effects effects, command::Boundary boundary)
+    command::Effects effects, command::Boundary boundary, command::Dispatcher::Completion completion)
 {
     if (!document() || !document()->commands || (_pendingIo && !_settlingUiInteractions) || sceneLoading() || _imports.busy())
     {
@@ -110,7 +110,7 @@ bg2e::app::CommandResult AppDelegate::submitSceneCommand(std::unique_ptr<bg2e::a
     {
         auto owner = stage.lock();
         return owner && owner->document().generation == generation;
-    });
+    }, std::move(completion));
     if (!result.accepted())
     {
         _status = std::string(result.message);
@@ -196,7 +196,19 @@ void AppDelegate::toggleSelectionHistory()
 }
 
 
-void AppDelegate::selectPickedItem(bg2e::manipulation::SelectionItem item, bool additive)
+std::shared_ptr<bg2e::scene::Node> AppDelegate::takeViewportTreeReveal()
+{
+    auto node = _viewportTreeReveal.lock();
+    _viewportTreeReveal.reset();
+    if (node && _selection && _selection->isSelected(node.get()))
+    {
+        return node;
+    }
+    return {};
+}
+
+void AppDelegate::selectPickedItem(bg2e::manipulation::SelectionItem item, bool additive,
+    command::Dispatcher::Completion completion)
 {
     std::optional<bg2e::manipulation::SelectionItem> submesh;
     if (item.kind == bg2e::manipulation::PickKind::Drawable && !item.node.expired())
@@ -212,10 +224,14 @@ void AppDelegate::selectPickedItem(bg2e::manipulation::SelectionItem item, bool 
         {
             _status = result.message;
         }
+        if (completion)
+        {
+            completion(result);
+        }
         requestSceneFrame();
         return;
     }
-    submitSceneCommand(std::move(action));
+    submitSceneCommand(std::move(action), {}, command::Boundary::Conservative, std::move(completion));
 }
 
 

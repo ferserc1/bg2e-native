@@ -65,7 +65,8 @@ void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegat
     });
     const float treeHeight = ui::Layout::getContentRegionAvailHeight() * 0.5f;
     ui::Layout::beginChild("scene_tree", 0.0f, treeHeight);
-    _sceneTree.draw();
+    const auto reveal = delegate->takeViewportTreeReveal();
+    _sceneTree.draw(reveal.get());
     ui::Layout::endChild();
     ui::Layout::beginChild("node_editor");
     auto target = delegate->selection()->selectedNode();

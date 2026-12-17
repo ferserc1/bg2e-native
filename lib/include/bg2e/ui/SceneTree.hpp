@@ -21,6 +21,7 @@
 #include <bg2e/common.hpp>
 
 #include <functional>
+#include <span>
 #include <utility>
 
 namespace bg2e {
@@ -70,6 +71,8 @@ class BG2E_API SceneTree {
     }
 
     void draw();
+    // Open ancestors and scroll the requested row into view on this draw.
+    void draw(scene::Node* reveal);
 
     // Called after a drag & drop reparent operation modifies the hierarchy.
     using ChangedCallback = std::function<void()>;
@@ -94,6 +97,9 @@ class BG2E_API SceneTree {
     void notifyChanged() const;
 
     static bool isAncestor(scene::Node* ancestor, scene::Node* node);
+
+  private:
+    void drawNode(scene::Node* node, std::span<scene::Node* const> revealPath);
 };
 
 }

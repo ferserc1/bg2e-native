@@ -213,7 +213,9 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     bg2e::app::CommandResult editSubmeshMetadata(command::scene::MetadataRequest request);
     void toggleSelectionHistory();
     bool selectionHistoryEnabled() const;
-    void selectPickedItem(bg2e::manipulation::SelectionItem item, bool additive);
+    void selectPickedItem(bg2e::manipulation::SelectionItem item, bool additive,
+        command::Dispatcher::Completion completion = {});
+    std::shared_ptr<bg2e::scene::Node> takeViewportTreeReveal();
     bg2e::app::CommandResult renameNode(std::weak_ptr<bg2e::scene::Node> node, const std::string& name);
     bool historyActionAvailable(bool redo) const;
     std::string historyActionLabel(bool redo) const;
@@ -401,6 +403,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     bool _drawingWorkspaceUi = false;
     std::unordered_map<bg2e::app::KeyEvent::Key, TransformKeyPress> _transformKeys;
     bool _spaceNavigation = false;
+    std::weak_ptr<bg2e::scene::Node> _viewportTreeReveal;
     std::function<void()> _selectionChanged;
     std::shared_ptr<bg2e::draw::MaterialBase> _clipboard;
     void requestOpen(const std::filesystem::path& path);
@@ -435,7 +438,8 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     void queueSceneCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare,
         command::Effects effects = {.lightmapSources = true, .renderHistories = true});
     bg2e::app::CommandResult submitSceneCommand(std::unique_ptr<bg2e::app::Command> action,
-        command::Effects effects = {}, command::Boundary boundary = command::Boundary::Conservative);
+        command::Effects effects = {}, command::Boundary boundary = command::Boundary::Conservative,
+        command::Dispatcher::Completion completion = {});
     std::vector<std::weak_ptr<bg2e::scene::Node>> selectedSceneBranches() const;
     std::shared_ptr<command::Dispatcher> makeCommandDispatcher(uint64_t generation);
     bg2e::app::CommandResult submitNodeCommand(std::weak_ptr<bg2e::scene::Node> node,
