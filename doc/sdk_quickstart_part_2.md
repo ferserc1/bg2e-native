@@ -14,7 +14,7 @@ Continue in **Workshop**, the project from the [Application SDK quickstart](sdk_
 
 A **Physics Domain** establishes the coordinate system and physics world for its objects. In Workshop, gravity points down the domain's Y axis. The ball brings together four jobs on one node. Its Transform holds its pose, its drawable makes it visible, its Collider describes a sphere the physics world can touch, and its dynamic Rigid Body tells the solver to move it under gravity and respond to the floor. The two zones instead use Trigger volumes to report who crossed their boundaries.
 
-The built-in Trigger reports overlaps to the other components on its node. Both zones inspect the **other** node for a First Person Controller. The player in Workshop has this component on its character root. The ball can cross either zone without activating it.
+The built-in Trigger reports overlaps to the other components on its node. In part 1, the callback identified the player by looking for a **First Person Controller** on the overlapping node. This example uses trigger layers as an alternative. Both zones detect only layer **1**, which Workshop reserves for the player. The physics system delivers an overlap event when the zone and the entering body share at least one layer. The ball can cross either zone without activating it, and neither callback needs to inspect the entering node.
 
 There is one ball per launcher per session. Prepare its visual once during session startup. Keep the fully constructed ball detached until the player enters Launch zone. This lets the trigger callback work with a ready subtree, as required by `spawn`. The launcher keeps a strong reference so it can launch the ball again. The removal zone only needs a weak reference for its countdown.
 
@@ -24,7 +24,7 @@ Create `plugin/src/BallZones.hpp` and `plugin/src/BallZones.cpp` beside the Ligh
 
 A node in the graph is held through shared ownership. A `std::shared_ptr<Node>` keeps it alive, while a `std::weak_ptr<Node>` lets a component observe it without extending its lifetime. Calling `lock()` obtains a temporary shared pointer if the node still exists. This matters for events and timers because the scene can change between detecting an overlap and using its result.
 
-The header exposes the authored settings, lifecycle methods and registration function. The source file contains the event handling and the shared player filter.
+The header exposes the authored settings, lifecycle methods and registration function. The source file contains the event handling and the ball’s physics setup.
 
 ```cpp
 #pragma once
@@ -60,7 +60,7 @@ class BallLauncher final : public bg2e::scene::Component {
     void simulationStarted() override;
     void simulationStopped() noexcept override;
 
-    void onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node> peer) override;
+    void onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node>) override;
 
   private:
     static bool fitBallCollider(const bg2e::scene::DrawableRenderComponent& visual,
@@ -85,7 +85,7 @@ class BallRemoval final : public bg2e::scene::Component {
     BallJson serializeReferences(const std::filesystem::path& path) override;
     void deserialize(BallJson data, const std::filesystem::path&) override;
 
-    void onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node> peer) override;
+    void onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node>) override;
     void simulationUpdate(float delta) override;
     void simulationStopped() noexcept override;
 
@@ -103,7 +103,7 @@ void registerBallZones(bg2e::plugin::ComponentRegistrar& registrar);
 
 ## 3. Implement Ball Launcher
 
-Start `plugin/src/BallZones.cpp` with the following includes and player filter. The anonymous namespace keeps the helper local to this source file. Leave `namespace workshop` open and append the remaining implementation listings in order.
+Start `plugin/src/BallZones.cpp` with the following includes. Leave `namespace workshop` open and append the remaining implementation listings in order.
 
 ```cpp
 #include <BallZones.hpp>
@@ -113,10 +113,11 @@ Start `plugin/src/BallZones.cpp` with the following includes and player filter. 
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/plugin/ComponentRegistrar.hpp>
 #include <bg2e/reflection/Builder.hpp>
+#include <bg2e/scene/CharacterControllerComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
-#include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/Scene.hpp>
 
@@ -129,16 +130,6 @@ Start `plugin/src/BallZones.cpp` with the following includes and player filter. 
 #include <utility>
 
 namespace workshop {
-
-namespace {
-
-bool ballZonePlayer(const std::weak_ptr<Node>& peer)
-{
-    auto node = peer.lock();
-    return node && node->getComponent<bg2e::scene::FirstPersonControllerComponent>();
-}
-
-} // namespace
 ```
 
 **Ball Launcher** has two authored properties. `target` is the UUID copied from Launch target. `initialSpeed` is the launch speed in metres per second, initially 5. Zero lets you drop the ball. The setter accepts finite, nonnegative values so scene loading and inspector editing follow the same rule.
@@ -148,6 +139,8 @@ bool ballZonePlayer(const std::weak_ptr<Node>& peer)
 For a spherical visual, the width of the box is its diameter. Use the largest half-extent as the radius and the box center as the collider's local offset. A sphere one metre across gets a radius of 0.5 m, even if its mesh origin is away from its center. For other shapes this gives a spherical approximation. If the visual has no usable bounds, log the problem and leave the launcher idle.
 
 A missing target or unusable visual is an authoring error. The launcher reports the affected setting through `bg2e_log_error` and returns with an empty `_ball`. Future entries then do nothing for this launcher. Other components continue running. Fix the setting in Composer and start playback again to repeat preparation.
+
+At session startup, `activePlayer()` returns the active Player Controller. Read the trigger mask from the Character Controller on its node. If either controller is missing, log the setup error and leave the launcher idle. A new Rigid Body has all 32 trigger layers enabled. The expression `dynamics.triggerMask &= ~playerMask` clears every layer the player uses. With only layer **1** selected in Composer (`0x00000001`), the ball’s mask becomes `0xFFFFFFFE`. This setting filters trigger events only. The ball still collides with the floor.
 
 **Reading the launch position.** A Transform's translation is measured from its parent. The marker might later be moved under a group in Composer. Reading its local translation would then give an offset from that group. `marker->physicsDomain()` searches up to the nearest domain, and `domain->relativePosition(marker)` expresses the marker's origin in that domain's coordinates. The new ball becomes a direct child of the domain, so that position is exactly what its own Transform needs.
 
@@ -301,9 +294,22 @@ void BallLauncher::simulationStarted()
     }
     ball->addComponent(shape);
 
+    auto* player = current->activePlayer();
+    auto* character = player
+        ? player->ownerNode()->getComponent<bg2e::scene::CharacterControllerComponent>()
+        : nullptr;
+    if (!character)
+    {
+        bg2e_log_error << "Ball Launcher: an active player with a Character Controller is required."
+                       << bg2e_log_end;
+        return;
+    }
+
+    const auto playerMask = character->settings().triggerMask;
     auto body = std::make_shared<bg2e::scene::RigidBodyComponent>();
     auto dynamics = body->settings();
     dynamics.mode = bg2e::scene::RigidBodyComponent::Mode::Dynamic;
+    dynamics.triggerMask &= ~playerMask;
     body->setSettings(dynamics);
     ball->addComponent(body);
     _ball = std::move(ball);
@@ -314,9 +320,9 @@ void BallLauncher::simulationStopped() noexcept
     _ball.reset();
 }
 
-void BallLauncher::onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node> peer)
+void BallLauncher::onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node>)
 {
-    if (!ballZonePlayer(peer) || !_ball || _ball->parent())
+    if (!_ball || _ball->parent())
     {
         return;
     }
@@ -409,9 +415,9 @@ void BallRemoval::deserialize(BallJson data, const std::filesystem::path&)
     setDespawnDelay(reader.getNumber("despawnDelay").value_or(5.0f));
 }
 
-void BallRemoval::onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node> peer)
+void BallRemoval::onTriggerEnter(std::weak_ptr<Node>, std::weak_ptr<Node>)
 {
-    if (!ballZonePlayer(peer) || !_targetBall.expired())
+    if (!_targetBall.expired())
     {
         return;
     }
@@ -515,11 +521,12 @@ cmake --build --preset macos-debug --target deploy_plugins
 
 Open Workshop's Composer and edit `content/scene/lamp/lamp.json`. Keep the starter Physics Domain's orientation, unit scale and downward gravity. The positions below are local to that domain. Adjust X and Z as necessary to stay over your floor and keep the two trigger volumes apart.
 
-1. Select **Physics Domain**, create a **Group**, name it **Launch target** and set its translation to `(1, 0.6, -4)`. Give it unit scale. Copy its **Node ID**. This position is the center of the ball, 0.6 m above a floor at Y = 0.
-2. Select **Launch target** and create a **Sphere** child. Name it exactly **Ball visual**, leave it enabled, use the default sphere or another spherical mesh that fits above the floor, keep its node scale at one, and set its **local** translation to `(0, -4, 0)` to park it beneath the floor. Give it a bright material if you like. It supplies appearance only and needs no physics components. The launcher copies the drawable alone, so the launched ball starts at the marker regardless of the visual source's offset.
-3. Under **Physics Domain**, create a group named **Launch zone** at `(0, 1, -4)`. Add **Trigger**, choose **Box**, set **Full box size (m)** to `(2, 2, 1)` and activate all detected layers. Add **Ball Launcher** to this same node. Paste the target UUID into **Launch target ID** and leave **Initial speed (m/s)** at 5. Copy the **Launch zone** node ID.
-4. Under the same domain create **Removal zone** at `(0, 1, -7)`. Add the same box Trigger and layer settings. Add **Ball Removal** and paste the **Launch zone** ID into **Launcher node ID**. This field identifies the node carrying Ball Launcher. The ball's own ID is generated at runtime. In the **Ball Removal** inspector, set **Despawn delay (s)** to `2.5` for this walkthrough.
-5. Save the document. Ensure the Player's `defaultSimulationScene` still selects `lamp`, as configured in part 1. If you changed the startup configuration file, stage it again with the `stage_scene` target.
+1. Select **Player**. Under **Character Controller → Trigger layers**, choose **Deactivate all**, then enable only **1**. On every other character controller and rigid body in the scene, clear **1** under **Trigger layers** to reserve it for the player. The launcher does this in code for the ball it creates.
+2. Select **Physics Domain**, create a **Group**, name it **Launch target** and set its translation to `(1, 0.6, -4)`. Give it unit scale. Copy its **Node ID**. This position is the center of the ball, 0.6 m above a floor at Y = 0.
+3. Select **Launch target** and create a **Sphere** child. Name it exactly **Ball visual**, leave it enabled, use the default sphere or another spherical mesh that fits above the floor, keep its node scale at one, and set its **local** translation to `(0, -4, 0)` to park it beneath the floor. Give it a bright material if you like. It supplies appearance only and needs no physics components. The launcher copies the drawable alone, so the launched ball starts at the marker regardless of the visual source's offset.
+4. Under **Physics Domain**, create a group named **Launch zone** at `(0, 1, -4)`. Add **Trigger**, choose **Box**, set **Full box size (m)** to `(2, 2, 1)` and under **Detected layers** choose **Deactivate all**, then enable only **1**. Add **Ball Launcher** to this same node. Paste the target UUID into **Launch target ID** and leave **Initial speed (m/s)** at 5. Copy the **Launch zone** node ID.
+5. Under the same domain create **Removal zone** at `(0, 1, -7)`. Add the same box Trigger and layer settings. Add **Ball Removal** and paste the **Launch zone** ID into **Launcher node ID**. This field identifies the node carrying Ball Launcher. The ball's own ID is generated at runtime. In the **Ball Removal** inspector, set **Despawn delay (s)** to `2.5` for this walkthrough.
+6. Save the document. Ensure the Player's `defaultSimulationScene` still selects `lamp`, as configured in part 1. If you changed the startup configuration file, stage it again with the `stage_scene` target.
 
 ## 7. Follow one ball through its lifetime
 
@@ -530,7 +537,7 @@ Continue into Removal zone, then step out. With **Despawn delay (s)** set to 2.5
 | Observation | What to check |
 |---|---|
 | The engine log reports a missing target or visual and the launcher stays idle | Copy the target ID again. Verify that the enabled sphere is its direct child, is named exactly `Ball visual`, and has a loaded drawable. |
-| Walking into a zone has no effect | The Trigger and plugin component belong on the same node. Check the box position, detected layers and First Person Controller on the player root. Leave the volume and enter it again. |
+| Walking into a zone has no effect | The Trigger and plugin component belong on the same node. Check the box position and verify that **1** is enabled in both the zone’s **Detected layers** and the player’s **Character Controller → Trigger layers**. Leave the volume and enter it again. |
 | The ball appears but is stationary or falls immediately | Check **Initial speed (m/s)** and the domain's gravity. A speed of zero intentionally drops the ball. |
 | The ball rises but stays after entering Removal zone | Copy the ID of the node carrying **Ball Launcher** into **Launcher node ID**. Enter Removal zone after the ball has appeared. |
 | Player shows the previous scene or lacks the new components | Check the selected simulation scene, save the Composer document and restart Player with the newly deployed plugin. |
