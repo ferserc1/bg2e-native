@@ -12,12 +12,40 @@ The ball launcher from [part 2](sdk_quickstart_part_2.md) is optional. A
 freshly created SDK project with its default scene also works. This exercise
 uses the shared plugin that ships with the template. Sections 1–5 need no new C++. Section 6 adds a component to your project plugin.
 
+## How Composer runs in standalone and SDK modes
+
+The Composer executable you launch sets the application mode at startup.
+The mode determines who manages the library catalog and how a saved scene
+refers to its models. Switching workspaces or opening a scene leaves the
+mode unchanged.
+
+**Standalone mode** is how the general-purpose Composer distributed with
+the engine runs. You can work on scenes independently of an application
+project. The catalog is a source of assets you can import. For example,
+when you insert a cone and save a complete scene, the scene includes the
+cone's model files so you can open it without the original catalog.
+
+**SDK mode** is how the editor built from `Workshop/apps/composer/` runs.
+The Application SDK supplies the precompiled engine libraries. Workshop
+supplies the editor and Player source code, the plugin both load at startup
+and the content they share. Composer edits Workshop's catalog, and Player
+reads it when it starts. When you insert the same cone, the scene stores
+a link to the catalog entry. Player follows that link to load the model.
+
+Use Workshop's build for this exercise. Even if you open Workshop's catalog
+in standalone Composer, inserting the cone still creates a local copy. For more detail,
+see [Composer's library workflows](apps/draw_composer.md#choose-the-correct-library-workflow)
+and [how applications select a mode](api/app/MainLoop.md#application-mode-and-library-lifetime).
+
 ## 1. Find the project catalog
 
-Launch **Workshop's Composer**. Choose **Window → Workspace → Scene**, then
-**Window → Library Panel**. Check the path in the panel title. It should
-point into Workshop. If you see a catalog under Documents, check which
-Composer executable you launched.
+Launch **Workshop's Composer** from the project's `bin/` directory as in
+[part 1](sdk_quickstart_part_1.md#run). Choose **Window → Workspace → Scene**,
+then **Window → Library Panel**. The panel title should point to
+`Workshop/content/library/library.json`. To double-check the mode, switch
+to **Window → Workspace → Library**. If **File → Open Library** is available,
+you launched standalone Composer. Close it and run Workshop's build.
+Return to **Scene** to continue.
 
 | Operation | SDK project | Standalone Composer |
 |---|---|---|
