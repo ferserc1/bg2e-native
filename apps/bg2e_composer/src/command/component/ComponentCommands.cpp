@@ -471,6 +471,16 @@ CommandResult EditProperty::update(const std::any& value) noexcept
                 return {CommandStatus::Rejected, "Property interaction changed path"};
             }
         }
+        if (_before.matrix && intent.path.size() == 1 && intent.path.front().property == "scale")
+        {
+            // EditSession retains the draft. Applying zero would erase a rotated
+            // basis vector before the user finishes typing a decimal scale.
+            const auto* scale = std::any_cast<glm::vec3>(&intent.proposed);
+            if (scale && (scale->x == 0 || scale->y == 0 || scale->z == 0))
+            {
+                return {CommandStatus::NoOp, "Keeping the last valid scale"};
+            }
+        }
         EditProperty preview(_stage, _target, intent);
         const auto result = preview.execute();
         if (result.status != CommandStatus::Applied)

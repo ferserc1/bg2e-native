@@ -77,13 +77,15 @@ void RenderQueue::enqueueResource(scene::Node& node, const std::shared_ptr<const
     {
         return;
     }
+    // A transform can be temporarily unusable during editing. Skip this
+    // submesh before assigning an ID or publishing it to raster and ray passes.
     for (int c = 0; c < 4; ++c)
     {
         for (int r = 0; r < 4; ++r)
         {
             if (!std::isfinite(world[c][r]))
             {
-                throw std::invalid_argument("Draw transform must be finite");
+                return;
             }
         }
     }
@@ -91,7 +93,7 @@ void RenderQueue::enqueueResource(scene::Node& node, const std::shared_ptr<const
     if (!std::isfinite(determinant) || std::abs(determinant) < 1e-12f ||
         world[0][3] != 0 || world[1][3] != 0 || world[2][3] != 0 || world[3][3] != 1)
     {
-        throw std::invalid_argument("Draw transform must be affine and invertible");
+        return;
     }
     if (_items.size() >= 0x00ffffffu)
     {

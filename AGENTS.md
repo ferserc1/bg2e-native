@@ -1,5 +1,12 @@
 # bg2e-native — Agent Instructions
 
+## Critical rule for all code and reviews
+
+**Throw exceptions only when the application state is completely unrecoverable and safe execution cannot continue.** Before adding or retaining a throw in code you change, verify that recovery is impossible. Catching the exception elsewhere does not justify throwing it.
+
+- Handle invalid input, transient states and recoverable failures without throwing. Preserve validation and diagnostics. Keep the last valid state, skip the affected operation or return a status, then allow recovery.
+- Treat intermediate edits as drafts. Typing `0.15` into a scale field passes through `0`. A singular matrix must never interrupt editing or rendering. Check both the invalid step and recovery with the next valid value.
+
 ## Build
 
 ```sh

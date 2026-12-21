@@ -173,7 +173,8 @@ void RenderQueueVisitor::visit(scene::Node* node)
         const auto position = _world * glm::vec4(0, 0, 0, 1);
         if (!std::isfinite(length) || length < 1e-12f)
         {
-            throw std::invalid_argument("Light direction must be finite and nonzero");
+            // A zero scale on this node or an ancestor can collapse the light axis.
+            return;
         }
         auto& data = uniforms.lights[uniforms.count.x];
         data.positionIntensity = {glm::vec3(position), light.intensity()};

@@ -123,21 +123,30 @@ inline void runDrawQueueProbe(Engine& engine)
     {
         throw std::runtime_error("Default query collection must exclude both transparent categories");
     }
-    bool rejected = false;
-    parent->transform()->setMatrix(glm::scale(glm::mat4{1}, glm::vec3{0}));
-    try
+    far->transform()->setScale(glm::vec3{0, 1, 1});
+    light->transform()->setScale(glm::vec3{1, 1, 0});
+    visitor.enqueue(root.get(), engine, mixed);
+    if (mixed.items().size() != 2 || mixed.items()[0].nodeId != child->identifier() ||
+        mixed.items()[1].nodeId != child->identifier() || mixed.lights().count.x != 0)
     {
-        visitor.enqueue(root.get(), engine, mixed);
+        throw std::runtime_error("Collapsed transforms affected unrelated draw items");
     }
-    catch (const std::invalid_argument&)
+    far->transform()->setScale(glm::vec3{0.15f, 1, 1});
+    light->transform()->setScale(glm::vec3{1, 1, 0.15f});
+    visitor.enqueue(root.get(), engine, mixed);
+    if (mixed.items().size() != 4 || mixed.items()[2].nodeId != far->identifier() ||
+        std::abs(mixed.items()[2].worldMatrix[0][0] - 0.15f) > 0.00001f || mixed.lights().count.x != 1)
     {
-        rejected = true;
+        throw std::runtime_error("Draw items or lights did not recover after a decimal scale edit");
+    }
+    parent->transform()->setScale(glm::vec3{0});
+    visitor.enqueue(root.get(), engine, mixed);
+    if (!mixed.items().empty() || !mixed.queue(RenderQueueType::Transparent).empty() ||
+        !mixed.queue(RenderQueueType::SolidTransparent).empty() || mixed.lights().count.x != 1)
+    {
+        throw std::runtime_error("A collapsed parent left stale draw items or hid an unrelated light");
     }
     parent->transform()->setMatrix(parentMatrix);
-    if (!rejected || mixed.items().size() != 4)
-    {
-        throw std::runtime_error("Failed extraction changed the last complete snapshot");
-    }
     drawable->setSubmeshVisibility(false, 1);
     farDrawable->setSubmeshVisibility(false, 1);
     visitor.enqueue(root.get(), engine, mixed);
