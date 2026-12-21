@@ -50,6 +50,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'ZIP creation failed.' }
         $entries = @(& cmake -E tar tf $temporary)
         if ($LASTEXITCODE -ne 0 -or $entries -notcontains "$name/build-info.json" -or
+            $entries -notcontains "$name/library/library.json" -or
+            $entries -notcontains "$name/library/library/" -or
+            $entries -contains "$name/library-location.txt" -or
             $entries -notcontains "$name/scene-config.json" -or $entries -notcontains "$name/bg2e.dll") {
             throw 'ZIP verification failed.'
         }

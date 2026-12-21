@@ -14,6 +14,8 @@ function(adapt_host app host)
     set(main "${app}/src/main.cpp")
     if(host STREQUAL "composer")
         set(hook "AppDelegate::createScene()")
+        replace_host_text("${main}" [=[bg2e::app::MainLoop loop("org.bg2e.apps.draw.bg2e-composer");]=]
+            [=[bg2e::app::MainLoop loop("org.bg2e.apps.draw.bg2e-composer", bg2e::app::ApplicationMode::SdkComposer);]=])
         replace_host_text("${main}" "#include <bg2e/app/MainLoop.hpp>"
             "#include <bg2e/app/MainLoop.hpp>\n#include <bg2e/app/MessageBox.hpp>")
         replace_host_text("${main}" [=[bg2e_deep_trace("composer", "fatal", error.what());]=]
@@ -25,16 +27,24 @@ function(adapt_host app host)
 #ifdef BG2E_PACKAGE_PLAYER
 #include <PackageCheck.hpp>
 #endif]=])
-        replace_host_text("${main}" [=[int main(int argc, char** argv)
-{]=] [=[int main(int argc, char** argv)
-{
-#ifdef BG2E_PACKAGE_PLAYER
-    if (argc == 2 && std::string_view(argv[1]) == "--bg2e-verify-package")
-    {
-        return application::verifyPackage();
-    }
+        replace_host_text("${main}" [=[        bg2e::app::MainLoop loop("org.bg2e.apps.draw.bg2e-player");]=]
+            [=[#ifdef BG2E_PACKAGE_PLAYER
+        bg2e::app::MainLoop loop(APPLICATION_ID, bg2e::app::ApplicationMode::PackagedPlayer);
+        if (argc == 2 && std::string_view(argv[1]) == "--bg2e-verify-package")
+        {
+            return application::verifyPackage();
+        }
+#else
+        bg2e::app::MainLoop loop(APPLICATION_ID, bg2e::app::ApplicationMode::SdkPlayer);
 #endif]=])
-        replace_host_text("${main}" [=["org.bg2e.apps.draw.bg2e-player"]=] APPLICATION_ID)
+        replace_host_text("${main}" [=[        bg2e::app::MessageBox::showError("bg2e Player", error.what());]=]
+            [=[#ifdef BG2E_PACKAGE_PLAYER
+        if (argc == 2 && std::string_view(argv[1]) == "--bg2e-verify-package")
+        {
+            return 1;
+        }
+#endif
+        bg2e::app::MessageBox::showError("bg2e Player", error.what());]=])
         replace_host_text("${main}" [=["bg2e Player"]=] APPLICATION_TITLE)
         replace_host_text("${main}" [=["bg2e_player: "]=] [=[APPLICATION_TITLE ": "]=])
         replace_host_text("${delegate}" [=["Cannot open scene"]=] [=[APPLICATION_TITLE " - Cannot open scene"]=])

@@ -50,6 +50,7 @@ class LibraryWorkspace final : public std::enable_shared_from_this<LibraryWorksp
   private:
     void openLibrary(const std::filesystem::path& file);
     void exportSelectedModel();
+    void exportSelection(bool prefab, std::optional<bg2e::lib::NodeHandle> parent);
 
     std::weak_ptr<AppDelegate> _delegate;
     std::shared_ptr<command::library::LibraryBrowserState> _state;

@@ -39,6 +39,10 @@ namespace bg2e::scene::editing::detail {
 struct Registration;
 }
 
+namespace bg2e::db {
+class LibraryResolver;
+}
+
 namespace bg2e {
 
 namespace scene {
@@ -71,6 +75,8 @@ class BG2E_API ComponentFactoryRegistry {
     // Construction uses registered defaults and the graphics-free parser. Unknown types warn and return nullptr; callers
     // skip them. Invalid registered constructors/data/resources still fail.
     Component* create(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath);
+    Component* create(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+        const db::LibraryResolver& resolver, const std::string& nodeName);
     Component* create(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
         draw::Engine& engine, SceneLoadProgress* progress = nullptr);
 

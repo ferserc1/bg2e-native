@@ -25,7 +25,18 @@ boxes with the original aspect ratio.
 - Register `onOpenLibrary(path)`, `onInsertModel(model)`, and
   `onApplyMaterial(material)` to handle open, insert, and apply intents.
   The host loads or switches catalogs, realizes resources, and owns scene
-  history.
+  history. Leave the open callback unset for a fixed SDK catalog. The
+  browser offers **Insert Model** for both BG2 and JSON model entries.
+  The host decides how to instantiate each one.
+
+## Copy a library path
+
+In either application mode, right-click a read-only browser tile and choose
+**Copy Library Path**. In the editor, select one entry and use **Identity →
+Library path → Copy**. The editor displays the committed path until the ID
+edit is applied. Both operations use [Library::idPath](../db/Library.md#get-a-path-for-a-catalog-entry)
+and disable copying when there is no unique valid path. Searching and
+group navigation do not change the path. Copying does not edit the catalog.
 
 ## LibraryEditor
 
@@ -40,6 +51,16 @@ Use `onAddFromScene` to connect scene export. Pass the exported BG2 files to
 `importModels`. Its optional shared `stagingOwner` keeps temporary exports
 alive through collision review. `openResources()` opens resource review for
 the active session.
+
+For a session with a snapshot, **Edit → Import Prefab** imports a scene
+document using its source resolver. **Add From Scene → As Model** uses the
+existing owner export callback. Connect **As Prefab** with
+`onAddPrefabFromScene(std::function<void(std::optional<lib::NodeHandle>)>)`.
+The argument identifies the destination group or the catalog root when
+empty. The host supplies the selected subtree and schedules
+[importSubtree](../db/Library.md#sdk-prefabs) at a safe renderer boundary.
+Check the document, selection and catalog snapshot before committing.
+Standalone sessions keep the single **Add From Scene** action.
 
 ## LibraryMaterialEditor
 
@@ -66,3 +87,5 @@ Call `draw()` each frame while `isOpen()` is true. The dialog scans files in
 the background, shows missing and unused entries, and can recover an existing
 BG2 entry or delete selected unused files after confirmation. Coordinate all
 catalog writes with the dialog and its in-flight operations.
+In SDK review, entries without known callers can still be used by plugins.
+An incomplete dependency scan [blocks cleanup](../db/Library.md#resource-analysis-and-cleanup).

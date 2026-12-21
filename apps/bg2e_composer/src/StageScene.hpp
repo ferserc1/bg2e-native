@@ -39,6 +39,8 @@
 
 namespace bg2e_composer {
 
+struct ImportRequest;
+
 enum class SceneChoice { MainCamera, MainPlayer, NoPlayer, AutomaticPlayer };
 
 class StageScene {
@@ -72,7 +74,8 @@ class StageScene {
         bg2e::scene::SceneProgressCallback progress = nullptr,
         const bg2e::db::GltfDocument* gltf = nullptr,
         std::shared_ptr<bg2e::json::JsonNode> schema = {},
-        const bg2e::db::Bg2Mesh* bg2 = nullptr, const bg2e::db::ObjMesh* obj = nullptr);
+        const bg2e::db::Bg2Mesh* bg2 = nullptr, const bg2e::db::ObjMesh* obj = nullptr,
+        const ImportRequest* request = nullptr);
     bool exportModels(const std::vector<std::shared_ptr<bg2e::scene::Node>>& nodes,
         const std::filesystem::path& destination, bool batch);
     void refreshCamera(bool preserveControllers = false);
@@ -160,7 +163,7 @@ class StageScene {
         float unitsScale, bool sourceIsZUp, bg2e::scene::SceneProgressCallback progress,
         const bg2e::db::GltfDocument* gltf, std::shared_ptr<bg2e::json::JsonNode> schema,
         const bg2e::db::Bg2Mesh* bg2, const bg2e::db::ObjMesh* obj,
-        std::shared_ptr<bg2e::draw::DrawableCache> cache);
+        std::shared_ptr<bg2e::draw::DrawableCache> cache, const ImportRequest* request = nullptr);
     std::shared_ptr<bg2e::scene::Node> emptyDocumentRoot() const;
 
     std::shared_ptr<bg2e::scene::Node> prepareScene(const std::filesystem::path& path,

@@ -17,12 +17,15 @@
  */
 
 #include "StageScene.hpp"
+#include "ImportRequest.hpp"
 
 #include <bg2e/base/Color.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
+#include <bg2e/db/LibraryPrefab.hpp>
 #include <bg2e/db/detail/EditableScene.hpp>
 #include <bg2e/app/MessageBox.hpp>
 #include <bg2e/db/scene_path.hpp>
@@ -713,7 +716,8 @@ std::shared_ptr<bg2e::scene::Node> StageScene::prepareScene(const std::filesyste
         fields["scene"] = bg2e::db::detail::importNodeRecords(*nodes);
         schema = bg2e::json::JSON(std::move(fields));
     }
-    auto loaded = bg2e::scene::Scene::deserialize(schema, path.parent_path(), reportParsing ? &parsing : nullptr);
+    auto loaded = bg2e::scene::Scene::deserialize(schema, path.parent_path(),
+        bg2e::db::LibraryResolver::forDocument(path), reportParsing ? &parsing : nullptr);
     if (!loaded || !loaded->rootNode())
     {
         throw std::invalid_argument("The file does not contain a scene");
@@ -798,7 +802,7 @@ std::shared_ptr<bg2e::scene::Node> StageScene::load(const std::filesystem::path&
 std::shared_ptr<bg2e::scene::Node> StageScene::prepareImport(const std::filesystem::path& input,
     float unitsScale, bool sourceIsZUp, bg2e::scene::SceneProgressCallback progress,
     const bg2e::db::GltfDocument* gltf, std::shared_ptr<bg2e::json::JsonNode> schema,
-    const bg2e::db::Bg2Mesh* bg2, const bg2e::db::ObjMesh* obj)
+    const bg2e::db::Bg2Mesh* bg2, const bg2e::db::ObjMesh* obj, const ImportRequest* request)
 {
     auto cache = _document.root ? _document.root->drawableCacheContext() : nullptr;
     if (!cache)
@@ -806,14 +810,15 @@ std::shared_ptr<bg2e::scene::Node> StageScene::prepareImport(const std::filesyst
         cache = _engine->createDrawableCache();
     }
     return prepareImportWithCache(input, unitsScale, sourceIsZUp, std::move(progress), gltf,
-        std::move(schema), bg2, obj, std::move(cache));
+        std::move(schema), bg2, obj, std::move(cache), request);
 }
 
 
 std::shared_ptr<bg2e::scene::Node> StageScene::prepareImportWithCache(const std::filesystem::path& input,
     float unitsScale, bool sourceIsZUp, bg2e::scene::SceneProgressCallback progress,
     const bg2e::db::GltfDocument* gltf, std::shared_ptr<bg2e::json::JsonNode> schema,
-    const bg2e::db::Bg2Mesh* bg2, const bg2e::db::ObjMesh* obj, std::shared_ptr<bg2e::draw::DrawableCache> cache)
+    const bg2e::db::Bg2Mesh* bg2, const bg2e::db::ObjMesh* obj, std::shared_ptr<bg2e::draw::DrawableCache> cache,
+    const ImportRequest* request)
 {
     using namespace bg2e;
     if (!std::isfinite(unitsScale) || unitsScale <= 0)
@@ -831,7 +836,25 @@ std::shared_ptr<bg2e::scene::Node> StageScene::prepareImportWithCache(const std:
         return static_cast<char>(std::tolower(c));
     });
     std::shared_ptr<scene::Node> node;
-    if (extension == ".bg2" || extension == ".vwglb")
+    if (request && request->catalog && extension == ".json")
+    {
+        const db::LibraryResolver catalog(request->catalog, path);
+        if (catalog.prefabFile(request->modelId) != path)
+        {
+            throw std::invalid_argument("Library prefab changed during import");
+        }
+        node = db::LibraryPrefab::instantiate(catalog, request->modelId, cache, progress, std::move(schema));
+    }
+    else if (request && request->catalog)
+    {
+        if (!bg2 || extension != ".bg2")
+        {
+            throw std::invalid_argument("Library placement requires a parsed BG2 model");
+        }
+        node = db::instantiateLibraryBg2(db::LibraryResolver(request->catalog), request->modelId,
+            path, *bg2, *cache, progress);
+    }
+    else if (extension == ".bg2" || extension == ".vwglb")
     {
         node = bg2 ? db::loadSceneBg2(path, *bg2, *_engine, progress) : db::loadSceneBg2(path, *_engine, progress);
     }

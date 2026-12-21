@@ -528,8 +528,12 @@ std::shared_ptr<TexturePreview> UserInterface::texturePreview(const std::shared_
 
 void UserInterface::cleanup()
 {
-    auto preferences = app::PreferencesStore::instance().preferences("ui");
-    preferences.set("uiScale", s_uiScale);
+    // A headless package check never starts the UI. Its MainLoop may already be gone.
+    if (initialized())
+    {
+        auto& preferences = app::PreferencesStore::instance().preferences(uiPreferencesContext);
+        preferences.set("uiScale", s_uiScale);
+    }
 
     std::exception_ptr error;
     if (_impl->drawEngine)

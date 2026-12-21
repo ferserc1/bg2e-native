@@ -57,6 +57,29 @@ candidate, rather than recopying whatever appearance the owner has later.
 Instance duplication shares geometry but deep-copies independent state. Owner
 and legacy duplicate-owner copies retain distinct identities/model destinations.
 
+## SDK catalog bindings
+
+An authored `@library/parts/latch` token and its catalog snapshot belong to
+the placement. The resolver supplies a physical BG2 path before cache lookup.
+Two IDs can share one geometry handle while retaining distinct serialized
+links. The document cache owns residency and handles. The catalog describes
+durable files and remains available to other scenes after cache retirement.
+An explicit Drawable retains owner semantics. An SDK browser insertion
+creates a DrawableInstance without requiring an owner in the scene.
+
+The SDK writer keeps the logical link and records appearance differences
+against the original revision. Replacement textures can be packaged with
+the scene. Exporting a resolved link to a standalone document materializes
+private geometry. Expanding a prefab copies the hierarchy once and preserves
+the BG2 links. During live capture, identity and revision govern reuse.
+For disk imports, normalized full paths distinguish even byte-identical
+copies. The external source mapping lasts one editor session. Registered
+physical paths and catalog links survive reopening.
+
+Scene cleanup excludes the active catalog and its resource tree. The library
+review follows hidden entries and prefab dependencies independently of
+cache residency. See the [external SDK example](../api/db/Library.md#external-sdk-example).
+
 ## Replacement and topology
 
 `DrawableComponent::setDrawable()` replaces geometry within its current identity;

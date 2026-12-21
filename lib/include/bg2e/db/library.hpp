@@ -37,6 +37,22 @@ struct LibrarySaveResult {
     std::vector<LibraryWarning> warnings;
 };
 
+// A committed SDK document. Each reader gets its own nodes, metadata and handles.
+class BG2E_API LibrarySnapshot {
+  public:
+    static std::shared_ptr<const LibrarySnapshot> open(const std::filesystem::path& file);
+
+    const std::filesystem::path& path() const { return _path; }
+    LibraryLoadResult read() const;
+
+  private:
+    friend class LibraryEditSession;
+    explicit LibrarySnapshot(std::filesystem::path file);
+
+    std::filesystem::path _path;
+    LibraryLoadResult _catalog;
+};
+
 // Throws on unreadable or malformed documents. Recoverable issues are logged
 // and returned as warnings. Loading does not instantiate assets.
 BG2E_API LibraryLoadResult loadLibrary(const std::filesystem::path& file);

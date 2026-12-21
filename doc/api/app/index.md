@@ -5,6 +5,8 @@ routing, runtime scheduling, preferences, shortcuts, native dialogs, recent-file
 history, and the offscreen application entry point.
 
 The main entry point for an interactive application is [`MainLoop`](MainLoop.md).
+[ApplicationMode](MainLoop.md#application-mode-and-library-lifetime) selects
+standalone operation or a development or packaged SDK catalog at startup.
 It creates the SDL window and the selected rendering engine, connects the delegates
 stored by `Application`, processes events, and submits frames until the
 application exits.

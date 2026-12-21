@@ -88,6 +88,28 @@ bg2e_cpp_test(ui_library_widgets ui/library_widgets/main.cpp)
 bg2e_cpp_test(composer_open_library draw/composer_library/open_library.cpp COMPOSER)
 bg2e_cpp_test(composer_library_replay draw/composer_library/replay.cpp GPU COMPOSER
     ARGS "${PROJECT_SOURCE_DIR}/assets/test_lib/test" @scratch@)
+# Load the actual starter module explicitly, outside every host's plugin search path.
+set(starter "${PROJECT_SOURCE_DIR}/scripts/templates/application")
+add_library(sdk_starter_plugin MODULE "${starter}/plugin/src/ApplicationPlugin.cpp"
+    "${starter}/plugin/src/AxisRotateComponent.cpp")
+get_target_property(starter_profile ${BG2E_LIB_TARGET} BG2E_SDK_INCLUDE_DIRECTORY)
+target_include_directories(sdk_starter_plugin PRIVATE "${starter_profile}" "${starter}/plugin/src"
+    "${BG2E_INCLUDE_PATH}" ${VULKAN_INCLUDE_PATH} ${SDL2_INCLUDE_DIRS})
+target_compile_definitions(sdk_starter_plugin PRIVATE BG2E_PLUGIN_BUILD)
+target_link_libraries(sdk_starter_plugin PRIVATE ${BG2E_LIB_TARGET})
+set_target_properties(sdk_starter_plugin PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/starter")
+if(MSVC AND test_msvc_runtime)
+    set_property(TARGET sdk_starter_plugin PROPERTY MSVC_RUNTIME_LIBRARY "${test_msvc_runtime}")
+endif()
+# Keep the packaged test catalog out of the shared application directory.
+bundle_app(TARGET_NAME sdk_starter_library SOURCES draw/composer_library/sdk.cpp
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/starter-host")
+bundle_resources(TARGET_NAME sdk_starter_library SRC_PATH "${starter}/content/library" SUBPATH library)
+target_include_directories(sdk_starter_library PRIVATE "${PROJECT_SOURCE_DIR}/doc/tutorials/sdk")
+bg2e_register_test(sdk_starter_library sdk_starter_library gpu
+    "$<TARGET_FILE:sdk_starter_plugin>" "${starter}/content/library" @scratch@)
+add_dependencies(sdk_starter_library sdk_starter_plugin)
+
 bg2e_cpp_test(draw_composer_document draw/composer_io/document_state.cpp COMPOSER)
 bg2e_cpp_test(draw_composer_schema draw/composer_io/schema.cpp ARGS @scratch@)
 bg2e_cpp_test(draw_frame_accumulation draw/frame_accumulation/main.cpp)

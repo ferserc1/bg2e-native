@@ -8,6 +8,11 @@ production database formats. Its umbrella header is `<bg2e/db/all.hpp>`.
 [Library catalogs](Library.md) covers the `bg2e::lib` model, catalog file I/O,
 editing sessions, and resource inventory and cleanup.
 
+- [Application lifetime](Library.md#sdk-catalog-lifetime) covers `LibrarySnapshot` and `LibraryEditSession`.
+- [Typed lookup](Library.md#typed-sdk-lookup) covers `LibraryResolver` and source documents.
+- [Linked placements](Library.md#linked-placements) and [prefabs](Library.md#sdk-prefabs) cover `instantiateLibraryBg2` and `LibraryPrefab`.
+- [SDK quickstart, part 3](../../sdk_quickstart_part_3.md) walks through the same operations in Composer.
+
 ## Image formats and lightmap output
 
 - [`ImageFormat`](ImageFormat.md) discovers PNG, JPEG, BMP, and TGA formats

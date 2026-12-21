@@ -18,6 +18,20 @@ The built-in Trigger reports overlaps to the other components on its node. In pa
 
 There is one ball per launcher per session. Prepare its visual once during session startup. Keep the fully constructed ball detached until the player enters Launch zone. This lets the trigger callback work with a ready subtree, as required by `spawn`. The launcher keeps a strong reference so it can launch the ball again. The removal zone only needs a weak reference for its countdown.
 
+### Optional shared ball visual
+
+When you reach section 6, you can use the template’s **Unit primitives →
+Sphere** in place of the sphere created in step 3. In the Scene workspace,
+select the entry in **Window → Library Panel** and choose **Insert Model**.
+Place it directly under **Launch target** and follow the same naming,
+translation and scale instructions. Use only one child named `Ball visual`.
+The supplied sphere has radius 0.5. Leave Axis Rotate off this node. The launcher uses
+`drawableRender()`, so it can also clone this instance. Its material belongs
+to the placement. Keep the registered BG2 and its textures in the library.
+The component's target UUID still identifies a node in that scene. See the
+[external SDK example](api/db/Library.md#external-sdk-example) for runtime
+model loading, a prefab and a material patch.
+
 ## 2. Add the component definitions to the common plugin
 
 Create `plugin/src/BallZones.hpp` and `plugin/src/BallZones.cpp` beside the Light Trigger files in Workshop. Start both files with the project license header as in part 1. Put the following declarations in the header. The two components share a registration function called by the plugin entry point.
@@ -484,7 +498,11 @@ void registerBallZones(bg2e::plugin::ComponentRegistrar& registrar)
         .displayName("Launch target ID");
     launch.property("initialSpeed", &BallLauncher::initialSpeed, &BallLauncher::setInitialSpeed)
         .displayName("Initial speed (m/s)").min(0.0);
-    registrar.registerEditableComponent<BallLauncher>(launch.build());
+    if (registrar.registerEditableComponent<BallLauncher>(launch.build()) ==
+        bg2e::plugin::ComponentRegistrar::Result::Registered)
+    {
+        registrar.declareNoFileDependencies(BallLauncher::staticTypeName());
+    }
 
     bg2e::reflection::TypeInfoBuilder<BallRemoval> remove(BallRemoval::staticTypeName());
     remove.displayName("Ball Removal");
@@ -492,20 +510,27 @@ void registerBallZones(bg2e::plugin::ComponentRegistrar& registrar)
         .displayName("Launcher node ID");
     remove.property("despawnDelay", &BallRemoval::despawnDelay, &BallRemoval::setDespawnDelay)
         .displayName("Despawn delay (s)").min(0.0);
-    registrar.registerEditableComponent<BallRemoval>(remove.build());
+    if (registrar.registerEditableComponent<BallRemoval>(remove.build()) ==
+        bg2e::plugin::ComponentRegistrar::Result::Registered)
+    {
+        registrar.declareNoFileDependencies(BallRemoval::staticTypeName());
+    }
 }
 
 } // namespace workshop
 ```
 
-In `plugin/src/ApplicationPlugin.cpp`, add `#include <BallZones.hpp>` beside `#include <LightTrigger.hpp>`. Keep the existing registration and add the new helper in the same override.
+In `plugin/src/ApplicationPlugin.cpp`, add `#include <BallZones.hpp>` beside `#include <LightTrigger.hpp>`. Keep the template’s Axis Rotate registration and the Light Trigger from part 1.
+Add only the Ball Zones helper. Its two components serialize node IDs and
+numeric settings, so both can use the same file dependency declaration as
+Axis Rotate. The scene owns the visual and its model reference.
 
 ```cpp
 void registerComponents(bg2e::plugin::ComponentRegistrar& registrar,
     const bg2e::plugin::PluginLoadContext&) override
 {
+    application::registerAxisRotate(registrar);
     workshop::registerLightTrigger(registrar);
-    workshop::registerAxisMotion(registrar);
     workshop::registerBallZones(registrar);
 }
 ```
@@ -543,3 +568,5 @@ Continue into Removal zone, then step out. With **Despawn delay (s)** set to 2.5
 | Player shows the previous scene or lacks the new components | Check the selected simulation scene, save the Composer document and restart Player with the newly deployed plugin. |
 
 For the deferred operation contracts and more component lifecycle examples, see the [component authoring guide](api/scene/Component.md#spawning-and-retiring-subtrees-during-playback). The domain's position and direction helpers are listed in the [PhysicsDomainComponent reference](api/scene/PhysicsDomainComponent.md).
+
+Continue with [part 3 — Share models and prefabs](sdk_quickstart_part_3.md) to inspect the shared geometry, save a linked scene and reuse an animated assembly.

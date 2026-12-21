@@ -17,6 +17,11 @@
  */
 
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
+#include <bg2e/db/LibraryPrefab.hpp>
+#include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/db/scene_bg2.hpp>
+#include <bg2e/draw/DrawableCache.hpp>
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
@@ -40,6 +45,8 @@
 #include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/app/MainLoop.hpp>
 #include <bg2e/physics/SimulationDelegate.hpp>
+
+#include "../db/ModelDependencies.hpp"
 
 namespace bg2e::scene {
 
@@ -83,15 +90,89 @@ void Node::spawn(std::shared_ptr<Node> child)
 
 void Node::spawn(std::shared_ptr<Node> child, std::function<void(Node*)> callback)
 {
+    if (!child || child->parent() || child->scene())
+    {
+        return;
+    }
+    queueSpawn([child = std::move(child)](Node&)
+    {
+        return child;
+    }, std::move(callback));
+}
+
+bool Node::spawnFromLibrary(const std::string& idPath, std::function<void(Node&)> prepare,
+    std::function<void(Node*)> onSpawned)
+{
+    const auto* loop = app::MainLoop::current();
+    if (!loop || loop->mode() == app::ApplicationMode::Standalone)
+    {
+        bg2e_log_warning << "spawnFromLibrary requires an SDK host: " << idPath << bg2e_log_end;
+        return false;
+    }
+    const auto cache = drawableCacheContext();
+    if (!scene() || !cache || !cache->active())
+    {
+        bg2e_log_warning << "Cannot spawn " << idPath << " without a scene and active drawable cache" << bg2e_log_end;
+        return false;
+    }
+    try
+    {
+        auto resolver = std::make_shared<db::LibraryResolver>();
+        const auto* model = dynamic_cast<const lib::ModelNode*>(&resolver->node(idPath));
+        if (!model)
+        {
+            throw std::invalid_argument("Expected a model or prefab");
+        }
+        const bool prefab = db::detail::lowercaseExtension(model->file().resolvedPath()) == ".json";
+        const auto file = prefab ? resolver->prefabFile(idPath) : resolver->modelFile(idPath);
+        queueSpawn([idPath, file, prefab, cache, resolver, prepare = std::move(prepare)]
+            (Node& parent) -> std::shared_ptr<Node>
+        {
+            if (resolver->snapshot() != db::LibraryResolver().snapshot() ||
+                parent.drawableCacheContext() != cache || !cache->active())
+            {
+                return {};
+            }
+            std::shared_ptr<Node> child;
+            if (prefab)
+            {
+                child = db::LibraryPrefab::instantiate(*resolver, idPath, cache);
+            }
+            else
+            {
+                const std::unique_ptr<db::Bg2Mesh> mesh(db::loadMeshBg2(file));
+                if (!mesh)
+                {
+                    throw std::runtime_error("Cannot load " + file.string());
+                }
+                child = db::instantiateLibraryBg2(*resolver, idPath, file, *mesh, *cache);
+            }
+            if (prepare)
+            {
+                prepare(*child);
+            }
+            return child;
+        }, std::move(onSpawned));
+        return true;
+    }
+    catch (const std::exception& error)
+    {
+        bg2e_log_warning << "Cannot spawn " << idPath << ": " << error.what() << bg2e_log_end;
+        return false;
+    }
+}
+
+void Node::queueSpawn(std::function<std::shared_ptr<Node>(Node&)> create, std::function<void(Node*)> callback)
+{
     auto* loop = app::MainLoop::current();
     auto* source = scene();
-    if (!loop || !source || !child || child->parent() || child->scene())
+    if (!loop || !source)
     {
         return;
     }
     auto generation = source->_mutationGeneration;
     loop->safeUpdateScene([weak = weak_from_this(), root = sceneRoot()->weak_from_this(), source, generation, revision = *generation,
-        child = std::move(child), callback = std::move(callback)]
+        create = std::move(create), callback = std::move(callback)]
     {
         auto node = weak.lock();
         auto tree = root.lock();
@@ -100,7 +181,23 @@ void Node::spawn(std::shared_ptr<Node> child, std::function<void(Node*)> callbac
         {
             return;
         }
-        if (child->parent() || child->scene() || child.get() == tree.get())
+        std::shared_ptr<Node> child;
+        try
+        {
+            child = create(*node);
+        }
+        catch (const std::exception& error)
+        {
+            bg2e_log_warning << "Spawn preparation failed: " << error.what() << bg2e_log_end;
+            return;
+        }
+        catch (...)
+        {
+            bg2e_log_warning << "Spawn preparation failed" << bg2e_log_end;
+            return;
+        }
+        if (!child || child->parent() || child->scene() || child.get() == tree.get() ||
+            tree->_scene != source || node->scene() != source || revision != *generation)
         {
             return;
         }
@@ -662,6 +759,13 @@ void Node::deserialize(std::shared_ptr<json::JsonNode> jsonData, const std::file
 void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::filesystem::path& basePath,
     SceneLoadProgress* progress, std::unordered_map<std::string, Node*>& references)
 {
+    deserializeTree(std::move(jsonData), basePath, progress, references, db::LibraryResolver::forDocument(basePath));
+}
+
+void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::filesystem::path& basePath,
+    SceneLoadProgress* progress, std::unordered_map<std::string, Node*>& references,
+    const db::LibraryResolver& resolver)
+{
     json::ObjectReader reader(jsonData);
     if (!reader.isValid())
     {
@@ -720,7 +824,8 @@ void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::
                 bg2e_log_warning << "Skipping invalid component at index " << i << " in node " << _name << bg2e_log_end;
                 continue;
             }
-            auto* comp = ComponentFactoryRegistry::get().create(compData->node(), basePath);
+            auto* comp = ComponentFactoryRegistry::get().create(compData->node(), basePath, resolver,
+                _name.empty() ? _identifier : _name);
             if (comp)
             {
                 addComponentImpl(std::shared_ptr<Component>(comp), true);
@@ -740,7 +845,7 @@ void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::
                 continue;
             }
             auto childNode = std::make_shared<Node>();
-            childNode->deserializeTree(childData->node(), basePath, progress, references);
+            childNode->deserializeTree(childData->node(), basePath, progress, references, resolver);
             addChild(childNode);
         }
     }

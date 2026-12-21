@@ -31,7 +31,17 @@ component serializer still runs; custom procedural subclasses need their own
 representation. Whole-component `ignoreSerialization` instead omits the component.
 Text has its own serializer and exclusion checks; it does not inherit this query.
 
-Normal scene saves coordinate one model per used resource identity, using owner
+## Library-backed owners
+
+`deserializeModel(data, basePath, resolver, nodeName)` accepts a logical
+BG2 path on an explicit `Drawable` record. Clear a realized owner before
+deserializing another source. `libraryReference()` exposes the original
+token or an empty string. `resourcePath()` is the physical path. Reference
+saves can retain the token. Complete saves export an editable private
+model and protect the catalog original. For a new linked placement use
+[instantiateLibraryBg2](../db/Library.md#linked-placements).
+
+Private scene exports coordinate one model per used resource identity, using owner
 properties when present or cache originals when ownerless. Instances serialize
 independent appearance and cannot independently export the shared model.
 See [complete IO](../db/DrawResourceIO.md) and

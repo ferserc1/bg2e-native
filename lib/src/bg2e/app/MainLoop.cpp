@@ -18,6 +18,8 @@
 
 #include <bg2e/app/MainLoop.hpp>
 #include <bg2e/base/CpuProfile.hpp>
+#include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/db/LibraryEditSession.hpp>
 #include <bg2e/app/PreferencesStore.hpp>
 #include <bg2e/app/SDLUtils.hpp>
 #include <bg2e/gpu/Backend.hpp>
@@ -141,6 +143,38 @@ MainLoop::MainLoop(std::string&& appId)
     : _appId{appId}
 {
     initMainLoopInstance();
+}
+
+MainLoop::MainLoop(std::string appId, ApplicationMode mode)
+    : _appId(std::move(appId)), _mode(mode)
+{
+    initMainLoopInstance();
+    try
+    {
+        if (_mode != ApplicationMode::Standalone)
+        {
+            _sdkLibraryPath = base::PlatformTools::defaultLibraryPath();
+            auto snapshot = db::LibrarySnapshot::open(_sdkLibraryPath);
+            if (_mode == ApplicationMode::SdkComposer)
+            {
+                _libraryEditor = std::make_shared<db::LibraryEditSession>(std::move(snapshot));
+            }
+            else
+            {
+                _playerLibrary = std::move(snapshot);
+            }
+        }
+    }
+    catch (...)
+    {
+        _mainLoopInstance = nullptr;
+        throw;
+    }
+}
+
+std::shared_ptr<const db::LibrarySnapshot> MainLoop::librarySnapshot() const
+{
+    return _libraryEditor ? _libraryEditor->snapshot() : _playerLibrary;
 }
 
 MainLoop::~MainLoop()

@@ -1,0 +1,121 @@
+{
+  "fileType": "bg2e::scene",
+  "scene": [
+    {
+      "type": "Node",
+      "name": "Cube",
+      "components": [
+        {
+          "type": "Transform",
+          "transformMatrix": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "type": "DrawableInstance",
+          "path": "@library/primitives/cube"
+        },
+        {
+          "type": "AxisRotateComponent",
+          "axis": 1,
+          "angularSpeed": 35,
+          "amplitude": 0.28,
+          "frequency": 0.45
+        }
+      ],
+      "children": [
+        {
+          "type": "Node",
+          "name": "Sphere",
+          "components": [
+            {
+              "type": "Transform",
+              "transformMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                -1.6,
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "type": "DrawableInstance",
+              "path": "@library/primitives/sphere"
+            },
+            {
+              "type": "AxisRotateComponent",
+              "axis": 0,
+              "angularSpeed": -90,
+              "amplitude": 0.32,
+              "frequency": 0.8
+            }
+          ]
+        },
+        {
+          "type": "Node",
+          "name": "Cylinder",
+          "components": [
+            {
+              "type": "Transform",
+              "transformMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                1.6,
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "type": "DrawableInstance",
+              "path": "@library/primitives/cylinder"
+            },
+            {
+              "type": "AxisRotateComponent",
+              "axis": 2,
+              "angularSpeed": 70,
+              "amplitude": 0.45,
+              "frequency": 0.6
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -140,6 +140,15 @@ void run(const fs::path& base)
         "Explicit warning override did not allow cleanup");
     require(fs::exists(base / "external.hdr"), "External file was removed");
 
+    write(document, R"({"scene":[{"components":[{"type":"DrawableInstance","path":"@library/models/missing"}]}]})");
+    analysis = Manager::analyze(scene);
+    require(analysis.cleanupBlocked && analysis.resources.size() == 1,
+        "An unresolved catalog ID was treated as a file or allowed cleanup");
+    mustThrow([&]
+    {
+        Manager::createCleanupPlan(analysis, true);
+    });
+
     write(scene / "invalid.bg2", "bad");
     write(document, R"({"scene":[{"components":[{"type":"Drawable","path":"invalid.bg2"}]}]})");
     analysis = Manager::analyze(scene);

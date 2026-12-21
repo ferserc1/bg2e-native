@@ -17,6 +17,8 @@
  */
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
+#include "ModelDependencies.hpp"
 #include <bg2e/db/SceneResourceManager.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include <bg2e/scene/Node.hpp>
@@ -147,12 +149,13 @@ static int countInstanceTextures(const std::shared_ptr<json::JsonNode>& data)
 }
 
 
-static int countDrawTextures(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath)
+static int countDrawTextures(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+    const LibraryResolver& resolver)
 {
     int result = countInstanceTextures(data);
-    for (const auto& model : sceneFileReferences(data, basePath).models)
+    for (const auto& model : resolver.sceneReferences(data, basePath).models)
     {
-        if (model.extension() == ".bg2")
+        if (detail::lowercaseExtension(model) == ".bg2")
         {
             result += countMeshTextures(model);
         }
@@ -164,6 +167,7 @@ static std::shared_ptr<scene::Scene> loadSceneRepresentation(const std::filesyst
     draw::Engine* engine, scene::SceneProgressCallback onProgress)
 {
     auto document = readSceneDocument(filePath);
+    const auto resolver = LibraryResolver::forDocument(filePath);
     scene::SceneLoadProgress progress;
     progress.callback = onProgress;
     if (onProgress)
@@ -177,12 +181,12 @@ static std::shared_ptr<scene::Scene> loadSceneRepresentation(const std::filesyst
                 progress.total += countJsonNodes(node->node());
                 if (engine)
                 {
-                    progress.total += countDrawTextures(node->node(), filePath.parent_path());
+                    progress.total += countDrawTextures(node->node(), filePath.parent_path(), resolver);
                 }
             }
         }
     }
-    auto result = scene::Scene::deserialize(document, filePath.parent_path(), onProgress ? &progress : nullptr);
+    auto result = scene::Scene::deserialize(document, filePath.parent_path(), resolver, onProgress ? &progress : nullptr);
     if (engine)
     {
         result->rootNode()->loadResources(*engine, onProgress ? &progress : nullptr);

@@ -24,6 +24,10 @@
 #include <bg2e/app/OffscreenApplication.hpp>
 #include <bg2e/db/LibraryEditSession.hpp>
 #include <bg2e/db/library.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
+#include <bg2e/db/LibraryPrefab.hpp>
+#include <bg2e/db/detail/EditableScene.hpp>
+#include <bg2e/db/scene_bg2.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include <bg2e/geo/cube.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
@@ -141,6 +145,123 @@ void replayGeometry(const std::shared_ptr<StageScene>& stage, app::CommandHistor
     }
 }
 
+void linkedPlacement(draw::Engine& engine, const fs::path& catalogPath, const fs::path& scratch)
+{
+    const auto snapshot = db::LibrarySnapshot::open(catalogPath);
+    const db::LibraryResolver resolver(snapshot);
+    const auto source = resolver.modelFile("plane");
+    const auto mesh = std::unique_ptr<db::Bg2Mesh>(db::loadMeshBg2(source));
+    auto cache = engine.createDrawableCache();
+    auto root = std::make_shared<scene::Node>("Linked placements");
+    root->setDrawableCacheContext(cache);
+    auto first = db::instantiateLibraryBg2(resolver, "plane", source, *mesh, *cache);
+    auto second = db::instantiateLibraryBg2(resolver, "plane", source, *mesh, *cache);
+    root->addChild(first);
+    root->addChild(second);
+    auto* instance = first->drawableInstance();
+    auto* sibling = second->drawableInstance();
+    require(instance && sibling && !first->drawable() && instance->geometry() == sibling->geometry(),
+        "First library placement became an owner or duplicated geometry");
+    auto& material = instance->material();
+    material.setRoughness(0.0f);
+    material.albedoTexture()->setUseMipmaps(false);
+    instance->setSubmeshVisibility(false);
+    instance->setRayTracingEnabled(false);
+    const auto transform = glm::translate(glm::mat4(1), glm::vec3(3, 0, 0));
+    instance->setSubmeshTransform(transform);
+    auto copy = std::dynamic_pointer_cast<scene::DrawableInstanceComponent>(instance->clone());
+    require(copy && copy->libraryReference() == "@library/plane" && copy->libraryCatalogPath() == snapshot->path(),
+        "Clone lost the authored model or source catalog");
+    const auto folder = scratch / "linked-scene";
+    const auto file = folder / "scene.json";
+    db::SceneSaveReport report;
+    require(db::detail::saveEditableScene(root.get(), engine, file, report, snapshot),
+        "Linked scene could not be published");
+    const auto bytes = db::readSceneDocument(file)->serialize();
+    require(bytes.find("@library/plane") != std::string::npos && bytes.find("albedoTextureSettings") != std::string::npos &&
+        bytes.find("\"albedoTexture\"") == std::string::npos && instance->resourcePath() == source &&
+        cache->inspect(instance->resourceHandle())->publishedExports.empty(),
+        "A sampler or scalar edit exported inherited dependencies");
+    for (const auto& item : fs::directory_iterator(folder))
+    {
+        require(item.path() == file, "Linked-only scene staged extra resources");
+    }
+    const auto reload = [&](scene::DrawableInstanceComponent& component)
+    {
+        auto result = std::make_shared<scene::DrawableInstanceComponent>();
+        result->deserializeModel(component.serializeReferences(folder), folder, resolver, "Reload");
+        auto node = std::make_shared<scene::Node>("Reload");
+        node->setDrawableCacheContext(cache);
+        node->addComponent(result);
+        result->loadResources(engine);
+        require(result->resourcesLoaded(), "Library overlay did not reload");
+        return node;
+    };
+    auto restored = reload(*instance);
+    const auto& appearance = restored->drawableInstance()->effectiveMaterial(0);
+    require(appearance.roughness() == 0 && !appearance.albedoTexture()->useMipmaps() &&
+        appearance.albedoScale() == sibling->effectiveMaterial(0).albedoScale() &&
+        appearance.albedoUVSet() == sibling->effectiveMaterial(0).albedoUVSet() &&
+        !restored->drawableInstance()->submeshVisibility(0) &&
+        restored->drawableInstance()->localSubmeshTransform(0) == transform,
+        "Sparse overlay reset inherited controls or lost explicit values");
+    instance->material().setAlbedoTexture(std::shared_ptr<base::Texture>{});
+    require(!reload(*instance)->drawableInstance()->effectiveMaterial(0).albedoTexture() &&
+        sibling->effectiveMaterial(0).albedoTexture(), "Texture removal leaked or was lost");
+
+    const auto pending = instance->serializeReferences(folder);
+    const auto hidden = source.parent_path() / "temporarily-unavailable.bg2";
+    fs::rename(source, hidden);
+    auto missing = std::make_shared<scene::DrawableInstanceComponent>();
+    missing->deserializeModel(pending, folder, resolver, "Missing");
+    fs::rename(hidden, source);
+    auto retry = std::dynamic_pointer_cast<scene::DrawableInstanceComponent>(missing->clone());
+    require(retry && retry->resourcePath().empty() && retry->serializeReferences(scratch)->serialize() == pending->serialize(),
+        "A pending clone lost the link or overlay during Save As");
+    auto retryNode = std::make_shared<scene::Node>("Retry");
+    retryNode->setDrawableCacheContext(cache);
+    retryNode->addComponent(retry);
+    retry->retryResources();
+    retry->loadResources(engine);
+    require(retry->resourcesLoaded() && retry->resourcePath() == source && !retry->effectiveMaterial(0).albedoTexture(),
+        "Retry failed to resolve the original catalog and replay the pending removal");
+
+    auto replacement = instance->effectiveMaterial(0);
+    require(resolver.materialModifier("white").apply(replacement), "Modifier failed to apply");
+    instance->setMaterial(replacement);
+    const auto modified = scratch / "modified-scene" / "scene.json";
+    require(db::detail::saveEditableScene(root.get(), engine, modified, report, snapshot),
+        "Replacement image could not be published");
+    size_t images = 0;
+    for (const auto& item : fs::directory_iterator(modified.parent_path()))
+    {
+        if (item.path().extension() == ".png")
+        {
+            ++images;
+        }
+    }
+    const auto modifiedBytes = db::readSceneDocument(modified)->serialize();
+    require(images == 1 && modifiedBytes.find("\"albedoTexture\"") != std::string::npos &&
+        modifiedBytes.find("@library/white") == std::string::npos, "Replacement image or modifier provenance is incorrect");
+
+    auto ordinary = std::make_shared<scene::DrawableInstanceComponent>();
+    require(ordinary->setResource(*cache, instance->resourceHandle()).ok(), "Cannot bind a private instance");
+    auto local = std::make_shared<scene::Node>("Private");
+    local->addComponent(ordinary);
+    root->addChild(local);
+    const auto mixed = scratch / "mixed-scene" / "scene.json";
+    require(db::detail::saveEditableScene(root.get(), engine, mixed, report, snapshot) &&
+        ordinary->resourcePath().parent_path() == mixed.parent_path() && fs::is_regular_file(ordinary->resourcePath()) &&
+        instance->resourcePath() == source && instance->libraryReference() == "@library/plane" &&
+        reload(*instance)->drawableInstance()->localSubmeshTransform(0) == transform,
+        "A private publication redirected the shared link or applied its basis twice");
+    const auto standalone = scratch / "standalone-scene" / "scene.json";
+    require(db::saveScene(root.get(), engine, standalone) &&
+        db::readSceneDocument(standalone)->serialize().find("@library/") == std::string::npos &&
+        instance->libraryReference().empty() && instance->resourcePath().parent_path() == standalone.parent_path(),
+        "Explicit standalone consumption retained a catalog dependency");
+}
+
 void replay(draw::Engine& engine, const fs::path& fixture, const fs::path& scratch)
 {
     auto dispatcher = std::make_shared<command::Dispatcher>(1, true,
@@ -161,6 +282,10 @@ void replay(draw::Engine& engine, const fs::path& fixture, const fs::path& scrat
     fs::copy_file(fixture / "white_texture.png", textureFile);
     auto mesh = std::unique_ptr<db::Bg2Mesh>(db::loadMeshBg2(fixture / "Plane.bg2"));
     mesh->materials.at(0).setAlbedoTexture(std::make_shared<base::Texture>(modelTextureFile));
+    mesh->materials.at(0).albedoTexture()->setUseMipmaps(true);
+    mesh->materials.at(0).setAlbedoScale(glm::vec2(2, 3));
+    mesh->materials.at(0).setAlbedoUVSet(1);
+    mesh->materials.at(0).setRoughness(0.7f);
     db::storeMeshBg2(modelFile, mesh.get());
 
     lib::Library catalog;
@@ -174,6 +299,7 @@ void replay(draw::Engine& engine, const fs::path& fixture, const fs::path& scrat
         R"({"roughness":0.2,"albedoTexture":"white_texture.png"})", resources));
     catalog.root().append(std::move(material));
     db::saveLibrary(catalog, catalogPath);
+    linkedPlacement(engine, catalogPath, scratch);
 
     auto loaded = db::loadLibrary(catalogPath);
     const auto& modelNode = static_cast<const lib::ModelNode&>(loaded.library.root().at(0));
@@ -231,6 +357,33 @@ void replay(draw::Engine& engine, const fs::path& fixture, const fs::path& scrat
     instance->setMaterial(initialInstance);
     instance->loadResources(engine);
     stage->prepareTools(instanceNode);
+    const auto prefabFile = scratch / "prefabs.json";
+    db::saveLibrary(lib::Library{}, prefabFile);
+    db::LibraryEditSession prefabs(db::LibrarySnapshot::open(prefabFile));
+    const auto priorPath = instance->resourcePath();
+    const auto priorExports = handle.context()->inspect(handle)->publishedExports.size();
+    const auto placementMatrix = glm::translate(glm::mat4(1), glm::vec3(3, 5, 1));
+    instance->setSubmeshTransform(placementMatrix);
+    db::LibraryPrefab::importSubtree(prefabs, std::nullopt, *instanceNode, engine, "Instance only");
+    db::LibraryPrefab::importSubtree(prefabs, std::nullopt, *candidate, engine, "Owner branch");
+    const db::LibraryResolver prefabCatalog(prefabs.snapshot());
+    const auto& generated = dynamic_cast<const lib::GroupNode&>(prefabCatalog.node("drawables"));
+    require(generated.children().size() == 1 && instance->resourcePath() == priorPath &&
+        handle.context()->inspect(handle)->publishedExports.size() == priorExports &&
+        instance->resourceHandle() == handle && drawable->resourceHandle() == handle,
+        "Prefab capture duplicated geometry or changed document publication state");
+    {
+        auto prefabCache = engine.createDrawableCache();
+        const auto first = db::LibraryPrefab::instantiate(prefabCatalog, "INSTANCE_ONLY", prefabCache);
+        const auto second = db::LibraryPrefab::instantiate(prefabCatalog, "INSTANCE_ONLY", prefabCache);
+        auto* a = first->drawableInstance();
+        auto* b = second->drawableInstance();
+        require(a && b && a->resourcesLoaded() && a->geometry() == b->geometry() &&
+            a->drawMaterial(0) != b->drawMaterial(0) && a->localSubmeshTransform(0) == placementMatrix &&
+            a->effectiveMaterial(0).roughness() == 0.65f && first->identifier() != second->identifier(),
+            "Repeated prefab insertion lost placement or shared mutable state");
+    }
+    instance->setSubmeshTransform(glm::mat4(1));
     replayGeometry(stage, history, drawableNode, instanceNode);
     auto ownerLive = drawable->drawMaterial(0);
     auto instanceLive = instance->drawMaterial(0);

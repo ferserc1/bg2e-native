@@ -23,6 +23,7 @@
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/utils/utils.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/drawable_cache.hpp>
 #include <bg2e/db/mesh_obj.hpp>
 #include <algorithm>
@@ -34,8 +35,27 @@
 #include <stdexcept>
 
 namespace bg2e::scene {
+namespace {
 
-DrawableComponent::DrawableComponent() : _ownerToken(std::make_shared<const int>(0))
+// The existing owner token follows assignment and is unique per independent owner.
+// Its address remains the cache claim. Keep the authored link with that identity.
+struct OwnerState {
+    mutable std::string reference;
+};
+
+std::string& ownerReference(const std::shared_ptr<const void>& token)
+{
+    return static_cast<const OwnerState*>(token.get())->reference;
+}
+
+}
+
+const std::string& DrawableComponent::libraryReference() const
+{
+    return ownerReference(_ownerToken);
+}
+
+DrawableComponent::DrawableComponent() : _ownerToken(std::make_shared<OwnerState>())
 {
 }
 
@@ -219,7 +239,7 @@ try
     }
     if (!_ownerToken)
     {
-        _ownerToken = std::make_shared<const int>(0);
+        _ownerToken = std::make_shared<OwnerState>();
     }
     if (!resource->mesh() || !resource->submeshesCount())
     {
@@ -365,6 +385,12 @@ try
     {
         pending = info->exportPath; // Planned destination is not publication proof.
     }
+    const bool keepLink = !libraryReference().empty() && info->sourcePath == _resourcePath;
+    if (keepLink)
+    {
+        reference = _resourcePath;
+        pending.clear();
+    }
     auto preparedHandle = handle;
     auto context = cache.shared_from_this();
     auto use = cache.retain(handle, draw::DrawableUse::SceneOwner, "drawable-owner:" + handle.identifier());
@@ -385,6 +411,10 @@ try
     _cacheContext = std::move(context);
     _handle = std::move(preparedHandle);
     _ownerUse = std::move(use.lease);
+    if (changingResource && !keepLink)
+    {
+        ownerReference(_ownerToken).clear();
+    }
     _resourcePath.swap(reference);
     _registrationSourcePath.swap(origin);
     _pendingExportPath.swap(pending);
@@ -403,7 +433,7 @@ catch (...)
 
 void DrawableComponent::assignIndependentPath()
 {
-    if (_resourcePath.empty() || !_pendingExportPath.empty())
+    if (!libraryReference().empty() || _resourcePath.empty() || !_pendingExportPath.empty())
     {
         return;
     }
@@ -488,6 +518,7 @@ std::shared_ptr<Component> DrawableComponent::clone() const
 {
     auto copy = std::make_shared<DrawableComponent>();
     copy->_resourcePath = _resourcePath;
+    ownerReference(copy->_ownerToken) = libraryReference();
     copy->_resourceName = _drawable ? std::optional<std::string>(_drawable->name()) : _resourceName;
     copy->_registrationSourcePath = _registrationSourcePath;
     if (copy->_registrationSourcePath.empty() && _handle.valid())
@@ -551,6 +582,7 @@ void DrawableComponent::setResourcePath(const std::filesystem::path& path)
         }
     }
     _resourcePath.swap(reference);
+    ownerReference(_ownerToken).clear();
     _explicitlyCleared = false;
     _pendingExportPath.clear();
     _copyAttempted = false;
@@ -558,6 +590,12 @@ void DrawableComponent::setResourcePath(const std::filesystem::path& path)
 }
 
 void DrawableComponent::deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath)
+{
+    deserializeModel(std::move(data), basePath, db::LibraryResolver::forDocument(basePath), "<detached>");
+}
+
+void DrawableComponent::deserializeModel(std::shared_ptr<json::JsonNode> data,
+    const std::filesystem::path& basePath, const db::LibraryResolver& resolver, const std::string& nodeName)
 {
     if (_drawable)
     {
@@ -572,7 +610,11 @@ void DrawableComponent::deserialize(std::shared_ptr<json::JsonNode> data, const 
         {
             throw std::invalid_argument("Drawable source path cannot be empty");
         }
-        setResourcePath(basePath / *path);
+        setResourcePath(resolver.resolveModel(*path, basePath, nodeName, "Drawable"));
+        if (db::LibraryResolver::isReference(*path))
+        {
+            ownerReference(_ownerToken) = *path;
+        }
     }
     else if (auto name = reader.getString("name"))
     {
@@ -611,7 +653,8 @@ std::shared_ptr<json::JsonNode> DrawableComponent::serializeReferences(const std
     {
         result->objectValue()["resourceName"] = json::JSON(*_resourceName);
     }
-    result->objectValue()["path"] = json::JSON((relative.empty() ? _resourcePath : relative).generic_string());
+    result->objectValue()["path"] = json::JSON(libraryReference().empty() ?
+        (relative.empty() ? _resourcePath : relative).generic_string() : libraryReference());
     return result;
 }
 
@@ -624,17 +667,21 @@ std::shared_ptr<json::JsonNode> DrawableComponent::serializeExportReferences(con
     }
     auto reference = std::filesystem::absolute(modelPath).lexically_normal();
     std::filesystem::path pending;
+    std::string authored;
+    authored.swap(ownerReference(_ownerToken));
     _resourcePath.swap(reference);
     _pendingExportPath.swap(pending);
     try
     {
         auto result = serializeReferences(basePath);
+        authored.swap(ownerReference(_ownerToken));
         _pendingExportPath.swap(pending);
         _resourcePath.swap(reference);
         return result;
     }
     catch (...)
     {
+        authored.swap(ownerReference(_ownerToken));
         _pendingExportPath.swap(pending);
         _resourcePath.swap(reference);
         throw;
@@ -706,7 +753,7 @@ draw::DrawableCacheDiagnostic DrawableComponent::registerResource(draw::Drawable
     {
         return bound;
     }
-    if (!_resourcePath.empty() && _resourcePath.extension() == ".bg2")
+    if (libraryReference().empty() && !_resourcePath.empty() && _resourcePath.extension() == ".bg2")
     {
         const auto destination = cache.setExportPath(_handle, _resourcePath);
         if (!destination)
@@ -761,7 +808,7 @@ void DrawableComponent::loadResources(draw::Engine& engine, SceneLoadProgress* p
                 ++progress->loaded;
             }
         };
-        if (_resourcePath.extension() == ".bg2" || _resourcePath.extension() == ".vwglb")
+        if (!libraryReference().empty() || _resourcePath.extension() == ".bg2" || _resourcePath.extension() == ".vwglb")
         {
             if (_independentCopy)
             {

@@ -97,7 +97,34 @@ const Node* findUuid(const NodeList& nodes, std::string_view uuid)
     return nullptr;
 }
 
-const Node* findPath(const NodeList& nodes, std::string_view path)
+bool collectIds(const NodeList& nodes, const Node& target, std::string& path)
+{
+    for (size_t i = 0; i < nodes.size(); ++i)
+    {
+        const auto& node = nodes.at(i);
+        const auto& id = node.id();
+        if (id.empty() || id == "." || id == ".." || id.find('/') != id.npos ||
+            id.find('\\') != id.npos || id.find('\0') != id.npos)
+        {
+            continue;
+        }
+        const auto length = path.size();
+        if (length)
+        {
+            path += '/';
+        }
+        path += id;
+        const auto* group = dynamic_cast<const GroupNode*>(&node);
+        if (&node == &target || (group && collectIds(group->children(), target, path)))
+        {
+            return true;
+        }
+        path.resize(length);
+    }
+    return false;
+}
+
+const Node* findPath(const NodeList& nodes, std::string_view path, const Node* skip = nullptr)
 {
     const auto slash = path.find('/');
     const auto id = path.substr(0, slash);
@@ -108,7 +135,7 @@ const Node* findPath(const NodeList& nodes, std::string_view path)
     for (std::size_t index = 0; index < nodes.size(); ++index)
     {
         const auto& node = nodes.at(index);
-        if (node.id() == id)
+        if (&node != skip && node.id() == id)
         {
             if (slash == std::string_view::npos)
             {
@@ -117,7 +144,7 @@ const Node* findPath(const NodeList& nodes, std::string_view path)
             if (node.type() == NodeType::Group)
             {
                 const auto& children = static_cast<const GroupNode&>(node).children();
-                if (auto* found = findPath(children, path.substr(slash + 1)))
+                if (auto* found = findPath(children, path.substr(slash + 1), skip))
                 {
                     return found;
                 }
@@ -379,6 +406,22 @@ Node* Library::findByIdPath(std::string_view path)
 const Node* Library::findByIdPath(std::string_view path) const
 {
     return findPath(_root, path);
+}
+
+std::string Library::idPath(const Node& node) const
+{
+    std::string path;
+    if (!collectIds(_root, node, path) || path.starts_with("@library/") || !hasUniqueIdPath(path))
+    {
+        return {};
+    }
+    return path;
+}
+
+bool Library::hasUniqueIdPath(std::string_view path) const
+{
+    const auto* first = findByIdPath(path);
+    return first && !findPath(_root, path, first);
 }
 
 }

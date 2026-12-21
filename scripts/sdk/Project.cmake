@@ -65,14 +65,29 @@ function(prepare_host stage host)
     file(COPY "${app}" DESTINATION "${stage}/sdk/baseline")
 endfunction()
 
+function(stage_project_guidance stage)
+    set(template "${engine}/scripts/templates/application")
+    file(COPY "${template}/AGENTS.md" "${template}/CLAUDE.md" DESTINATION "${stage}")
+    file(COPY "${engine}/doc" DESTINATION "${stage}/sdk"
+        PATTERN ".obsidian" EXCLUDE PATTERN ".DS_Store" EXCLUDE)
+    sdk_require("${stage}/sdk/doc/index.md")
+    foreach(client .agents .claude)
+        file(COPY "${engine}/scripts/templates/application-skills/bg2e-sdk-component"
+            DESTINATION "${stage}/${client}/skills")
+        sdk_require("${stage}/${client}/skills/bg2e-sdk-component/SKILL.md")
+    endforeach()
+endfunction()
+
 function(populate_project stage product identifier)
     set(templates "${engine}/scripts/templates/application")
-    file(COPY "${templates}/" DESTINATION "${stage}")
+    file(COPY "${templates}/" DESTINATION "${stage}"
+        PATTERN "AGENTS.md" EXCLUDE PATTERN "CLAUDE.md" EXCLUDE)
+    stage_project_guidance("${stage}")
     file(COPY "${engine}/scripts/linux_deploy_deps.sh" DESTINATION "${stage}/scripts")
     file(WRITE "${stage}/application.json"
         "{\"format\":1,\"product\":{\"name\":\"${product}\",\"title\":\"${product}\","
         "\"id\":\"${identifier}\",\"version\":\"1.0.0\",\"icon\":\"player\"}}\n")
-    file(READ "${engine}/scripts/templates/ApplicationPlugin.cpp" plugin)
+    file(READ "${templates}/plugin/src/ApplicationPlugin.cpp" plugin)
     string(REPLACE "org.bg2e.application.components" "${identifier}.plugin" plugin "${plugin}")
     string(FIND "${plugin}" "\"${identifier}.plugin\"" found)
     if(found EQUAL -1)
@@ -83,6 +98,10 @@ function(populate_project stage product identifier)
     foreach(dir shared editor content/scene content/assets content/shaders packaging scripts)
         file(MAKE_DIRECTORY "${stage}/${dir}")
         file(WRITE "${stage}/${dir}/.gitkeep" "")
+    endforeach()
+    foreach(path library.json library/prefabs/assembly.json library/meshes/cube.bg2
+            library/meshes/sphere.bg2 library/meshes/plane.bg2 library/meshes/cone.bg2 library/meshes/cylinder.bg2)
+        sdk_require("${stage}/content/library/${path}")
     endforeach()
     foreach(host composer player)
         prepare_host("${stage}" "${host}")

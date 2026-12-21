@@ -24,6 +24,7 @@
 #include "LibraryStorage.hpp"
 #include "ModelDependencies.hpp"
 #include "../json/StrictJsonParser.hpp"
+#include "../lib/LibraryCodec.hpp"
 #include "../lib/LibraryPaths.hpp"
 
 #include <fstream>
@@ -39,6 +40,7 @@ namespace {
 namespace fs = std::filesystem;
 using namespace bg2e::lib;
 using db::detail::resourceDirectory;
+using lib::detail::LibraryCodec;
 
 void warn(std::vector<LibraryWarning>& warnings, std::string uuid,
     std::string property, std::string message)
@@ -263,247 +265,179 @@ void checkMetadata(const std::shared_ptr<json::JsonNode>& node, unsigned depth)
     }
 }
 
-}
-}
-
-namespace bg2e::lib::detail {
-
-struct LibraryCodec {
-    static void copyValues(const Node& from, Node& to)
+void reportBroken(const ResourceReference& reference, const Node& node,
+    const std::string& property, std::vector<LibraryWarning>& warnings)
+{
+    if (reference.status() == ResourceStatus::Broken)
     {
-        to._uuid = from._uuid;
-        to._id = from._id;
-        to._name = from._name;
-        to._hidden = from._hidden;
-        to._icon = from._icon;
-        to._metadata = from._metadata;
-        if (from.type() == NodeType::Model)
-        {
-            static_cast<ModelNode&>(to)._file = static_cast<const ModelNode&>(from)._file;
-        }
-        else if (from.type() == NodeType::Material)
-        {
-            const auto& original = static_cast<const MaterialNode&>(from);
-            auto& target = static_cast<MaterialNode&>(to);
-            target._properties = original._properties;
-            target._textures = original._textures;
-        }
+        warn(warnings, node.uuid(), property,
+            "Broken " + property + " reference: " + reference.path().string());
     }
+}
 
-    static void swapValues(Node& a, Node& b) noexcept
+void readNodes(const json::ArrayReader& input, const std::filesystem::path& directory,
+    NodeList& nodes, std::vector<LibraryWarning>& warnings)
+{
+    for (std::size_t index = 0; index < input.size(); ++index)
     {
-        using std::swap;
-        swap(a._uuid, b._uuid);
-        swap(a._id, b._id);
-        swap(a._name, b._name);
-        swap(a._hidden, b._hidden);
-        swap(a._icon, b._icon);
-        swap(a._metadata, b._metadata);
-        if (a.type() == NodeType::Model)
+        const json::ObjectReader reader(input.getNode(index));
+        const auto type = reader.getString("type").value_or("");
+        const auto uuid = reader.getString("uuid").value_or("");
+        std::unique_ptr<Node> node;
+        if (type == "group")
         {
-            swap(static_cast<ModelNode&>(a)._file, static_cast<ModelNode&>(b)._file);
+            node = std::make_unique<GroupNode>();
         }
-        else if (a.type() == NodeType::Material)
+        else if (type == "model")
         {
-            auto& first = static_cast<MaterialNode&>(a);
-            auto& second = static_cast<MaterialNode&>(b);
-            swap(first._properties, second._properties);
-            swap(first._textures, second._textures);
+            node = std::make_unique<ModelNode>();
         }
-    }
+        else if (type == "material")
+        {
+            node = std::make_unique<MaterialNode>();
+        }
+        else
+        {
+            warn(warnings, uuid, "type", "Skipping library node with missing or unsupported type: " + type);
+            continue;
+        }
 
-    static void synchronize(NodeList& current, NodeList& persisted) noexcept
-    {
-        for (std::size_t index = 0; index < current.size(); ++index)
+        if (!uuid.empty())
         {
-            auto& node = current.at(index);
-            auto& saved = persisted.at(index);
-            swapValues(node, saved);
-            if (node.type() == NodeType::Group)
+            node->setUuid(uuid);
+        }
+        node->setId(reader.getString("id").value_or(""));
+        node->setName(reader.getString("name").value_or(""));
+        node->setHidden(reader.getBool("hidden").value_or(false));
+        node->setMetadata(reader.getNode("metadata"));
+
+        const auto icon = LibraryCodec::reference(directory, reader.getString("icon").value_or(""));
+        reportBroken(icon, *node, "icon", warnings);
+        node->setIcon(icon);
+
+        switch (node->type())
+        {
+        case NodeType::Group:
+            if (const auto children = reader.getArray("children"))
             {
-                synchronize(static_cast<GroupNode&>(node).children(), static_cast<GroupNode&>(saved).children());
+                readNodes(*children, directory, static_cast<GroupNode&>(*node).children(), warnings);
             }
+            break;
+        case NodeType::Model: {
+            const auto file = LibraryCodec::reference(directory, reader.getString("file").value_or(""));
+            reportBroken(file, *node, "file", warnings);
+            static_cast<ModelNode&>(*node).setFile(file);
+            break;
         }
+        case NodeType::Material: {
+            auto& material = static_cast<MaterialNode&>(*node);
+            LibraryCodec::assignMaterial(material,
+                utils::MaterialModifier(reader.getNode("materialModifier")), directory);
+            for (const auto& [key, texture] : LibraryCodec::textures(material))
+            {
+                reportBroken(texture, material, "materialModifier." + key, warnings);
+            }
+            break;
+        }
+        }
+        nodes.append(std::move(node));
     }
+}
 
-    static void reportBroken(const ResourceReference& reference, const Node& node,
-        const std::string& property, std::vector<db::LibraryWarning>& warnings)
+std::string writeReference(const ResourceReference& reference, const Node& node,
+    const std::string& property, const bool model, Package& package,
+    std::vector<LibraryWarning>& warnings)
+{
+    const auto source = reference.resolvedPath();
+    if (source.empty())
     {
-        if (reference.status() == ResourceStatus::Broken)
+        if (!reference.path().empty())
         {
-            db::warn(warnings, node.uuid(), property,
+            warn(warnings, node.uuid(), property,
                 "Broken " + property + " reference: " + reference.path().string());
         }
+        return {};
     }
-
-    static void readNodes(const json::ArrayReader& input, const std::filesystem::path& directory,
-        NodeList& nodes, std::vector<db::LibraryWarning>& warnings)
+    try
     {
-        for (std::size_t index = 0; index < input.size(); ++index)
-        {
-            const json::ObjectReader reader(input.getNode(index));
-            const auto type = reader.getString("type").value_or("");
-            const auto uuid = reader.getString("uuid").value_or("");
-            std::unique_ptr<Node> node;
-            if (type == "group")
-            {
-                node = std::make_unique<GroupNode>();
-            }
-            else if (type == "model")
-            {
-                node = std::make_unique<ModelNode>();
-            }
-            else if (type == "material")
-            {
-                node = std::make_unique<MaterialNode>();
-            }
-            else
-            {
-                db::warn(warnings, uuid, "type", "Skipping library node with missing or unsupported type: " + type);
-                continue;
-            }
-
-            if (!uuid.empty())
-            {
-                node->setUuid(uuid);
-            }
-            node->setId(reader.getString("id").value_or(""));
-            node->setName(reader.getString("name").value_or(""));
-            node->setHidden(reader.getBool("hidden").value_or(false));
-            node->setMetadata(reader.getNode("metadata"));
-
-            const auto icon = ResourceReference::fromLibrary(directory, reader.getString("icon").value_or(""));
-            reportBroken(icon, *node, "icon", warnings);
-            node->setIcon(icon);
-
-            switch (node->type())
-            {
-            case NodeType::Group:
-                if (const auto children = reader.getArray("children"))
-                {
-                    readNodes(*children, directory, static_cast<GroupNode&>(*node).children(), warnings);
-                }
-                break;
-            case NodeType::Model: {
-                const auto file = ResourceReference::fromLibrary(directory, reader.getString("file").value_or(""));
-                reportBroken(file, *node, "file", warnings);
-                static_cast<ModelNode&>(*node).setFile(file);
-                break;
-            }
-            case NodeType::Material: {
-                auto& material = static_cast<MaterialNode&>(*node);
-                material.assign(utils::MaterialModifier(reader.getNode("materialModifier")), directory);
-                for (const auto& [key, texture] : material._textures)
-                {
-                    reportBroken(texture, material, "materialModifier." + key, warnings);
-                }
-                break;
-            }
-            }
-            nodes.append(std::move(node));
-        }
+        return package.put(source, model);
     }
-
-    static std::string writeReference(const ResourceReference& reference, const Node& node,
-        const std::string& property, const bool model, db::Package& package,
-        std::vector<db::LibraryWarning>& warnings)
+    catch (const UnavailableModelDependency& error)
     {
-        const auto source = reference.resolvedPath();
-        if (source.empty())
-        {
-            if (!reference.path().empty())
-            {
-                db::warn(warnings, node.uuid(), property,
-                    "Broken " + property + " reference: " + reference.path().string());
-            }
-            return {};
-        }
-        try
-        {
-            return package.put(source, model);
-        }
-        catch (const db::UnavailableModelDependency& error)
-        {
-            db::warn(warnings, node.uuid(), property, error.what());
-            return {};
-        }
+        warn(warnings, node.uuid(), property, error.what());
+        return {};
     }
-
-    static json::JsonList writeNodes(const NodeList& nodes, db::Package& package,
-        std::vector<db::LibraryWarning>& warnings, unsigned depth = 0)
-    {
-        if (depth > 64)
-        {
-            throw std::invalid_argument("Library groups are nested too deeply");
-        }
-        json::JsonList result;
-        for (std::size_t index = 0; index < nodes.size(); ++index)
-        {
-            const auto& node = nodes.at(index);
-            json::JsonObject fields{{"uuid", json::JSON(node.uuid())}};
-            if (!node.id().empty())
-            {
-                fields["id"] = json::JSON(node.id());
-            }
-            if (!node.name().empty())
-            {
-                fields["name"] = json::JSON(node.name());
-            }
-            if (node.hidden())
-            {
-                fields["hidden"] = json::JSON(true);
-            }
-            if (node.metadata())
-            {
-                db::checkMetadata(node.metadata(), 0);
-                fields["metadata"] = node.metadata();
-            }
-            if (!node.icon().path().empty())
-            {
-                fields["icon"] = json::JSON(writeReference(node.icon(), node, "icon", false, package, warnings));
-            }
-
-            switch (node.type())
-            {
-            case NodeType::Group:
-                fields["type"] = json::JSON("group");
-                fields["children"] = json::JSON(writeNodes(static_cast<const GroupNode&>(node).children(),
-                    package, warnings, depth + 1));
-                break;
-            case NodeType::Model:
-                fields["type"] = json::JSON("model");
-                fields["file"] = json::JSON(writeReference(static_cast<const ModelNode&>(node).file(),
-                    node, "file", true, package, warnings));
-                break;
-            case NodeType::Material: {
-                fields["type"] = json::JSON("material");
-                const auto& material = static_cast<const MaterialNode&>(node);
-                if (material._properties)
-                {
-                    auto properties = material._properties->objectValue();
-                    for (const auto& [key, reference] : material._textures)
-                    {
-                        properties[key] = json::JSON(writeReference(reference, node,
-                            "materialModifier." + key, false, package, warnings));
-                    }
-                    fields["materialModifier"] = json::JSON(std::move(properties));
-                }
-                break;
-            }
-            }
-            result.push_back(json::JSON(std::move(fields)));
-        }
-        return result;
-    }
-};
-
 }
 
-namespace bg2e::db {
-
-LibraryLoadResult loadLibrary(const fs::path& filename)
+json::JsonList writeNodes(const NodeList& nodes, Package& package,
+    std::vector<LibraryWarning>& warnings, unsigned depth = 0)
 {
-    const auto file = fs::absolute(filename).lexically_normal();
+    if (depth > 64)
+    {
+        throw std::invalid_argument("Library groups are nested too deeply");
+    }
+    json::JsonList result;
+    for (std::size_t index = 0; index < nodes.size(); ++index)
+    {
+        const auto& node = nodes.at(index);
+        json::JsonObject fields{{"uuid", json::JSON(node.uuid())}};
+        if (!node.id().empty())
+        {
+            fields["id"] = json::JSON(node.id());
+        }
+        if (!node.name().empty())
+        {
+            fields["name"] = json::JSON(node.name());
+        }
+        if (node.hidden())
+        {
+            fields["hidden"] = json::JSON(true);
+        }
+        if (node.metadata())
+        {
+            checkMetadata(node.metadata(), 0);
+            fields["metadata"] = node.metadata();
+        }
+        if (!node.icon().path().empty())
+        {
+            fields["icon"] = json::JSON(writeReference(node.icon(), node, "icon", false, package, warnings));
+        }
+
+        switch (node.type())
+        {
+        case NodeType::Group:
+            fields["type"] = json::JSON("group");
+            fields["children"] = json::JSON(writeNodes(static_cast<const GroupNode&>(node).children(),
+                package, warnings, depth + 1));
+            break;
+        case NodeType::Model:
+            fields["type"] = json::JSON("model");
+            fields["file"] = json::JSON(writeReference(static_cast<const ModelNode&>(node).file(),
+                node, "file", true, package, warnings));
+            break;
+        case NodeType::Material: {
+            fields["type"] = json::JSON("material");
+            const auto& material = static_cast<const MaterialNode&>(node);
+            if (material.hasMaterialModifier())
+            {
+                auto properties = LibraryCodec::materialProperties(material);
+                for (const auto& [key, reference] : LibraryCodec::textures(material))
+                {
+                    properties[key] = json::JSON(writeReference(reference, node,
+                        "materialModifier." + key, false, package, warnings));
+                }
+                fields["materialModifier"] = json::JSON(std::move(properties));
+            }
+            break;
+        }
+        }
+        result.push_back(json::JSON(std::move(fields)));
+    }
+    return result;
+}
+
+std::string readDocument(const fs::path& file)
+{
     std::ifstream input(file, std::ios::binary);
     if (!input)
     {
@@ -516,12 +450,20 @@ LibraryLoadResult loadLibrary(const fs::path& filename)
     {
         throw std::runtime_error("Cannot read library: " + file.string());
     }
-    const auto text = bytes.str();
+    return bytes.str();
+}
+
+LibraryLoadResult parseLibrary(const fs::path& file, const std::string& text, bool sdk)
+{
     const json::ObjectReader reader(json::detail::StrictJsonParser(text).parse());
     const auto root = reader.getArray("root");
     if (!root)
     {
         throw std::invalid_argument("Library document must have a root array");
+    }
+    if (sdk && (reader.getString("fileType") != "vwgl::library" || reader.getString("version") != "1.2"))
+    {
+        throw std::invalid_argument("Expected a version 1.2 vwgl::library catalog");
     }
     LibraryLoadResult result;
     if (const auto marker = reader.getString("fileType"); marker && *marker != "vwgl::library")
@@ -533,15 +475,69 @@ LibraryLoadResult loadLibrary(const fs::path& filename)
     {
         warn(result.warnings, {}, "version", "Attempting to load library version " + version);
     }
-    lib::detail::LibraryCodec::readNodes(*root, resourceDirectory(file), result.library.root(), result.warnings);
+    readNodes(*root, resourceDirectory(file), result.library.root(), result.warnings);
+    if (sdk)
+    {
+        for (const auto& warning : result.warnings)
+        {
+            if (warning.property == "type")
+            {
+                throw std::invalid_argument(warning.message);
+            }
+        }
+    }
     IdentityChecks(result.warnings).check(result.library.root());
+    return result;
+}
+
+}
+
+LibraryLoadResult loadLibrary(const fs::path& filename)
+{
+    const auto file = fs::absolute(filename).lexically_normal();
+    return parseLibrary(file, readDocument(file), false);
+}
+
+LibrarySnapshot::LibrarySnapshot(fs::path file)
+    : _path(std::move(file))
+{
+}
+
+std::shared_ptr<const LibrarySnapshot> LibrarySnapshot::open(const fs::path& filename)
+{
+    const auto file = fs::absolute(filename).lexically_normal();
+    try
+    {
+        const auto directory = resourceDirectory(file);
+        if (!fs::is_regular_file(file) || fs::is_symlink(file) ||
+            !fs::is_directory(directory) || fs::is_symlink(directory))
+        {
+            throw std::runtime_error("Expected a physical JSON file and resource directory " + directory.string());
+        }
+        auto snapshot = std::shared_ptr<LibrarySnapshot>(new LibrarySnapshot(file));
+        snapshot->_catalog = parseLibrary(file, readDocument(file), true);
+        return snapshot;
+    }
+    catch (const std::exception& error)
+    {
+        throw std::runtime_error("Cannot open SDK library " + file.string() + ": " + error.what() +
+            ". Restore the catalog and its resource directory or rebuild the package.");
+    }
+}
+
+LibraryLoadResult LibrarySnapshot::read() const
+{
+    LibraryLoadResult result;
+    lib::detail::LibraryCodec::copyTree(_catalog.library.root(), result.library.root());
+    result.warnings = _catalog.warnings;
     return result;
 }
 
 namespace {
 
 LibrarySaveResult writeLibrary(const lib::Library& library, const fs::path& filename,
-    lib::Library* persisted = nullptr)
+    lib::Library* persisted = nullptr, LibraryLoadResult* committed = nullptr,
+    std::vector<LibraryWarning> editWarnings = {})
 {
     const auto file = fs::absolute(filename).lexically_normal();
     if (resourceDirectory(file) == file)
@@ -550,7 +546,7 @@ LibrarySaveResult writeLibrary(const lib::Library& library, const fs::path& file
     }
     LibrarySaveResult result;
     Package package(file);
-    const auto root = lib::detail::LibraryCodec::writeNodes(library.root(), package, result.warnings);
+    const auto root = writeNodes(library.root(), package, result.warnings);
     IdentityChecks(result.warnings).check(library.root());
     const auto document = json::JSON(json::JsonObject{
         {"fileType", json::JSON("vwgl::library")},
@@ -562,8 +558,17 @@ LibrarySaveResult writeLibrary(const lib::Library& library, const fs::path& file
     if (persisted)
     {
         std::vector<LibraryWarning> warnings;
-        lib::detail::LibraryCodec::readNodes(*json::ObjectReader(parsed).getArray("root"),
+        readNodes(*json::ObjectReader(parsed).getArray("root"),
             resourceDirectory(file), persisted->root(), warnings);
+    }
+    if (committed)
+    {
+        lib::detail::LibraryCodec::copyTree(persisted->root(), committed->library.root());
+        committed->warnings = result.warnings;
+    }
+    for (auto& warning : editWarnings)
+    {
+        result.warnings.push_back(std::move(warning));
     }
     package.publish(file, document);
     return result;
@@ -578,22 +583,13 @@ LibrarySaveResult saveLibrary(const lib::Library& library, const fs::path& filen
 
 namespace detail {
 
-LibrarySaveResult saveEditedLibrary(lib::Library& library, const fs::path& file)
+LibrarySaveResult saveEditedLibrary(lib::Library& library, const fs::path& file, LibraryLoadResult* committed,
+    std::vector<LibraryWarning> warnings)
 {
     lib::Library persisted;
-    auto result = writeLibrary(library, file, &persisted);
+    auto result = writeLibrary(library, file, &persisted, committed, std::move(warnings));
     lib::detail::LibraryCodec::synchronize(library.root(), persisted.root());
     return result;
-}
-
-void copyNodeValues(const lib::Node& from, lib::Node& to)
-{
-    lib::detail::LibraryCodec::copyValues(from, to);
-}
-
-void swapNodeValues(lib::Node& a, lib::Node& b) noexcept
-{
-    lib::detail::LibraryCodec::swapValues(a, b);
 }
 
 }

@@ -638,7 +638,7 @@ void storeMeshBg2(const std::filesystem::path& filePath, Bg2Mesh* mesh)
         throw std::runtime_error("Could not open bg2 file to write.");
     }
 
-    outFile.write(reinterpret_cast<char*>(outBuffer.mem), outBuffer.actualLength);
+    outFile.write(reinterpret_cast<char*>(outBuffer.mem), outBuffer.length);
 
     outFile.close();
 }

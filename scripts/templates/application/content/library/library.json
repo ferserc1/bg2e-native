@@ -1,0 +1,49 @@
+{
+  "fileType": "vwgl::library",
+  "version": "1.2",
+  "root": [
+    {
+      "type": "group",
+      "id": "primitives",
+      "name": "Unit primitives",
+      "children": [
+        {
+          "type": "model",
+          "id": "cube",
+          "name": "Cube",
+          "file": "meshes/cube.bg2"
+        },
+        {
+          "type": "model",
+          "id": "sphere",
+          "name": "Sphere",
+          "file": "meshes/sphere.bg2"
+        },
+        {
+          "type": "model",
+          "id": "plane",
+          "name": "Plane",
+          "file": "meshes/plane.bg2"
+        },
+        {
+          "type": "model",
+          "id": "cone",
+          "name": "Cone",
+          "file": "meshes/cone.bg2"
+        },
+        {
+          "type": "model",
+          "id": "cylinder",
+          "name": "Cylinder",
+          "file": "meshes/cylinder.bg2"
+        }
+      ]
+    },
+    {
+      "type": "model",
+      "id": "axis-demo",
+      "name": "Axis rotation demo",
+      "file": "prefabs/assembly.json"
+    }
+  ]
+}

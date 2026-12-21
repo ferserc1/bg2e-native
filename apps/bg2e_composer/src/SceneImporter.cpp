@@ -19,6 +19,7 @@
 #include "SceneImporter.hpp"
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/LibraryPrefab.hpp>
 #include <bg2e/db/scene_path.hpp>
 
 #include <algorithm>
@@ -87,7 +88,8 @@ void SceneImporter::startNext(bg2e::app::MainLoop* loop, bg2e::app::CommandDocum
                     }
                     else if (extension == ".json" || extension == ".bg2scene" || extension == ".bg2e" || extension == ".vitscnj")
                     {
-                        job->schema = bg2e::db::readSceneDocument(path);
+                        job->schema = job->request.catalog ? bg2e::db::LibraryPrefab::readDocument(path) :
+                            bg2e::db::readSceneDocument(path);
                     }
                     else if (extension == ".bg2" || extension == ".vwglb")
                     {

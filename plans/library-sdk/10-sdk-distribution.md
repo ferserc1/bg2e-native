@@ -2,7 +2,7 @@
 
 [Plan](summary.md) · [Next](11-verification.md)
 
-Coordinate with step 04. Changes to CMake files and templates require explicit authorization under the repository rules.
+Coordinate with step 04. The user authorized necessary CMake edits for this plan and requested a CMake change report after each step.
 
 ## Project lifecycle
 
@@ -21,4 +21,4 @@ Check catalog readability, declared types, required files and recognized transit
 
 Update the [library specification](../../doc/libraries/specification.md), [API guide](../../doc/api/db/Library.md), [drawable architecture](../../doc/architecture/drawable_caches_and_instances.md), [maintenance guide](../../scripts/APPLICATION_SDK.md), [generated project guide](../../scripts/templates/application/README.md) and [quickstart one](../../doc/sdk_quickstart_part_1.md) and [two](../../doc/sdk_quickstart_part_2.md) where applicable.
 
-Show one external SDK example using logical IDs unrelated to physical filenames, runtime model and prefab loading, a material patch and two scenes sharing one asset. Explain ID case, first-match behavior, renaming risks, deduplication limits, scene-local appearance and standalone web compatibility. Follow the [release checklist](../../doc/architecture/build_and_distribution.md#release-versions) when publishing. Do not change versions just to record this plan.
+Show one external SDK example using logical IDs unrelated to physical filenames, runtime model and prefab loading, a material patch and two scenes sharing one asset. Explain ID case, first-match behavior, renaming risks, scene-local appearance and standalone web compatibility. Document [path-based reuse](07-sdk-imports.md#reuse-scope), including independent identical copies, session-only external source associations and persistent registered paths. Follow the [release checklist](../../doc/architecture/build_and_distribution.md#release-versions) when publishing. Do not change versions just to record this plan.

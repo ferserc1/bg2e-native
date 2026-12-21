@@ -76,14 +76,22 @@ persist to `composer-scene-tools.toolbar`, `composer-volume-tools.toolbar`,
 
 ## Shared catalog session
 
-Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup,
+SDK Composer uses the session owned by [MainLoop](../api/app/MainLoop.md#application-mode-and-library-lifetime).
+The project locator selects the catalog independently of the startup scene.
+SDK mode omits catalog switching and rejects switching commands during
+execution and history replay. It uses `composer-sdk-library-tools.toolbar`
+for the Library toolbar. The editor publishes snapshots for loading jobs
+and checks that the active document and snapshot still match before
+publishing a captured prefab.
+
+Standalone Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup,
 using `PlatformTools::documentsPath()` to resolve the base directory. On first
 use, it creates an empty catalog with a sibling `default/` resource directory.
 The catalog panel in each workspace displays the active catalog's full path
 in its title bar.
 Scene's browser and the Library editor use the same live catalog. The
 editor persists changes through a single [LibraryEditSession](../api/db/Library.md#edit-session).
-Closing a custom catalog restores the default catalog. Catalog switching and
+In standalone mode closing a custom catalog restores the default catalog. Supported catalog switches and
 scene changes triggered by model insertion or material application use Scene
 history. Confirmed catalog file edits publish independently of Scene history.
 

@@ -19,6 +19,12 @@
 #include "AppDelegate.hpp"
 #include "command/library/OpenLibrary.hpp"
 
+#include <bg2e/app/MainLoop.hpp>
+#include <bg2e/db/LibraryEditSession.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
+
+#include <algorithm>
+#include <cctype>
 #include <stdexcept>
 #include <utility>
 
@@ -35,7 +41,8 @@ bool AppDelegate::sceneLibraryCommandsAvailable(bool includeLibraryWorkspace) co
 void AppDelegate::openLibrary(const std::shared_ptr<command::library::LibraryBrowserState>& browser,
     const std::filesystem::path& path)
 {
-    if (!browser || !sceneLibraryCommandsAvailable(true) || !settleEditDrafts())
+    if (!command::library::LibraryBrowserState::canSwitch() || !browser ||
+        !sceneLibraryCommandsAvailable(true) || !settleEditDrafts())
     {
         return;
     }
@@ -68,11 +75,37 @@ void AppDelegate::insertLibraryModel(const bg2e::lib::ModelNode& node)
         request.fileName = node.name().empty() ? path.stem().string() : node.name();
         request.filePath = path;
         request.fromLibrary = true;
+        auto* loop = bg2e::app::MainLoop::current();
+        auto extension = path.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c)
+        {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (loop && loop->libraryEditor())
+        {
+            if (extension != ".bg2" && extension != ".json")
+            {
+                throw std::invalid_argument("SDK insertion requires a BG2 model or JSON prefab.");
+            }
+            const auto& library = loop->libraryEditor()->library();
+            request.modelId = library.idPath(node);
+            if (request.modelId.empty())
+            {
+                throw std::invalid_argument("The selected ID path is missing or ambiguous.");
+            }
+            request.catalog = loop->librarySnapshot();
+            const bg2e::db::LibraryResolver resolver(request.catalog);
+            request.filePath = extension == ".json" ? resolver.prefabFile(request.modelId) : resolver.modelFile(request.modelId);
+        }
         enqueueImport(std::move(request));
     }
     catch (const std::exception& error)
     {
         _status = error.what();
+        if (!command::library::LibraryBrowserState::canSwitch())
+        {
+            _status += " See Window > Library Resources in the Library workspace.";
+        }
     }
 }
 

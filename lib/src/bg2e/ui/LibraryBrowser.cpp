@@ -613,6 +613,19 @@ void LibraryBrowser::draw(UserInterface& ui, const std::function<void()>& editMe
                                 ImGui::SetTooltip("%s%s%s", label.c_str(), warnings.empty() ? "" : "\n", warnings.c_str());
                             }
                         }
+                        if (!editMenu && ImGui::BeginPopupContextItem("##library-path"))
+                        {
+                            const auto path = catalog->idPath(*node);
+                            if (ImGui::MenuItem("Copy Library Path", nullptr, false, !path.empty()))
+                            {
+                                ImGui::SetClipboardText(path.c_str());
+                            }
+                            if (path.empty())
+                            {
+                                ImGui::TextDisabled("Missing, invalid or ambiguous ID path");
+                            }
+                            ImGui::EndPopup();
+                        }
                         ImGui::PopID();
                     }
                 }

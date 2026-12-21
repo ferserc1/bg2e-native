@@ -27,6 +27,10 @@
 
 namespace bg2e {
 
+namespace draw {
+class DrawableCache;
+}
+
 namespace scene {
 class Node;
 }
@@ -34,6 +38,11 @@ class Node;
 namespace db {
 
 struct Bg2Mesh;
+class LibraryResolver;
+
+extern BG2E_API std::shared_ptr<scene::Node> instantiateLibraryBg2(const LibraryResolver& resolver,
+    const std::string& idPath, const std::filesystem::path& source, const Bg2Mesh& model,
+    draw::DrawableCache& cache, scene::SceneProgressCallback onProgress = nullptr);
 
 extern BG2E_API std::shared_ptr<scene::Node> loadSceneBg2(const std::filesystem::path& path,
     const Bg2Mesh& model, draw::Engine& engine, scene::SceneProgressCallback onProgress = nullptr);

@@ -4,6 +4,11 @@ A component gives a node a capability. A Transform supplies a local matrix, a Ca
 
 This guide follows [Component.hpp](../../../lib/include/bg2e/scene/Component.hpp) and ends with a complete **Axis Motion** component for Composer and Player. It spins and bobs an object, offers an editor preview and explains a missing Transform in the inspector.
 
+If you are following Workshop, start with the template's
+[Axis Rotate walkthrough](../../sdk_quickstart_part_1.md#7-animate-a-workshop-sign).
+The extended example below has a separate type ID and adds optional
+edit-time preview. It is independent of the SDK quickstart.
+
 1. [Choose the right callback](#choose-the-right-callback)
 2. [Ownership and access to the graph](#ownership-and-access-to-the-graph)
 3. [Scene updates and simulation](#scene-updates-and-simulation)
@@ -137,9 +142,37 @@ Here `effect` is a prepared shared node and `recordEffectStart` is an applicatio
 
 Call `despawn()` on the node to retire, or on one of its components. The request takes effect after the current traversal. `despawn(callback)` invokes the callback once the subtree has received its stop callbacks, left the physics worlds and lost its parent and scene. The engine holds the node alive throughout the callback. Use `node->shared_from_this()` there to retain it for reuse. Overlapping requests only notify the operation that actually removed its target. The scene root stays attached. A running scene still needs an enabled camera and each surviving physical character or body needs its required collider.
 
-Node operations return `void`. Component operations return `false` silently when detached and `true` when delegated. Only the callback confirms completion. Stale scene or simulation requests are discarded. Keep captures valid until delivery, for example by capturing a weak pointer.
+The `Node::spawn` and `Node::despawn` overloads above return `void`. Component operations return `false` silently when detached and `true` when delegated. Only the callback confirms completion. Stale scene or simulation requests are discarded. Keep captures valid until delivery, for example by capturing a weak pointer.
 
 **Low-level hosts.** Drive component visitors, simulation and these requests on the main thread. Run an active `app::MainLoop` to drain deferred operations between frames. Both spawn and despawn use `safeUpdateScene`, including its batched GPU wait and exclusive-operation guard. Calling a visitor or stepping a standalone simulation by hand only advances that visitor or simulation. Applications using the engine loop should advance simulation exactly once per scene update.
+
+### Spawning from the SDK library
+
+In `<bg2e/scene/Node.hpp>`, call the following on the intended parent.
+
+```cpp
+bool spawnFromLibrary(const std::string& idPath,
+    std::function<void(Node&)> prepare = {},
+    std::function<void(Node*)> onSpawned = {});
+```
+
+Pass a bare catalog ID path such as `primitives/sphere` or `axis-demo`.
+The SDK uses the [application snapshot](../app/MainLoop.md#application-mode-and-library-lifetime)
+and the parent's active drawable cache. Standalone operation, a missing
+loop, a detached parent, an unavailable cache or a failed lookup returns
+`false` with a warning. A standalone call never attempts catalog access.
+
+A successful request shares the deferred queue and scene generation checks
+of `spawn`. At a safe update, a BG2 becomes a linked instance and a JSON
+prefab expands into a new tree. The optional `prepare` function configures
+that realized, detached tree before attachment. Capture input values by
+value. Do not attach the candidate yourself. Preparation failures discard
+the request. A changed scene, simulation, catalog snapshot or cache can
+also invalidate pending work. Only `onSpawned` confirms attachment and
+simulation registration. Its pointer is borrowed.
+
+See the [click launcher](../../sdk_quickstart_part_3.md#6-fire-a-library-sphere-on-each-click)
+for per-shot physics and expiration.
 
 ## Input and triggers
 
@@ -674,7 +707,11 @@ namespace workshop {
 
 void registerAxisMotion(bg2e::plugin::ComponentRegistrar& registrar)
 {
-    registrar.registerEditableComponent<AxisMotion>(axisMotionType());
+    if (registrar.registerEditableComponent<AxisMotion>(axisMotionType()) ==
+        bg2e::plugin::ComponentRegistrar::Result::Registered)
+    {
+        registrar.declareNoFileDependencies(AxisMotion::staticTypeName());
+    }
 }
 
 }
@@ -686,6 +723,7 @@ Call it inside the generated `ApplicationPlugin::registerComponents`. Keep any e
 void registerComponents(bg2e::plugin::ComponentRegistrar& registrar,
     const bg2e::plugin::PluginLoadContext&) override
 {
+    application::registerAxisRotate(registrar);
     workshop::registerAxisMotion(registrar);
 }
 ```
@@ -709,6 +747,8 @@ cmake --preset $preset "-DVULKAN_SDK=$env:VULKAN_SDK"
 cmake --build --preset $preset --target bg2e_composer
 cmake --build --preset $preset --target bg2e_player
 ```
+
+Use a separate node for each animation so the two components never drive the same Transform.
 
 1. Launch Composer with the starter scene. Add **Axis Motion** to an empty node without a Transform. Expand the component to see the dependency error. Add **Transform** manually and verify that the message clears.
 2. Place visible geometry under the node, or use a visible object with its own Transform. Move the animated node away from the origin. Check **Preview**. The object should spin in place and bob along Y. Composer [enables continuous rendering](../../../apps/bg2e_composer/src/AppDelegate.cpp). In a standalone host using DefaultRenderLoopDelegate, call `setContinuousRendering(true)` to keep preview updates running.

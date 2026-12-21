@@ -41,8 +41,10 @@ std::set<std::filesystem::path> modelFiles(const std::filesystem::path& model);
 std::filesystem::path copyModelPackage(const std::filesystem::path& source,
     const std::set<std::filesystem::path>& files, const std::filesystem::path& target);
 
-LibrarySaveResult saveEditedLibrary(lib::Library& library, const std::filesystem::path& file);
-void copyNodeValues(const lib::Node& from, lib::Node& to);
-void swapNodeValues(lib::Node& a, lib::Node& b) noexcept;
+bool componentWithoutFiles(const std::string& type);
+std::vector<LibraryWarning> changedBindings(const LibrarySnapshot& previous, const lib::Library& edited);
+
+LibrarySaveResult saveEditedLibrary(lib::Library& library, const std::filesystem::path& file,
+    LibraryLoadResult* committed, std::vector<LibraryWarning> warnings = {});
 
 }

@@ -29,6 +29,7 @@
 
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/db/LibraryPrefab.hpp>
 #include <bg2e/draw/DrawableCache.hpp>
 #include <bg2e/draw/RenderSettingsPreferences.hpp>
 #include <bg2e/draw/SettingsCodec.hpp>
@@ -251,6 +252,7 @@ struct LibraryEditor::Impl {
     std::optional<lib::NodeHandle> importParent;
     std::shared_ptr<void> stagingOwner;
     std::function<void()> addFromScene;
+    std::function<void(std::optional<lib::NodeHandle>)> addPrefabFromScene;
     std::string status;
     std::string propertyStatus;
     lib::NodeHandle propertyTarget;
@@ -663,6 +665,11 @@ void LibraryEditor::onAddFromScene(std::function<void()> callback)
     _impl->addFromScene = std::move(callback);
 }
 
+void LibraryEditor::onAddPrefabFromScene(std::function<void(std::optional<lib::NodeHandle>)> callback)
+{
+    _impl->addPrefabFromScene = std::move(callback);
+}
+
 void LibraryEditor::setCaptureContext(CaptureContext context)
 {
     _impl->captureContext = std::move(context);
@@ -763,7 +770,33 @@ void LibraryEditor::drawBrowser(UserInterface& ui)
                 }
                 importModels(models);
             }
-            if (_impl->addFromScene)
+            if (_impl->session->snapshot())
+            {
+                if (ImGui::MenuItem("Import Prefab"))
+                {
+                    const auto file = app::FileDialog::getOpenFilePath({{"Scene prefabs", "json,bg2scene,bg2e,vitscnj"}});
+                    if (!file.empty())
+                    {
+                        _impl->selectAdded(db::LibraryPrefab::importFile(*_impl->session, _impl->parent(), file,
+                            db::LibraryResolver::forDocument(file), file.stem().string()));
+                    }
+                }
+                if (ImGui::BeginMenu("Add From Scene"))
+                {
+                    const bool model = ImGui::MenuItem("As Model", nullptr, false, bool(_impl->addFromScene));
+                    const bool prefab = ImGui::MenuItem("As Prefab", nullptr, false, bool(_impl->addPrefabFromScene));
+                    ImGui::EndMenu();
+                    if (model)
+                    {
+                        _impl->addFromScene();
+                    }
+                    if (prefab)
+                    {
+                        _impl->addPrefabFromScene(_impl->parent());
+                    }
+                }
+            }
+            else if (_impl->addFromScene)
             {
                 if (ImGui::MenuItem("Add From Scene"))
                 {
@@ -873,6 +906,21 @@ void LibraryEditor::drawProperties()
             _impl->automaticPropertyId = false;
         }
         text("UUID", node->uuid(), edit.uuid);
+
+        const auto path = _impl->session->library().idPath(*node);
+        ImGui::TextUnformatted("Library path");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(path.empty());
+        if (ImGui::Button("Copy"))
+        {
+            ImGui::SetClipboardText(path.c_str());
+        }
+        ImGui::EndDisabled();
+        ImGui::TextWrapped("%s", path.empty() ? "Set unique IDs for this entry and its groups." : path.c_str());
+        if (edit.id)
+        {
+            ImGui::TextDisabled("Apply to update the path.");
+        }
 
         ImGui::SeparatorText("Appearance");
         bool hidden = edit.hidden.value_or(node->hidden());

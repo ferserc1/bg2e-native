@@ -21,6 +21,7 @@
 #include <bg2e/bake/UvSurfaceMesh.hpp>
 #include <bg2e/base/CpuProfile.hpp>
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include "Receiver.hpp"
 #include <bg2e/db/mesh_obj.hpp>
@@ -124,7 +125,7 @@ std::shared_ptr<scene::Scene> readScene(const std::filesystem::path& path, bool 
     }
     // Reuse the shared schema/factory path, including warning/skip policy and
     // custom component attributes. No sceneHasCamera/production creator call.
-    return scene::Scene::deserialize(document,path.parent_path());
+    return scene::Scene::deserialize(document, path.parent_path(), db::LibraryResolver::forDocument(path));
 }
 
 void removeHelpers(scene::Node& node)

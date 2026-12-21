@@ -227,6 +227,10 @@ class BG2E_API Drawable {
     {
         _rayTracingEnabled = value;
     }
+    bool authoredRayTracingEnabled() const
+    {
+        return _rayTracingEnabled;
+    }
     bool rayTracingEnabled() const;
     const std::vector<std::shared_ptr<gpu::RayTracingMesh>>& rayTracingMeshes() const
     {

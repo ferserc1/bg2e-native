@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/detail/EditableScene.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include <bg2e/db/image.hpp>
@@ -33,6 +34,8 @@
 #include <bg2e/scene/TransformComponent.hpp>
 #include <bg2e/utils/utils.hpp>
 #include "../base/TextDiagnostics.hpp"
+#include "../scene/InstanceAppearance.hpp"
+#include "PrefabConversion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -211,8 +214,8 @@ std::shared_ptr<json::JsonNode> sceneDocument(scene::Node& root,
 // intended targets may be overwritten; collision copies use exclusive creation.
 class Publication {
   public:
-    explicit Publication(const std::filesystem::path& target)
-        : destination(std::filesystem::absolute(target).lexically_normal()), prefix(utils::uniqueId())
+    explicit Publication(const std::filesystem::path& target, bool isolatedModel = false)
+        : destination(std::filesystem::absolute(target).lexically_normal()), prefix(isolatedModel ? "image" : utils::uniqueId())
     {
         if (target.empty() || destination.filename().empty() || destination.filename() == "." || destination.filename() == "..")
         {
@@ -221,7 +224,7 @@ class Publication {
         std::filesystem::create_directories(destination.parent_path());
         for (unsigned attempt = 0; attempt < 32; ++attempt)
         {
-            directory = destination.parent_path() / (".bg2e-save-" + prefix);
+            directory = destination.parent_path() / (".bg2e-save-" + (isolatedModel ? utils::uniqueId() : prefix));
             std::error_code error;
             if (std::filesystem::create_directory(directory, error))
             {
@@ -469,6 +472,69 @@ const TextureSetter Setters[] = {
 
 enum class MaterialPaths { Staging, Published };
 
+std::shared_ptr<base::Texture> packageImage(const base::MaterialAttributes& authored, uint32_t slot,
+    draw::Engine& engine, Publication& publication, const std::shared_ptr<draw::MaterialBase>& live,
+    MaterialPaths paths)
+{
+    const auto source = (authored.*Getters[slot])();
+    if (!source || source->ignoreSerialization())
+    {
+        throw std::runtime_error("Instance replacement image cannot be serialized");
+    }
+    auto settings = draw::cloneTextureSettings(*source);
+    std::filesystem::path staged;
+    if (source->type() == base::Texture::TypeFilesystem && !source->imageFilePath().empty())
+    {
+        staged = publication.imageResource(source->imageFilePath());
+    }
+    else if (settings->proceduralTextureGenerator())
+    {
+        std::unique_ptr<base::Image> pixels(settings->generateImage());
+        if (!pixels || !pixels->isValid())
+        {
+            throw std::runtime_error("Procedural material image is unavailable");
+        }
+        staged = publication.resource(".png");
+        try
+        {
+            saveImage(staged, pixels->data(), pixels->width(), pixels->height(), pixels->channels());
+        }
+        catch (...)
+        {
+            publication.discard(staged);
+            throw;
+        }
+    }
+    else
+    {
+        if (!live || !authored.isUpdated() || !live->texturesUpdated())
+        {
+            throw std::runtime_error("Material image has no recoverable current pixels");
+        }
+        const auto texture = live->texture(static_cast<draw::TextureSlot>(slot));
+        if (!texture || texture->engine() != &engine || !texture->image())
+        {
+            throw std::runtime_error("Material image belongs to another context or is unavailable");
+        }
+        staged = publication.resource(texture->image()->pixelFormat() == gpu::PixelFormat::R32G32B32A32_SFLOAT ? ".hdr" : ".png");
+        try
+        {
+            saveImage(staged, *texture->image());
+        }
+        catch (...)
+        {
+            publication.discard(staged);
+            throw;
+        }
+    }
+    // The BG2 writer reads/copies these images while staging the model.
+    // JSON references instead address their location after publication.
+    const auto reference = paths == MaterialPaths::Staging ? staged : publication.destination.parent_path() / staged.filename();
+    settings->setImageFilePath(reference.string());
+    return settings;
+}
+
+
 base::MaterialAttributes packageMaterial(const base::MaterialAttributes& authored, draw::Engine& engine,
     Publication& publication, const std::shared_ptr<draw::MaterialBase>& live = nullptr,
     MaterialPaths paths = MaterialPaths::Published)
@@ -486,57 +552,7 @@ base::MaterialAttributes packageMaterial(const base::MaterialAttributes& authore
             (result.*Setters[slot])(nullptr);
             continue;
         }
-        auto settings = draw::cloneTextureSettings(*source);
-        std::filesystem::path staged;
-        if (source->type() == base::Texture::TypeFilesystem && !source->imageFilePath().empty())
-        {
-            staged = publication.imageResource(source->imageFilePath());
-        }
-        else if (settings->proceduralTextureGenerator())
-        {
-            std::unique_ptr<base::Image> pixels(settings->generateImage());
-            if (!pixels || !pixels->isValid())
-            {
-                throw std::runtime_error("Procedural material image is unavailable");
-            }
-            staged = publication.resource(".png");
-            try
-            {
-                saveImage(staged, pixels->data(), pixels->width(), pixels->height(), pixels->channels());
-            }
-            catch (...)
-            {
-                publication.discard(staged);
-                throw;
-            }
-        }
-        else
-        {
-            if (!live || !authored.isUpdated() || !live->texturesUpdated())
-            {
-                throw std::runtime_error("Material image has no recoverable current pixels");
-            }
-            const auto texture = live->texture(static_cast<draw::TextureSlot>(slot));
-            if (!texture || texture->engine() != &engine || !texture->image())
-            {
-                throw std::runtime_error("Material image belongs to another context or is unavailable");
-            }
-            staged = publication.resource(texture->image()->pixelFormat() == gpu::PixelFormat::R32G32B32A32_SFLOAT ? ".hdr" : ".png");
-            try
-            {
-                saveImage(staged, *texture->image());
-            }
-            catch (...)
-            {
-                publication.discard(staged);
-                throw;
-            }
-        }
-        // The BG2 writer reads/copies these images while staging the model.
-        // JSON references instead address their location after publication.
-        const auto reference = paths == MaterialPaths::Staging ? staged : publication.destination.parent_path() / staged.filename();
-        settings->setImageFilePath(reference.string());
-        (result.*Setters[slot])(settings);
+        (result.*Setters[slot])(packageImage(authored, slot, engine, publication, live, paths));
     }
     return result;
 }
@@ -656,8 +672,9 @@ Bg2Mesh snapshot(scene::Node& node, draw::Engine& engine, Publication& publicati
 // of tree ordering, while component representations remain inline JSON today.
 class ResourceExports {
   public:
-    ResourceExports(scene::Node& root, draw::Engine& engine, Publication& publication, SceneSaveReport& report)
-        : engine(engine), publication(publication), report(report)
+    ResourceExports(scene::Node& root, draw::Engine& engine, Publication& publication,
+        SceneSaveReport& report, std::shared_ptr<const LibrarySnapshot> source)
+        : engine(engine), publication(publication), report(report), catalog(std::move(source))
     {
         collect(root);
     }
@@ -666,6 +683,10 @@ class ResourceExports {
     {
         for (auto& entry : entries)
         {
+            if (!entry.owner && entry.instances.empty())
+            {
+                continue;
+            }
             try
             {
                 stage(entry);
@@ -678,6 +699,10 @@ class ResourceExports {
         }
         for (auto& entry : entries)
         {
+            if (!entry.owner && entry.instances.empty())
+            {
+                continue;
+            }
             try
             {
                 represent(entry);
@@ -685,6 +710,36 @@ class ResourceExports {
             catch (...)
             {
                 warn(report, "Cannot represent a shared model; independent resource serialization continues");
+                blocked = true;
+            }
+        }
+        for (auto* instance : linked)
+        {
+            try
+            {
+                const auto base = publication.destination.parent_path();
+                if (!instance->resourceHandle().valid())
+                {
+                    auto value = instance->serializeReferences(base);
+                    if (!value)
+                    {
+                        throw std::runtime_error("No recoverable authored representation");
+                    }
+                    packageJsonMaterials(value);
+                    representations[instance] = std::move(value);
+                    warn(report, "Unresolved model retained: " + instance->libraryReference());
+                    continue;
+                }
+                representations[instance] = instance->serializeLibraryReferences(base, [&](uint32_t sub, uint32_t slot)
+                {
+                    auto live = sub < instance->retainedMaterialCount() ? instance->drawMaterial(sub) : nullptr;
+                    return packageImage(instance->effectiveMaterial(sub), slot, engine, publication,
+                        live, MaterialPaths::Published)->imageFilePath();
+                });
+            }
+            catch (const std::exception& error)
+            {
+                warn(report, "Cannot preserve " + instance->libraryReference() + ": " + error.what());
                 blocked = true;
             }
         }
@@ -773,6 +828,7 @@ class ResourceExports {
         std::filesystem::path output;
         std::vector<glm::mat4> basis;
         bool exported = false;
+        bool librarySource = false;
     };
 
     Entry& entryFor(const draw::DrawableResourceHandle& handle, std::shared_ptr<const draw::Drawable> geometry = nullptr)
@@ -807,6 +863,19 @@ class ResourceExports {
         return entries.back();
     }
 
+    void protectModel(const std::filesystem::path& path)
+    {
+        if (!path.empty())
+        {
+            const auto source = std::filesystem::weakly_canonical(path);
+            if (source == std::filesystem::weakly_canonical(publication.destination))
+            {
+                throw std::invalid_argument("Scene destination would replace a library model");
+            }
+            libraryModels.insert(source);
+        }
+    }
+
     void collect(scene::Node& node)
     {
         for (const auto& component : node.orderedComponents())
@@ -823,12 +892,54 @@ class ResourceExports {
                     auto& entry = entryFor(owner->resourceHandle(), owner->drawable());
                     entry.owner = owner;
                     entry.ownerNode = &node;
+                    if (!owner->libraryReference().empty())
+                    {
+                        protectModel(owner->resourcePath());
+                        entry.librarySource = true;
+                    }
                 }
                 else if (auto* instance = dynamic_cast<scene::DrawableInstanceComponent*>(component.get()))
                 {
-                    if (instance->resourceHandle().valid())
+                    const bool logical = !instance->libraryReference().empty();
+                    if (logical)
                     {
-                        entryFor(instance->resourceHandle()).instances.push_back(instance);
+                        protectModel(instance->resourcePath());
+                    }
+                    if (logical && catalog.snapshot())
+                    {
+                        if (instance->libraryCatalogPath() != catalog.snapshot()->path())
+                        {
+                            throw std::runtime_error("Unknown or foreign source catalog for " + instance->libraryReference());
+                        }
+                        if (instance->resourceHandle().valid())
+                        {
+                            auto& entry = entryFor(instance->resourceHandle());
+                            entry.librarySource = true;
+                            std::filesystem::path current;
+                            try
+                            {
+                                current = catalog.resolveModel(instance->libraryReference(), {}, node.name(), "DrawableInstance");
+                            }
+                            catch (const std::exception& error)
+                            {
+                                warn(report, error.what());
+                            }
+                            if (!current.empty() && current != instance->resourcePath())
+                            {
+                                throw std::runtime_error("Library model changed since loading " + instance->libraryReference());
+                            }
+                        }
+                        linked.push_back(instance);
+                    }
+                    else if (logical && (instance->libraryCatalogPath().empty() || !instance->resourceHandle().valid()))
+                    {
+                        throw std::runtime_error("Resolve the original catalog before materializing " + instance->libraryReference());
+                    }
+                    else if (instance->resourceHandle().valid())
+                    {
+                        auto& entry = entryFor(instance->resourceHandle());
+                        entry.librarySource |= logical;
+                        entry.instances.push_back(instance);
                     }
                     else
                     {
@@ -903,6 +1014,11 @@ class ResourceExports {
                     overwrite = overwrite || value.path == intended;
                 }
             }
+            if (overwrite && !libraryModels.empty() && !intended.empty() &&
+                libraryModels.contains(std::filesystem::weakly_canonical(intended)))
+            {
+                overwrite = false;
+            }
             staged = publication.model(intended, overwrite);
             auto model = snapshotResource(*entry.geometry, properties, global, engine, publication, entry.owner != nullptr);
             if (entry.ownerNode)
@@ -921,6 +1037,12 @@ class ResourceExports {
         {
             publication.discard(staged);
             warn(report, std::string("Shared model export incomplete; retaining prior complete file where available: ") + error.what());
+            if (entry.librarySource && !catalog.snapshot())
+            {
+                // A standalone export cannot fall back to an SDK file.
+                blocked = true;
+                return;
+            }
             std::vector<std::filesystem::path> candidates;
             if (entry.info)
             {
@@ -1035,6 +1157,12 @@ class ResourceExports {
             }
             catch (const std::exception& error)
             {
+                if (!instance->libraryReference().empty())
+                {
+                    warn(report, std::string("Cannot materialize library appearance: ") + error.what());
+                    blocked = true;
+                    continue;
+                }
                 warn(report, std::string("Instance export incomplete; retaining authored state: ") + error.what());
                 // A failed instance image must not silently turn into null. Only
                 // retain its reference representation if every referenced file
@@ -1075,11 +1203,14 @@ class ResourceExports {
     Publication& publication;
     SceneSaveReport& report;
     std::vector<Entry> entries;
+    LibraryResolver catalog;
+    std::set<std::filesystem::path> libraryModels;
+    std::vector<scene::DrawableInstanceComponent*> linked;
     std::vector<scene::DrawableInstanceComponent*> unresolved;
 };
 
 void stageGraph(scene::Node& node, draw::Engine& engine, Publication& publication, ReferenceRestore& restore,
-    SceneSaveReport& report)
+    SceneSaveReport& report, bool detached = false)
 {
     if (auto component = node.drawableRender(); component && !component->ignoreSerialization())
     {
@@ -1124,7 +1255,7 @@ void stageGraph(scene::Node& node, draw::Engine& engine, Publication& publicatio
                                 throw;
                             }
                         }
-                        settings->setImageFilePath((publication.destination.parent_path() / path.filename()).string());
+                        settings->setImageFilePath((detached ? path : publication.destination.parent_path() / path.filename()).string());
                         (attributes.*Setters[slot])(settings);
                     }
                     catch (const std::exception& error)
@@ -1151,7 +1282,7 @@ void stageGraph(scene::Node& node, draw::Engine& engine, Publication& publicatio
     }
     for (const auto& child : node.children())
     {
-        stageGraph(*child, engine, publication, restore, report);
+        stageGraph(*child, engine, publication, restore, report, detached);
     }
 }
 
@@ -1311,6 +1442,229 @@ void recordWarnings(const std::shared_ptr<json::JsonNode>& document, const Scene
         document->objectValue()["saveWarnings"] = json::JSON(warnings);
     }
 }
+
+// A detached capture never calls publishMetadata or registers a Save As alias.
+// Geometry stays in mesh coordinates. Each placement carries its complete
+// local matrix, so a private publication basis cannot be applied twice.
+class PrefabCapture {
+  public:
+    PrefabCapture(draw::Engine& engine, Publication& scratch, const LibraryResolver& catalog)
+        : engine(engine), scratch(scratch), catalog(catalog)
+    {
+    }
+
+    void collectLinks(scene::Node& node)
+    {
+        const auto add = [&](const auto* component)
+        {
+            if (component && !component->ignoreSerialization() && !component->libraryReference().empty() &&
+                component->resourceHandle().geometryRevision() == 1)
+            {
+                links.emplace_back(component->resourceHandle(), component->libraryReference());
+            }
+        };
+        add(node.drawable());
+        add(node.drawableInstance());
+        for (const auto& child : node.children())
+        {
+            collectLinks(*child);
+        }
+    }
+
+    std::shared_ptr<json::JsonNode> capture(scene::Node& node)
+    {
+        using namespace json;
+        JsonList components;
+        for (const auto& component : node.orderedComponents())
+        {
+            if (component->ignoreSerialization())
+            {
+                continue;
+            }
+            if (component->typeName() == "GeometryBuilderComponent")
+            {
+                throw std::invalid_argument("Geometry builders require an editable owner: " + node.name());
+            }
+            auto* owner = dynamic_cast<scene::DrawableComponent*>(component.get());
+            auto* instance = dynamic_cast<scene::DrawableInstanceComponent*>(component.get());
+            if ((owner && owner->isSceneGeometry() && owner->requiresBg2Export()) || instance)
+            {
+                components.push_back(placement(owner, instance));
+            }
+            else
+            {
+                auto record = component->serializeReferences(scratch.directory);
+                if (!record || ObjectReader(record).getString("type") != component->typeName())
+                {
+                    throw std::runtime_error("Cannot capture " + node.name() + "/" + component->typeName());
+                }
+                components.push_back(std::move(record));
+            }
+        }
+        JsonList children;
+        for (const auto& child : node.children())
+        {
+            children.push_back(capture(*child));
+        }
+        return JSON(JsonObject{{"type", JSON("Node")}, {"id", JSON(node.identifier())},
+            {"name", JSON(node.name())}, {"enabled", JSON(node.enabled())}, {"steady", JSON(node.steady())},
+            {"components", JSON(std::move(components))}, {"children", JSON(std::move(children))}});
+    }
+
+    std::map<std::filesystem::path, LibraryGeometryUse> uses;
+
+  private:
+    std::shared_ptr<json::JsonNode> placement(scene::DrawableComponent* owner,
+        scene::DrawableInstanceComponent* instance)
+    {
+        using namespace json;
+        const auto handle = owner ? owner->resourceHandle() : instance->resourceHandle();
+        const auto cache = handle.context();
+        if (!cache || &cache->engine() != &engine)
+        {
+            throw std::invalid_argument("Prefab geometry requires the active document cache");
+        }
+        const auto info = cache->inspect(handle);
+        const auto geometry = cache->resolve(handle);
+        const scene::DrawableRenderComponent& component = owner ?
+            static_cast<const scene::DrawableRenderComponent&>(*owner) :
+            static_cast<const scene::DrawableRenderComponent&>(*instance);
+        if (!info || !info->originalSubmeshes || !geometry || !component.resourcesLoaded() ||
+            info->originalSubmeshes->size() != component.submeshesCount())
+        {
+            throw std::runtime_error("Prepare the current geometry revision before exporting a prefab");
+        }
+        const auto identity = std::to_string(cache->scopeIdentity()) + "/" + handle.identifier();
+        const auto& link = owner ? owner->libraryReference() : instance->libraryReference();
+        const auto image = [&](uint32_t sub, uint32_t slot)
+        {
+            return packageImage(component.effectiveMaterial(sub), slot, engine, scratch,
+                component.drawMaterial(sub), MaterialPaths::Staging)->imageFilePath();
+        };
+        std::string path;
+        if (!link.empty() && info->geometryRevision == 1)
+        {
+            if ((instance && instance->libraryCatalogPath() != catalog.snapshot()->path()) ||
+                catalog.resolveModel(link, scratch.directory, geometry->name(), "DrawableInstance") !=
+                    (owner ? owner->resourcePath() : instance->resourcePath()))
+            {
+                throw std::invalid_argument("Prefab has a foreign or changed library link: " + link);
+            }
+            if (instance)
+            {
+                return instance->serializeLibraryReferences(scratch.directory, image);
+            }
+            path = link;
+        }
+        else if (const auto known = std::find_if(links.begin(), links.end(), [&](const auto& binding)
+            {
+                return binding.first == handle;
+            }); known != links.end())
+        {
+            path = known->second;
+        }
+        else
+        {
+            auto [entry, added] = staged.try_emplace(identity);
+            if (added)
+            {
+                auto lease = cache->retain(handle, draw::DrawableUse::Job, "prefab-export:" + identity);
+                if (!lease)
+                {
+                    throw std::runtime_error(lease.diagnostic.message);
+                }
+                leases.push_back(std::move(lease.lease));
+                const auto file = scratch.directory / std::to_string(staged.size()) / "model.bg2";
+                Publication modelFiles(file, true);
+                auto properties = *info->originalSubmeshes;
+                for (auto& property : properties)
+                {
+                    property.transform = glm::mat4(1);
+                }
+                auto model = snapshotResource(*geometry, properties, glm::mat4(1), engine, modelFiles, false);
+                const auto output = modelFiles.directory / file.filename();
+                storeMeshBg2(output, &model);
+                modelFiles.commit(output);
+                LibraryGeometryUse use;
+                use.file = file;
+                use.name = geometry->name().empty() ? info->displayName : geometry->name();
+                use.liveIdentity = identity;
+                use.revision = info->geometryRevision;
+                use.currentRevision = [handle, version = geometry->geometryVersion()]
+                {
+                    const auto context = handle.context();
+                    const auto current = context ? context->resolve(handle) : nullptr;
+                    if (!current || current->geometryVersion() != version)
+                    {
+                        throw std::runtime_error("Geometry changed during prefab capture");
+                    }
+                    return handle.geometryRevision();
+                };
+                uses.emplace(file, std::move(use));
+                entry->second = file;
+            }
+            path = entry->second.generic_string();
+        }
+        JsonList parts;
+        for (uint32_t i = 0; i < component.submeshesCount(); ++i)
+        {
+            const auto& original = info->originalSubmeshes->at(i);
+            auto patch = scene::detail::instanceMaterialPatch(component.effectiveMaterial(i), original.material,
+                scratch.directory, i, image);
+            JsonObject fields{{"transform", JSON(checkedTransform(component.submeshTransform(i)))},
+                {"name", JSON(component.submeshName(i))}, {"groupName", JSON(component.submeshGroupName(i))},
+                {"visible", JSON(component.submeshVisibility(i))}};
+            if (!patch->objectValue().empty())
+            {
+                fields["material"] = patch;
+            }
+            parts.push_back(JSON(std::move(fields)));
+        }
+        return JSON(JsonObject{{"type", JSON("DrawableInstance")}, {"path", JSON(path)},
+            {"priority", JSON(component.priority())}, {"submeshes", JSON(std::move(parts))},
+            {"rayTracingEnabled", JSON(instance ? instance->authoredRayTracingEnabled() : geometry->authoredRayTracingEnabled())}});
+    }
+
+    draw::Engine& engine;
+    Publication& scratch;
+    const LibraryResolver& catalog;
+    std::vector<std::pair<draw::DrawableResourceHandle, std::string>> links;
+    std::map<std::string, std::filesystem::path> staged;
+    std::vector<draw::DrawableUsageLease> leases;
+};
+
+}
+
+LibraryEditResult LibraryPrefab::importSubtree(LibraryEditSession& session, const std::optional<lib::NodeHandle>& parent,
+    scene::Node& root, draw::Engine& engine, const std::string& name)
+{
+    const LibraryResolver catalog(session.snapshot());
+    if (!catalog.snapshot() || !engine.device())
+    {
+        throw std::invalid_argument("Live prefab capture requires an SDK session and initialized renderer");
+    }
+    engine.device()->waitIdle();
+    Publication scratch(std::filesystem::temp_directory_path() / "prefab.json");
+    SceneSaveReport report;
+    PrefabCapture capture(engine, scratch, catalog);
+    capture.collectLinks(root);
+    LibraryPrefabImport prefab;
+    prefab.name = name;
+    {
+        ReferenceRestore restore;
+        stageGraph(root, engine, scratch, restore, report, true);
+        if (!report.warnings.empty())
+        {
+            throw std::runtime_error(report.warnings.front());
+        }
+        prefab.document = json::JSON(json::JsonObject{{"fileType", json::JSON("bg2e::scene")},
+            {"scene", json::JSON(json::JsonList{capture.capture(root)})}});
+    }
+    if (catalog.snapshot() != session.snapshot())
+    {
+        throw std::runtime_error("Catalog changed during prefab capture");
+    }
+    return detail::convertPrefab(session, parent, std::move(prefab), scratch.directory, catalog, capture.uses);
 }
 
 bool saveSceneReferences(scene::Node* root, const std::filesystem::path& filePath,
@@ -1359,7 +1713,8 @@ bool saveScene(scene::Node* root, draw::Engine& engine, const std::filesystem::p
 }
 
 static bool publishScene(scene::Node* root, draw::Engine& engine, const std::filesystem::path& path,
-    scene::SceneProgressCallback progress, SceneSaveReport& report, bool editable) noexcept
+    scene::SceneProgressCallback progress, SceneSaveReport& report, bool editable,
+    std::shared_ptr<const LibrarySnapshot> catalog) noexcept
 try
 {
     report = {};
@@ -1376,7 +1731,7 @@ try
     engine.device()->waitIdle();
     scene::DrawableComponent::prepareResources(root, engine);
     scene::DrawableInstanceComponent::prepareResources(root, engine);
-    ResourceExports exports(*root, engine, publication, report);
+    ResourceExports exports(*root, engine, publication, report, std::move(catalog));
     exports.stage();
     stageGraph(*root, engine, publication, restore, report);
     if (exports.blocked)
@@ -1426,13 +1781,19 @@ catch (...)
 bool saveScene(scene::Node* root, draw::Engine& engine, const std::filesystem::path& path,
     scene::SceneProgressCallback progress, SceneSaveReport& report) noexcept
 {
-    return publishScene(root, engine, path, std::move(progress), report, false);
+    return publishScene(root, engine, path, std::move(progress), report, false, LibraryResolver().snapshot());
 }
 
 bool detail::saveEditableScene(scene::Node* root, draw::Engine& engine,
     const std::filesystem::path& path, SceneSaveReport& report) noexcept
 {
-    return publishScene(root, engine, path, nullptr, report, true);
+    return publishScene(root, engine, path, nullptr, report, true, LibraryResolver().snapshot());
+}
+
+bool detail::saveEditableScene(scene::Node* root, draw::Engine& engine,
+    const std::filesystem::path& path, SceneSaveReport& report, std::shared_ptr<const LibrarySnapshot> catalog) noexcept
+{
+    return publishScene(root, engine, path, nullptr, report, true, std::move(catalog));
 }
 
 

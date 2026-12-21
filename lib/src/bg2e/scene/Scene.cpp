@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/scene/Scene.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/FindNodeVisitor.hpp>
@@ -172,6 +173,12 @@ Scene::~Scene()
 
 std::shared_ptr<Scene> Scene::deserialize(std::shared_ptr<json::JsonNode> jsonData, const std::filesystem::path& basePath, SceneLoadProgress* progress)
 {
+    return deserialize(std::move(jsonData), basePath, db::LibraryResolver::forDocument(basePath), progress);
+}
+
+std::shared_ptr<Scene> Scene::deserialize(std::shared_ptr<json::JsonNode> jsonData,
+    const std::filesystem::path& basePath, const db::LibraryResolver& resolver, SceneLoadProgress* progress)
+{
     json::ObjectReader reader(jsonData);
     if (!reader.isValid() || !reader.getArray("scene"))
     {
@@ -201,7 +208,7 @@ std::shared_ptr<Scene> Scene::deserialize(std::shared_ptr<json::JsonNode> jsonDa
                 throw std::invalid_argument("Invalid scene node representation");
             }
             auto node = std::make_shared<Node>();
-            node->deserializeTree(nodeData->node(), basePath, progress, references);
+            node->deserializeTree(nodeData->node(), basePath, progress, references, resolver);
             sceneRoot->addChild(node);
         }
     }

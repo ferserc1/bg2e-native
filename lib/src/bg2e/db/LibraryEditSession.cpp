@@ -21,11 +21,16 @@
 #include <bg2e/db/image.hpp>
 #include <bg2e/utils/utils.hpp>
 
+#include "ImportStage.hpp"
+#include "SharedImport.hpp"
 #include "LibraryStorage.hpp"
 #include "ModelDependencies.hpp"
+#include "../lib/DetachedNodes.hpp"
+#include "../lib/LibraryCodec.hpp"
 #include "../lib/LibraryPaths.hpp"
+#include "../lib/StandaloneEditStrategy.hpp"
 
-#include <cctype>
+#include <atomic>
 #include <exception>
 #include <limits>
 #include <stdexcept>
@@ -34,10 +39,11 @@
 namespace bg2e::db {
 namespace fs = std::filesystem;
 using namespace bg2e::lib;
+using lib::detail::EditPolicy;
+using db::detail::ImportStage;
 using db::detail::copyModelPackage;
 using db::detail::modelFiles;
 using db::detail::resourceDirectory;
-using db::detail::saveEditedLibrary;
 using db::detail::validRelativeFile;
 
 namespace {
@@ -126,25 +132,11 @@ void applyNodeEdit(Node& node, const LibraryNodeEdit& edit)
     }
 }
 
-std::unique_ptr<Node> makeNode(NodeType type)
-{
-    switch (type)
-    {
-    case NodeType::Group:
-        return std::make_unique<GroupNode>();
-    case NodeType::Model:
-        return std::make_unique<ModelNode>();
-    case NodeType::Material:
-        return std::make_unique<MaterialNode>();
-    }
-    throw std::invalid_argument("Unknown library node type");
-}
-
 std::unique_ptr<Node> copySubtree(const Node& source)
 {
-    auto copy = makeNode(source.type());
+    auto copy = lib::detail::LibraryCodec::makeNode(source.type());
     const auto uuid = copy->uuid();
-    db::detail::copyNodeValues(source, *copy);
+    lib::detail::LibraryCodec::copyValues(source, *copy);
     copy->setUuid(uuid);
     if (const auto* group = dynamic_cast<const GroupNode*>(&source))
     {
@@ -160,11 +152,44 @@ std::unique_ptr<Node> copySubtree(const Node& source)
 }
 
 LibraryEditSession::LibraryEditSession(const fs::path& libraryPath)
-    : _path(fs::absolute(libraryPath).lexically_normal())
+    : _policy(EditPolicy::Standalone), _path(fs::absolute(libraryPath).lexically_normal())
 {
     auto loaded = loadLibrary(_path);
     _library = std::move(loaded.library);
     _loadWarnings = std::move(loaded.warnings);
+}
+
+LibraryEditSession::LibraryEditSession(std::shared_ptr<const LibrarySnapshot> snapshot)
+    : _policy(EditPolicy::SharedCatalog), _snapshot(snapshot),
+      _originals(std::make_shared<db::detail::OriginalRegistry>())
+{
+    if (!snapshot)
+    {
+        throw std::invalid_argument("SDK editing requires a catalog snapshot");
+    }
+    _path = snapshot->path();
+    auto loaded = snapshot->read();
+    _library = std::move(loaded.library);
+    _loadWarnings = std::move(loaded.warnings);
+}
+
+std::shared_ptr<const LibrarySnapshot> LibraryEditSession::snapshot() const
+{
+    return std::atomic_load(&_snapshot);
+}
+
+LibrarySaveResult LibraryEditSession::persist(bool checkBindings)
+{
+    if (_policy == EditPolicy::Standalone)
+    {
+        return db::detail::saveEditedLibrary(_library, _path, nullptr);
+    }
+    // Allocate before publication. A failed save must leave the previous snapshot current.
+    auto next = std::shared_ptr<LibrarySnapshot>(new LibrarySnapshot(_path));
+    auto warnings = checkBindings ? db::detail::changedBindings(*snapshot(), _library) : std::vector<LibraryWarning>{};
+    auto result = db::detail::saveEditedLibrary(_library, _path, &next->_catalog, std::move(warnings));
+    std::atomic_store(&_snapshot, std::shared_ptr<const LibrarySnapshot>(std::move(next)));
+    return result;
 }
 
 NodeHandle LibraryEditSession::handle(const Node& node)
@@ -216,7 +241,7 @@ LibraryEditResult LibraryEditSession::append(NodeList& list, std::vector<std::un
         {
             result.added.push_back(list.append(std::move(node)).handle());
         }
-        result.warnings = saveEditedLibrary(_library, _path).warnings;
+        result.warnings = persist().warnings;
     }
     catch (...)
     {
@@ -279,7 +304,7 @@ LibraryEditResult LibraryEditSession::duplicateNode(const NodeHandle& target)
     siblings.insert(index, std::move(copy));
     try
     {
-        result.warnings = saveEditedLibrary(_library, _path).warnings;
+        result.warnings = persist().warnings;
     }
     catch (...)
     {
@@ -291,14 +316,14 @@ LibraryEditResult LibraryEditSession::duplicateNode(const NodeHandle& target)
 
 LibraryEditResult LibraryEditSession::commitEdit(Node& target, Node& replacement)
 {
-    db::detail::swapNodeValues(target, replacement);
+    lib::detail::LibraryCodec::swapValues(target, replacement);
     try
     {
-        return {saveEditedLibrary(_library, _path).warnings, {}};
+        return {persist(target.id() != replacement.id()).warnings, {}};
     }
     catch (...)
     {
-        db::detail::swapNodeValues(target, replacement);
+        lib::detail::LibraryCodec::swapValues(target, replacement);
         throw;
     }
 }
@@ -306,8 +331,8 @@ LibraryEditResult LibraryEditSession::commitEdit(Node& target, Node& replacement
 LibraryEditResult LibraryEditSession::updateNode(const NodeHandle& target, const LibraryNodeEdit& edit)
 {
     auto& node = requireNode(target);
-    auto replacement = makeNode(node.type());
-    db::detail::copyNodeValues(node, *replacement);
+    auto replacement = lib::detail::LibraryCodec::makeNode(node.type());
+    lib::detail::LibraryCodec::copyValues(node, *replacement);
     applyNodeEdit(*replacement, edit);
     return commitEdit(node, *replacement);
 }
@@ -321,7 +346,7 @@ LibraryEditResult LibraryEditSession::updateMaterial(const NodeHandle& target,
         throw std::invalid_argument("Library edit target must be a material");
     }
     MaterialNode replacement;
-    db::detail::copyNodeValues(*node, replacement);
+    lib::detail::LibraryCodec::copyValues(*node, replacement);
     replacement.setMaterialModifier(modifier);
     return commitEdit(*node, replacement);
 }
@@ -353,164 +378,19 @@ LibraryEditResult LibraryEditSession::removeNodes(const std::vector<NodeHandle>&
             throw std::invalid_argument("Only empty library groups can be removed");
         }
     }
-    auto& nodes = siblings.list->_nodes;
-    std::vector<std::unique_ptr<Node>> removed;
-    removed.reserve(siblings.indices.size());
-    for (auto index = siblings.indices.rbegin(); index != siblings.indices.rend(); ++index)
-    {
-        removed.push_back(std::move(nodes[*index]));
-        nodes.erase(nodes.begin() + *index);
-    }
-    try
-    {
-        return {saveEditedLibrary(_library, _path).warnings, {}};
-    }
-    catch (...)
-    {
-        for (const auto index : siblings.indices)
-        {
-            nodes.insert(nodes.begin() + index, std::move(removed.back()));
-            removed.pop_back();
-        }
-        throw;
-    }
+    lib::detail::DetachedNodes removed(*siblings.list, siblings.indices);
+    auto result = persist(true);
+    removed.commit();
+    return {std::move(result.warnings), {}};
 }
 
-
 namespace {
+
+using EditStrategy = lib::detail::StandaloneEditStrategy;
 
 bool present(const fs::path& path)
 {
     return fs::symlink_status(path).type() != fs::file_type::not_found;
-}
-
-std::string modelId(const std::string& name)
-{
-    auto id = name;
-    for (auto& ch : id)
-    {
-        const auto byte = static_cast<unsigned char>(ch);
-        ch = std::isspace(byte) ? '_' : static_cast<char>(std::toupper(byte));
-    }
-    return id;
-}
-
-fs::path modelFolder(std::string name)
-{
-    for (auto& ch : name)
-    {
-        if (static_cast<unsigned char>(ch) < 32 || std::string_view("/\\:<>\"|?*").find(ch) != std::string_view::npos)
-        {
-            ch = '_';
-        }
-    }
-    while (!name.empty() && (name.back() == '.' || name.back() == ' '))
-    {
-        name.pop_back();
-    }
-    if (name.empty())
-    {
-        name = "Model";
-    }
-    const auto device = modelId(name.substr(0, name.find('.')));
-    if (device == "CON" || device == "PRN" || device == "AUX" || device == "NUL" ||
-        (device.size() == 4 && (device.starts_with("COM") || device.starts_with("LPT")) &&
-            device.back() >= '0' && device.back() <= '9'))
-    {
-        name.insert(name.begin(), '_');
-    }
-    return fs::path(name);
-}
-
-class ImportStage {
-  public:
-    explicit ImportStage(const fs::path& directory) : _directory(directory)
-    {
-        if (fs::is_symlink(directory))
-        {
-            throw std::runtime_error("Library resource directory is a symbolic link");
-        }
-        const bool created = fs::create_directories(directory);
-        try
-        {
-            do
-            {
-                _stage = directory / ("library-import-" + utils::uniqueId());
-            }
-            while (!fs::create_directory(_stage));
-        }
-        catch (...)
-        {
-            if (created)
-            {
-                std::error_code ignored;
-                fs::remove(directory, ignored);
-            }
-            throw;
-        }
-        _createdDirectory = created;
-    }
-
-    ~ImportStage()
-    {
-        std::error_code ignored;
-        for (std::size_t index = 0; index < _published; ++index)
-        {
-            fs::remove_all(_destinations[index], ignored);
-        }
-        fs::remove_all(_stage, ignored);
-        if (_createdDirectory)
-        {
-            fs::remove(_directory, ignored);
-        }
-    }
-
-    const fs::path& path() const { return _stage; }
-
-    void publish(const std::vector<fs::path>& folders)
-    {
-        _destinations.reserve(folders.size());
-        for (const auto& folder : folders)
-        {
-            _destinations.push_back(_directory / folder);
-        }
-        for (std::size_t index = 0; index < folders.size(); ++index)
-        {
-            const auto& destination = _destinations[index];
-            if (!fs::create_directory(destination))
-            {
-                throw std::runtime_error("Library import destination already exists: " + destination.string());
-            }
-            ++_published;
-            std::vector<fs::path> stagedEntries;
-            for (const auto& entry : fs::directory_iterator(_stage / folders[index]))
-            {
-                stagedEntries.push_back(entry.path());
-            }
-            for (const auto& entry : stagedEntries)
-            {
-                fs::rename(entry, destination / entry.filename());
-            }
-        }
-    }
-
-    void keepPublished() noexcept { _published = 0; }
-
-  private:
-    fs::path _directory;
-    fs::path _stage;
-    std::vector<fs::path> _destinations;
-    std::size_t _published = 0;
-    bool _createdDirectory = false;
-};
-
-std::unique_ptr<ModelNode> makeModel(const std::string& name, const fs::path& file)
-{
-    auto node = std::make_unique<ModelNode>();
-    node->setName(name);
-    node->setId(modelId(name));
-    node->setFile(ResourceReference(file));
-    return node;
 }
 
 }
@@ -549,6 +429,13 @@ LibraryEditResult LibraryEditSession::updateNodeIcon(const NodeHandle& target,
     const auto staged = directory / (stagingName + ".png");
     const auto backup = directory / (stagingName + ".backup");
     const bool referenceChanged = node.icon().resolvedPath() != file;
+    // A replacement icon can change the stored resource without changing the catalog JSON.
+    std::shared_ptr<LibrarySnapshot> refreshed;
+    if (!referenceChanged && _policy == EditPolicy::SharedCatalog)
+    {
+        refreshed.reset(new LibrarySnapshot(_path));
+        refreshed->_catalog = snapshot()->read();
+    }
     bool backedUp = false;
     bool published = false;
 
@@ -564,6 +451,10 @@ LibraryEditResult LibraryEditSession::updateNodeIcon(const NodeHandle& target,
         published = true;
         if (!referenceChanged)
         {
+            if (refreshed)
+            {
+                std::atomic_store(&_snapshot, std::shared_ptr<const LibrarySnapshot>(std::move(refreshed)));
+            }
             return {};
         }
         LibraryNodeEdit edit;
@@ -603,6 +494,15 @@ LibraryEditResult LibraryEditSession::updateNodeIcon(const NodeHandle& target,
 
 LibraryImportPlan LibraryEditSession::planImport(const std::vector<LibraryModelImport>& models) const
 {
+    if (_policy == EditPolicy::SharedCatalog)
+    {
+        std::vector<LibraryGeometryUse> uses;
+        for (const auto& model : models)
+        {
+            uses.push_back({model.file, model.name});
+        }
+        return planShared(uses, false);
+    }
     LibraryImportPlan result;
     result._libraryPath = _path;
     if (models.empty())
@@ -611,9 +511,8 @@ LibraryImportPlan LibraryEditSession::planImport(const std::vector<LibraryModelI
     }
     const auto directory = resourceDirectory(_path);
     const ImportStage probe(directory);
-    std::vector<LibraryModelImport> normalized;
-    std::vector<fs::path> folders;
-    std::vector<bool> collides;
+    std::vector<EditStrategy::Candidate> candidates;
+    candidates.reserve(models.size());
     std::vector<std::size_t> reservations;
     for (const auto& model : models)
     {
@@ -622,15 +521,12 @@ LibraryImportPlan LibraryEditSession::planImport(const std::vector<LibraryModelI
         {
             throw std::invalid_argument("Library imports require an existing BG2 file: " + source.string());
         }
-        const auto name = model.name.empty() ? source.stem().string() : model.name;
-        const auto folder = modelFolder(name);
-        const auto index = normalized.size();
-        normalized.push_back({source, name});
-        folders.push_back(folder);
-        collides.push_back(present(directory / folder));
+        const auto index = candidates.size();
+        auto& candidate = candidates.emplace_back(EditStrategy::propose(source, model.name));
+        candidate.destinationExists = present(directory / candidate.folder);
         // Creating empty reservations on the destination filesystem applies
         // its case and normalization rules to collisions within the batch.
-        const auto staged = probe.path() / folder;
+        const auto staged = probe.path() / candidate.folder;
         if (fs::create_directory(staged))
         {
             reservations.push_back(index);
@@ -639,24 +535,25 @@ LibraryImportPlan LibraryEditSession::planImport(const std::vector<LibraryModelI
         {
             for (const auto previous : reservations)
             {
-                if (fs::equivalent(staged, probe.path() / folders[previous]))
+                if (fs::equivalent(staged, probe.path() / candidates[previous].folder))
                 {
-                    collides[previous] = true;
+                    candidates[previous].sharedDestination = true;
                     break;
                 }
             }
-            collides[index] = true;
+            candidate.sharedDestination = true;
         }
     }
-    for (std::size_t index = 0; index < normalized.size(); ++index)
+    for (auto& candidate : candidates)
     {
-        if (collides[index])
+        switch (EditStrategy::decide(candidate))
         {
-            result._collisions.push_back({normalized[index].file, folders[index]});
-        }
-        else
-        {
-            result._imports.push_back(std::move(normalized[index]));
+        case EditStrategy::Decision::ReportCollision:
+            result._collisions.push_back({std::move(candidate.source), std::move(candidate.folder)});
+            break;
+        case EditStrategy::Decision::CopyPackage:
+            result._imports.push_back({std::move(candidate.source), std::move(candidate.name)});
+            break;
         }
     }
     return result;
@@ -665,7 +562,11 @@ LibraryImportPlan LibraryEditSession::planImport(const std::vector<LibraryModelI
 LibraryEditResult LibraryEditSession::importModels(const std::optional<NodeHandle>& parent,
     const LibraryImportPlan& plan)
 {
-    if (plan._libraryPath != _path)
+    if (_policy == EditPolicy::SharedCatalog)
+    {
+        return publishShared(parent, plan, nullptr);
+    }
+    if (plan._shared || plan._libraryPath != _path)
     {
         throw std::invalid_argument("Import plan does not belong to this library");
     }
@@ -680,13 +581,13 @@ LibraryEditResult LibraryEditSession::importModels(const std::optional<NodeHandl
     std::vector<fs::path> folders;
     for (const auto& model : plan._imports)
     {
-        const auto folder = modelFolder(model.name);
+        const auto folder = EditStrategy::modelFolder(model.name);
         if (present(directory / folder) || !fs::create_directory(package.path() / folder))
         {
             throw std::runtime_error("Library import destination already exists: " + folder.string());
         }
         auto staged = copyModelPackage(model.file, modelFiles(model.file), package.path() / folder);
-        nodes.push_back(makeModel(model.name, directory / staged.lexically_relative(package.path())));
+        nodes.push_back(EditStrategy::makeModel(model.name, directory / staged.lexically_relative(package.path())));
         folders.push_back(folder);
     }
     package.publish(folders);
@@ -719,7 +620,7 @@ LibraryEditResult LibraryEditSession::recoverModel(const std::optional<NodeHandl
         }
     }
     std::vector<std::unique_ptr<Node>> nodes;
-    nodes.push_back(makeModel(file.stem().string(), file));
+    nodes.push_back(EditStrategy::makeModel(file.stem().string(), file));
     return append(list, std::move(nodes));
 }
 

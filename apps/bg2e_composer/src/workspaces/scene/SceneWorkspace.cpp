@@ -76,13 +76,16 @@ SceneWorkspace::SceneWorkspace(const std::shared_ptr<AppDelegate>& delegate,
     _workspace.leftPanelSize().min = 300;
     auto& browser = libraryBrowser();
     browser.setShowHidden(true);
-    browser.onOpenLibrary([owner = _delegate, state = std::weak_ptr(_library)](const auto& file)
+    if (command::library::LibraryBrowserState::canSwitch())
     {
-        if (auto active = owner.lock())
+        browser.onOpenLibrary([owner = _delegate, state = std::weak_ptr(_library)](const auto& file)
         {
-            active->openLibrary(state.lock(), file);
-        }
-    });
+            if (auto active = owner.lock())
+            {
+                active->openLibrary(state.lock(), file);
+            }
+        });
+    }
     browser.onInsertModel([owner = _delegate](const auto& node)
     {
         if (auto active = owner.lock())

@@ -20,6 +20,35 @@ application delegates, initializes the scene, and processes events and frames
 until exit. Cleanup waits for the device, releases rendering and application
 resources, destroys the window, and returns an exit code.
 
+## Application mode and library lifetime
+
+The one-argument constructors select `ApplicationMode::Standalone`.
+Generated hosts select the mode before plugin discovery. Only the host
+constructs the loop. A plugin can inspect `MainLoop::current()` while the
+host is active.
+
+```cpp
+MainLoop(std::string appId, ApplicationMode mode);
+ApplicationMode mode() const;
+const std::filesystem::path& sdkLibraryPath() const;
+std::shared_ptr<const db::LibrarySnapshot> librarySnapshot() const;
+std::shared_ptr<db::LibraryEditSession> libraryEditor() const;
+```
+
+| `ApplicationMode` | Catalog source | Access |
+|---|---|---|
+| `Standalone` | Host-managed | Empty SDK path and null snapshot and editor |
+| `SdkComposer` | Development locator | Shared editor and its latest snapshot |
+| `SdkPlayer` | Development locator | Read-only startup snapshot |
+| `PackagedPlayer` | Product resources | Read-only startup snapshot |
+
+SDK construction resolves [the catalog path](../base/PlatformTools.md#defaultlibrarypath)
+and opens the catalog even if no startup scene was selected. Failure throws
+and clears the current loop. Only use the live editor on its owning thread.
+Capture a [snapshot](../db/Library.md#sdk-catalog-lifetime) before dispatching
+background work. Compare it with the current snapshot before committing
+results. Rebuild consumers when upgrading across this layout change.
+
 ## Execution selection and validation
 
 ```cpp

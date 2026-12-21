@@ -12,6 +12,13 @@ between frames and drains the device before saving.
 
 - `loadSceneBg2(path, engine, progress)` returns a model Node with its draw
   drawable, identity Transform, input/output chain joints and resolved source.
+- `instantiateLibraryBg2(resolver, idPath, source, model, cache, onProgress = nullptr)`
+  returns a realized node with an identity Transform, any input/output joints
+  and a linked `DrawableInstance`. Pass a bare ID, the exact path returned by
+  `resolver.modelFile(idPath)`, the parsed `Bg2Mesh` and the document’s
+  `draw::DrawableCache&` from `engine.createDrawableCache()`. Missing
+  geometry, mismatched material counts, a changed source or failed realization
+  raise an exception. See the [complete example](Library.md#external-sdk-example).
 - `loadDrawableObj(path, engine, onTextureLoaded)` returns a realized draw
   drawable. The common tinyobj geometry reader triangulates faces, generates
   absent normals/tangents and groups consecutive faces by shape and material.
@@ -77,9 +84,10 @@ modelNode and includes `<iostream>`. Destination parents are created by export.
 Ordinary model export requires realized drawables owned by the supplied Engine and no unresolved
 pending texture updates. It snapshots live material attributes. Only explicitly
 assigned textures are persisted: missing slots remain absent and the renderer
-recreates its neutral placeholders. Filesystem images retain their filenames and
-are copied once per filename. An already consolidated filename is reused; distinct
-sources with identical names are not distinguished by this contract.
+recreates its neutral placeholders. The publisher deduplicates filesystem images by canonical source path
+within a save. Distinct directories can contain different images with the
+same filename. A source already beside the document can keep its name when
+the destination is available.
 Procedural and GPU-only assigned images use synchronous readback to standard PNG
 (RGBA8) or Radiance HDR (RGBA32F). Only mip zero of 2D images is exported;
 other GPU formats and cubemaps fail explicitly. Authored mipmaps are not preserved.
@@ -113,9 +121,8 @@ Node and drawable display names separately from generated resource filenames.
 
 A unique staging directory is created beside the destination. Intended model
 files are replaced with rollback backups; independent collision copies reserve
-unused destinations. Generated assets receive unique names. Filesystem images
-retain the existing basename-reuse policy: distinct model image sources sharing
-a filename are not distinguished by that policy. New sidecars publish before the
+unused destinations. Generated assets receive unique names.
+The publisher reserves destinations before installing sidecars. New sidecars publish before the
 main model/scene document, whose final replacement is atomic. Failure rolls back
 owned replacements/new sidecars and preserves prior complete files where possible;
 resource failures that permit recoverable JSON publication are reported as
@@ -131,7 +138,7 @@ Standard images are decoded by the ordinary image loader. Proprietary texture
 archives are no longer supported; existing archives require external conversion.
 
 The [manual resource probe](../../../tests/draw/resource_io/README.md) checks
-GPU-only HDR mip-zero export, placeholder exclusion, filename reuse, metadata
+GPU-only HDR mip-zero export, placeholder exclusion, image publication, metadata
 round-trip and rollback. Compilation, backend execution
 and editor interaction validation are project-lead tasks; no execution evidence
 is implied by these source contracts.
@@ -167,8 +174,7 @@ Loading such a font later warns and omits dependent text, not the rest of a scen
 Font/notice/embedded filesystem-image copies use full canonical source-path
 identity and unique generation/sequence filenames, preserving extensions, so
 equal basenames do not alias. Embedded non-albedo procedural images are encoded
-from CPU pixels as PNG. These rules are distinct from the **unchanged legacy
-model-image basename reuse** described above. Old generations remain on disk.
+from CPU pixels as PNG. Old generations remain on disk.
 
 Save, Save As and copying a complete scene to another directory serialize relative
 to the private resource generation, rewrite references for publication beside the
@@ -236,11 +242,25 @@ opt into [resident identity reuse](../draw/DrawableCache.md). Ordinary standalon
 exclusive ownership; repeated legacy owners receive independent copies/paths.
 
 Complete scene save collects one operation-local entry per used resource identity.
-Each model exports once with owner properties when present, immutable original
+Each privately used model exports once with owner properties when present, immutable original
 definitions otherwise. Instances never independently export the shared model.
 Their ordered material images/settings serialize in component JSON. Published
 submesh bases rebase instance matrices without mutating live geometry. BG2
 snapshots reference existing staging images; instance JSON names final image paths.
+
+`saveScene` takes its catalog from the current application. SDK saves keep
+same-catalog `DrawableInstance` links and publish only local overrides
+and replacement images. Explicit owners remain private exports. A private
+use of the same geometry may require its own BG2. A standalone complete
+save materializes resolved shared resources. Reference-only saves preserve
+[logical paths](SceneReferences.md#source-catalog-during-deserialization).
+
+Composer's internal `db::detail::saveEditableScene(root, engine, path, report, catalog)`
+overload in `<bg2e/db/detail/EditableScene.hpp>` takes an explicit
+`std::shared_ptr<const LibrarySnapshot>`. The four-argument overload uses
+the application's current snapshot. The editor must reject stale work.
+A foreign catalog or a changed model binding cannot silently redirect
+the original link.
 
 The report-taking overload is `saveScene(root, engine, path, progress, report)`,
 where `SceneSaveReport` has `warnings` and `error`. True with no warnings is a

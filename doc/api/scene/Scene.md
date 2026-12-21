@@ -4,6 +4,13 @@
 
 See the [scene index](index.md) for graph ownership and the [scene format](../db/DrawableSceneFormat.md#node-ids-and-scene-selections) for JSON recovery rules.
 
+## Loading a linked scene
+
+Use `Scene::deserialize(data, basePath, resolver, progress)` to supply the
+source catalog explicitly. The resolver precedes the optional progress
+pointer. This creates a CPU graph. See [source catalog propagation](../db/SceneReferences.md#source-catalog-during-deserialization)
+for the overloads on Node, ComponentFactoryRegistry and model components.
+
 ## Find a node by UUID
 
 ```cpp

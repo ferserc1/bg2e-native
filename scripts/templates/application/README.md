@@ -35,7 +35,7 @@ Composer are visible the next time Player starts.
 
 Use content/assets and content/shaders for application resources.
 
-The empty module in plugin/src/ApplicationPlugin.cpp is valid. Add component
+The shared module in `plugin/src/ApplicationPlugin.cpp` registers Axis Rotate. Add component
 files under `plugin/src` and register their types in `registerComponents`.
 Use `registerEditableComponent` for reflected properties that support undo.
 Implement cloning and scene serialization in the component. Keep runtime
@@ -59,6 +59,17 @@ nodes. Component properties that store IDs as strings keep their old values.
 They can point to the original object or fail to resolve. Select the intended
 node, use **Copy ID** in the inspector and paste the UUID into the relevant
 component field. Save and test both hosts.
+
+## Agent guidance
+
+[AGENTS.md](AGENTS.md) maps application tasks to source directories.
+[CLAUDE.md](CLAUDE.md) imports the same instructions. Both files are yours
+to customize. Update adds missing files and leaves existing ones untouched.
+
+Browse the [local engine documentation](sdk/doc/index.md) and the component
+skill in `.agents/skills/bg2e-sdk-component/` or `.claude/skills/bg2e-sdk-component/`.
+Update replaces those two skill directories and `sdk/doc/`. Store your
+own skills alongside them and project documentation outside `sdk/`.
 
 ## Maintenance
 
@@ -118,7 +129,8 @@ defaults to its directory. For example, use "levels" for levels/Name/Name.json.
 Omit a key or leave its value empty to keep Composer's new document or
 show Player's folder picker. The same defaults apply without a config.
 
-A development host build writes only a rebased scene-config.json beside
+A development host build writes a relative library-location.txt and, when
+configured, a rebased scene-config.json beside
 the executables or macOS bundles. Run the stage_scene target after changing
 the configuration. Edit the source configuration under content/scene.
 Update and Add platform preserve the entire tree, including deletions.
@@ -140,6 +152,55 @@ places the PNG beside the executable. Keep product.id stable because it
 identifies preferences and the required module. If deliberately changing
 it, update the ID in plugin/src/ApplicationPlugin.cpp to match, including
 the .plugin suffix. Composer retains its own identity.
+
+## Shared library
+
+### Try the starter assets
+
+1. Open the Library panel in Composer. Insert the cube, sphere, plane,
+   cone and cylinder from **Unit primitives**. Each placement has a
+   DrawableInstance. The solids span one unit on each axis. The sphere
+   radius is 0.5 and the XZ plane is 1 by 1 with zero thickness.
+2. Insert **Axis rotation demo**. Expand Cube to find Sphere and Cylinder.
+   Each node has a Transform, a DrawableInstance and **Axis Rotate**.
+   Select X, Y or Z in the inspector. Rotation speed is signed degrees
+   per second. Amplitude is the maximum offset in scene units. Frequency
+   is measured in cycles per second. Zero amplitude disables travel.
+3. Start simulation. The parent rotates the whole assembly while each child
+   also moves along its selected axis in parent space. Stop and save.
+   Inspect the scene JSON for `@library/primitives/cube`, `sphere` and
+   `cylinder` under the same prefix. The prefab expands into editable nodes.
+   Open the saved scene in Player to check the animation.
+4. Read `plugin/src/AxisRotateComponent.cpp`. The registration function
+   defines the inspector with reflection. The serializer persists settings
+   while the simulation callbacks keep elapsed angles and base poses local
+   to playback. Declare no file dependencies only for components whose
+   serialized fields can never refer to files.
+
+### Catalog ownership
+
+Track `content/library/library.json` and all of `content/library/library/`,
+including the empty directory placeholder. Composer edits this fixed
+catalog. Player reads the saved project original. Rebuild `stage_scene`
+after moving the project. Its locator also works without scene-config.json.
+An absent catalog is an error. For an intentionally empty project the JSON
+is `{"fileType":"vwgl::library","version":"1.2","root":[]}`.
+Restore lost content from backup. Only Create seeds it.
+
+Use **Import BG2** or **Import Prefab** in the Library workspace. A model
+with ID path `parts/latch` can point to `p17/item.bg2`. Insert it into two
+scenes to share geometry through `@library/parts/latch`. Each instance has
+its own material edits. ID paths are case-sensitive. Review **Window >
+Library Resources** and plugin code before renaming. Lookup takes the first
+complete match. Different full file paths identify independent originals.
+After reopening, reuse a registered path or link instead of relying on an
+earlier external import.
+
+Packaging includes the whole tree, including hidden and plugin-only models.
+Keep files physical and portable. Registered plugin data is opaque to the
+resource inspector. Check its dependencies separately. The packaged Player
+reads `library/library.json` beside the executable or under
+`Contents/Resources` on macOS. Leave packaged resources unchanged.
 
 ## Portable Windows Release
 
@@ -227,7 +288,7 @@ the configured icon basename. The SDK material editor icon is the fallback.
 Packaging runs the extracted Player and AppRun with --bg2e-verify-package
 and executes the application plugin. Check the printed library paths for
 unexpected build-host dependencies. The Player locates resources relative
-to /proc/self/exe. It reads usr/scene-config.json, usr/scene, usr/bin/assets and
+to /proc/self/exe. It reads usr/scene-config.json, usr/scene, usr/bin/library, usr/bin/assets and
 usr/bin/shaders inside the image. Keep writable preferences in user storage.
 
 Test on a clean compatible system with a working Vulkan driver and FUSE

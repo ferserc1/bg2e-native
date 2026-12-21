@@ -19,6 +19,7 @@
 #include "AppDelegate.hpp"
 
 #include <bg2e/gpu/Device.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 
 #include <cmath>
 #include <stdexcept>
@@ -280,6 +281,10 @@ void AppDelegate::processImports()
             {
                 throw std::runtime_error(job->error);
             }
+            if (job->request.catalog && job->request.catalog != bg2e::db::LibraryResolver().snapshot())
+            {
+                throw std::runtime_error("Library changed during model import");
+            }
             if (std::filesystem::last_write_time(job->request.filePath) != job->sourceModified ||
                 std::filesystem::file_size(job->request.filePath) != job->sourceSize)
             {
@@ -301,7 +306,7 @@ void AppDelegate::processImports()
                 {
                     job->loader.setMessage("Realizing " + name);
                     job->loader.setProgress(0.4f + 0.5f * (total > 0 ? float(processed) / float(total) : 0));
-                }, job->gltf.get(), job->schema, job->bg2.get(), job->obj.get());
+                }, job->gltf.get(), job->schema, job->bg2.get(), job->obj.get(), &job->request);
             candidate->setName(job->request.fileName.empty() ? job->request.filePath.stem().string() : job->request.fileName);
             if (!previous)
             {
@@ -333,6 +338,7 @@ void AppDelegate::processImports()
                 auto request = job.lock();
                 return request && !request->cancelled.load() && owner && owner->document() && owner->document()->commands &&
                     owner->document()->commands->history().documentState() == expected &&
+                    (!request->request.catalog || request->request.catalog == bg2e::db::LibraryResolver().snapshot()) &&
                     owner->_latestImportTokens[key] == token;
             };
             auto action = std::make_unique<command::scene::ApplyImport>(std::move(placement), record, candidate, valid);

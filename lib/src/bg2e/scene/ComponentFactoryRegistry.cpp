@@ -17,6 +17,9 @@
  */
 
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
+#include <bg2e/scene/DrawableComponent.hpp>
+#include <bg2e/scene/DrawableInstanceComponent.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/base/Log.hpp>
 #include <stdexcept>
@@ -108,6 +111,12 @@ Component* ComponentFactoryRegistry::createDefault(const std::string& componentN
 
 Component* ComponentFactoryRegistry::create(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath)
 {
+    return create(std::move(data), basePath, db::LibraryResolver::forDocument(basePath), "<detached>");
+}
+
+Component* ComponentFactoryRegistry::create(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+    const db::LibraryResolver& resolver, const std::string& nodeName)
+{
     json::ObjectReader reader(data);
     auto type = reader.getString("type");
     if (!reader.isValid() || !type || type->empty())
@@ -136,7 +145,18 @@ Component* ComponentFactoryRegistry::create(std::shared_ptr<json::JsonNode> data
     {
         throw std::logic_error("Schema constructor must return a detached component of type " + *type);
     }
-    result->deserialize(data, basePath);
+    if (auto* owner = dynamic_cast<DrawableComponent*>(result.get()); owner && *type == "Drawable")
+    {
+        owner->deserializeModel(data, basePath, resolver, nodeName);
+    }
+    else if (auto* instance = dynamic_cast<DrawableInstanceComponent*>(result.get()))
+    {
+        instance->deserializeModel(data, basePath, resolver, nodeName);
+    }
+    else
+    {
+        result->deserialize(data, basePath);
+    }
     return result.release();
 }
 

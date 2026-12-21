@@ -23,6 +23,7 @@
 #include <bg2e/app/MessageBox.hpp>
 #include <bg2e/scene/Scene.hpp>
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/scene_path.hpp>
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
@@ -44,6 +45,7 @@ using Step = bg2e::app::MainLoop::OperationStep;
 
 struct SceneLoad {
     std::filesystem::path folder;
+    std::filesystem::path documentPath;
     bool startup = true;
     std::future<std::shared_ptr<bg2e::json::JsonNode>> document;
     std::shared_ptr<bg2e::scene::Scene> scene;
@@ -66,6 +68,7 @@ struct SceneLoad {
         if (!scene && !document.valid())
         {
             const auto file = bg2e::db::resolveSceneLoadPath(folder);
+            documentPath = file;
             folder = file.parent_path();
             loader.setMessage("Reading " + file.filename().string());
             document = std::async(std::launch::async, [file]
@@ -80,7 +83,8 @@ struct SceneLoad {
             {
                 return false;
             }
-            scene = bg2e::scene::Scene::deserialize(document.get(), folder);
+            scene = bg2e::scene::Scene::deserialize(document.get(), folder,
+                bg2e::db::LibraryResolver::forDocument(documentPath));
             if (!scene->configuredMainCamera()->projection())
             {
                 throw std::runtime_error("The scene camera requires a projection.");

@@ -27,6 +27,8 @@ namespace bg2e_composer::command::library {
 
 class LibraryBrowserState {
   public:
+    static bool canSwitch();
+
     bg2e::ui::LibraryBrowser& browser() { return _browser; }
     void initializeDefault(const std::filesystem::path& path);
     std::shared_ptr<bg2e::db::LibraryEditSession> session() const;

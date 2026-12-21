@@ -7,12 +7,17 @@ as `Name/Name.json`. Existing scene-loading APIs still accept JSON files.
 
 ```cpp
 auto analysis = bg2e::db::SceneResourceManager::analyze(sceneFile);
-// Present analysis.unusedFiles and analysis.warnings to the user.
-auto plan = bg2e::db::SceneResourceManager::createCleanupPlan(analysis);
-auto result = bg2e::db::SceneResourceManager::executeCleanup(plan);
+// Present unused files and warnings. Proceed only after user confirmation.
+if (!analysis.cleanupBlocked && analysis.warnings.empty() && confirmed)
+{
+    auto plan = bg2e::db::SceneResourceManager::createCleanupPlan(analysis);
+    auto result = bg2e::db::SceneResourceManager::executeCleanup(plan);
+}
 ```
 
-If dependency warnings exist, plan creation requires explicit acknowledgement:
+Here `confirmed` records approval of the reviewed inventory. A blocked analysis
+requires repairing the dependencies and repeating the scan. For an unblocked
+analysis with warnings, plan creation requires explicit acknowledgement via
 `createCleanupPlan(analysis, true)`. This can delete files required by unknown
 components or unreadable/unsupported model dependencies. Fatal errors reading the
 main document or enumerating its directory throw; partial deletion failures are
@@ -35,7 +40,9 @@ image pixels or geometry, and throws on malformed/unreadable metadata. The legac
 count API retains its zero-on-error behavior. Supported references include BG2
 material images (including AO/GI lightmaps), environment images, embedded text
 material images, fonts, and font notices. Unknown component types produce
-warnings instead of being silently treated as resource-free.
+warnings. For components whose saved fields never reference files,
+the owning plugin can [declare that contract](../plugin/ComponentRegistrar.md#components-without-file-references)
+after factory registration. The declaration expires when the plugin stops.
 
 Analysis records file contents, sizes, timestamps, dependencies, and the local
 inventory. Plan creation and execution independently reanalyze to reject stale or
@@ -105,6 +112,15 @@ separate operations. See [ownership architecture](../../architecture/drawable_ca
 
 For the file references emitted by drawable components and BG2 materials, see the
 [drawable scene format](DrawableSceneFormat.md).
+
+## SDK library references
+
+Analysis resolves logical drawable references before filesystem lookup.
+`libraryResources` lists referenced library files separately from external
+files. The active catalog and its entire resource directory are excluded
+from scene deletion even when they lie inside the scene directory.
+Unresolved logical links and incomplete SDK dependency scans set
+`cleanupBlocked`. Acknowledging warnings cannot override this protection.
 
 For a catalog and its sibling resource directory, see
 [LibraryResourceManager](Library.md#resource-analysis-and-cleanup).

@@ -51,8 +51,41 @@ Readers silently ignore unrecognized node fields, including `folderName`, `selec
 - `Node::handle()` provides a non-owning edit target that survives changes to the node's ID and UUID. `NodeHandle::get()` returns null after the node, an ancestor, or the catalog is removed. Reinserting a removed node requires a new handle.
 - UUID lookup is scoped to the library. Repeated UUIDs produce a warning and do not prevent loading. A lookup returns only one of the matching nodes. Which node it returns is unspecified.
 - ID lookup uses the full path of IDs from the root, with `/` as the separator. For example, `SOFAS/ARI/3DARIPU00DSB` identifies a model under two groups. A lookup path requires an ID for the node and every ancestor in the path. Such paths are unavailable for nodes with missing or empty IDs and for descendants of groups with missing or empty IDs. These nodes can still be found by UUID.
-- Sibling IDs are expected to be unique. Ambiguous sibling IDs or repeated full ID paths produce a warning and do not prevent loading. The SDK provides no guarantee about which matching node a lookup returns. Multiple nodes in a sibling scope without identifying information also produce a warning and retain separate in-memory identities.
+- Sibling IDs are expected to be unique. Ambiguous sibling IDs or repeated full ID paths produce a warning and do not prevent loading. ID paths are case-sensitive. Lookup follows catalog order and returns the first complete match. A group with no matching descendant does not mask a later complete path. A broken or wrong-type complete match stops lookup. Multiple nodes in a sibling scope without identifying information also produce a warning and retain separate in-memory identities.
 - API searches include hidden nodes. This applies regardless of how a library widget is configured.
+
+## SDK application catalogs
+
+The [SDK quickstart](../sdk_quickstart_part_3.md) shows the template catalog
+in Composer. The [library API](../api/db/Library.md) describes the runtime
+lookup and publication rules.
+
+An SDK project owns one physical `content/library/library.json` and its sibling
+`content/library/library/` directory. Both must exist. A valid empty catalog is
+`{"fileType":"vwgl::library","version":"1.2","root":[]}`. SDK startup requires
+both markers and recognized node types. Optional fields for the general
+reader are described below. A shipped model needs a usable BG2 or prefab
+JSON file and a shipped material needs a modifier object.
+
+Scene and prefab model fields use `@library/parts/latch` to address the
+catalog ID path `parts/latch`. Only IDs participate. Empty segments, dot
+segments, backslashes and filesystem suffixes appended to an ID are
+invalid. The physical extension comes from the catalog's `file` field. Renaming a
+parent or changing sibling order can break or redirect existing references.
+Composer checks uniqueness before insertion. Inspect saved callers and
+plugin code before renaming an ID. Metadata stays opaque.
+
+A prefab is a model entry with a scene JSON file. Its placements use
+`DrawableInstance` links to BG2 entries. Expansion creates independent scene
+nodes. Instance appearance is scene-local. Generated originals can live
+under the hidden `drawables` group. A release includes the full catalog tree
+even for entries reached only by code.
+
+Standalone imports retain independent model folders with their dependencies
+so a web client can extract one package. SDK imports can share a physical
+package. Two identical copies at different normalized full paths remain
+independent. External source associations expire when the edit session ends.
+Use a registered path or logical link to reuse a package across sessions.
 
 ## Resources
 

@@ -22,6 +22,8 @@
 #include "../common/WorkspaceSlots.hpp"
 
 #include <bg2e/app/FileDialog.hpp>
+#include <bg2e/db/LibraryPrefab.hpp>
+#include <bg2e/draw/DrawableCache.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/ui/Group.hpp>
 #include <bg2e/utils/utils.hpp>
@@ -78,27 +80,36 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
 {
     try
     {
-        const auto path = bg2e::base::PlatformTools::documentsPath() /
-            "bg2e Composer" / "libraries" / "default.json";
-        _state->initializeDefault(path);
+        _state->initializeDefault(bg2e::base::PlatformTools::defaultLibraryPath());
     }
     catch (const std::exception& error)
     {
         _status = std::string("Could not open the default library: ") + error.what();
     }
     const auto weak = weak_from_this();
-    _editor.browser().onOpenLibrary([weak](const auto& file)
+    if (command::library::LibraryBrowserState::canSwitch())
     {
-        if (const auto owner = weak.lock())
+        _editor.browser().onOpenLibrary([weak](const auto& file)
         {
-            owner->openLibrary(file);
-        }
-    });
+            if (const auto owner = weak.lock())
+            {
+                owner->openLibrary(file);
+            }
+        });
+    }
     _editor.onAddFromScene([weak]
     {
         if (const auto owner = weak.lock())
         {
             owner->exportSelectedModel();
+        }
+    });
+
+    _editor.onAddPrefabFromScene([weak](auto parent)
+    {
+        if (const auto owner = weak.lock())
+        {
+            owner->exportSelection(true, parent);
         }
     });
 
@@ -172,6 +183,13 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
 
 void LibraryWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
 {
+    if (!command::library::LibraryBrowserState::canSwitch())
+    {
+        workspaces.configureToolbar(LibrarySlot, _toolbar,
+            {.left = {"library.resources"}, .right = {"workspace.scene"}},
+            bg2e::base::PlatformTools::settingsPath() / "composer-sdk-library-tools.toolbar");
+        return;
+    }
     workspaces.configureToolbar(LibrarySlot, _toolbar,
         {.left = {"library.open", "library.resources"}, .right = {"workspace.scene"}},
         bg2e::base::PlatformTools::settingsPath() / LibraryToolbarPreferences);
@@ -229,7 +247,7 @@ bool LibraryWorkspace::libraryOpen() const
 
 void LibraryWorkspace::chooseLibrary()
 {
-    if (!available())
+    if (!command::library::LibraryBrowserState::canSwitch() || !available())
     {
         return;
     }
@@ -258,7 +276,7 @@ void LibraryWorkspace::openLibrary(const fs::path& file)
 
 bool LibraryWorkspace::canCloseLibrary() const
 {
-    return available() && _state->hasAlternateLibrary();
+    return command::library::LibraryBrowserState::canSwitch() && available() && _state->hasAlternateLibrary();
 }
 
 void LibraryWorkspace::closeLibrary()
@@ -279,25 +297,31 @@ void LibraryWorkspace::openResources()
 
 void LibraryWorkspace::exportSelectedModel()
 {
+    exportSelection(false, std::nullopt);
+}
+
+void LibraryWorkspace::exportSelection(bool prefab, std::optional<bg2e::lib::NodeHandle> parent)
+{
     auto delegate = _delegate.lock();
     const auto stage = delegate ? delegate->stage() : nullptr;
     const auto selection = delegate ? delegate->selection() : nullptr;
     auto* node = selection ? selection->selectedNode() : nullptr;
-    if (!available() || !libraryOpen() || !stage || !stage->document().root)
+    if (!available() || !libraryOpen() || !stage || !stage->document().root || !stage->document().commands)
     {
         return;
     }
     if (!node || !stage->contains(node))
     {
-        _status = "Select a drawable in the scene to add it to the library.";
+        _status = prefab ? "Select a scene branch to export as a prefab." :
+            "Select a drawable in the scene to add it to the library.";
         return;
     }
-    if (node->drawableInstance())
+    if (!prefab && node->drawableInstance())
     {
         _status = "Select the source drawable. A drawable instance shares its model and cannot be exported to the library.";
         return;
     }
-    if (!node->drawable() || !node->drawable()->drawable())
+    if (!prefab && (!node->drawable() || !node->drawable()->drawable()))
     {
         _status = "The selected node does not own an exportable drawable.";
         return;
@@ -307,12 +331,14 @@ void LibraryWorkspace::exportSelectedModel()
     const auto generation = stage->document().generation;
     const auto target = node->weak_from_this();
     const auto catalog = _state->session();
+    const auto snapshot = catalog->snapshot();
+    const auto state = stage->document().commands->history().documentState();
     _exportPending = true;
-    _status = "Exporting model…";
+    _status = prefab ? "Exporting prefab…" : "Exporting model…";
     try
     {
         delegate->enqueueRendererUpdate(delegate->rendererGeneration(),
-            [weak, stage = std::weak_ptr(stage), target, generation, catalog](auto&)
+            [weak, stage = std::weak_ptr(stage), target, generation, catalog, snapshot, state, prefab, parent](auto&)
             {
                 const auto owner = weak.lock();
                 if (!owner)
@@ -322,16 +348,32 @@ void LibraryWorkspace::exportSelectedModel()
                 owner->_exportPending = false;
                 try
                 {
-                    if (owner->_state->session() != catalog)
+                    if (owner->_state->session() != catalog || catalog->snapshot() != snapshot)
                     {
                         throw std::runtime_error("The active library changed before export.");
                     }
                     const auto activeStage = stage.lock();
                     const auto model = target.lock();
                     if (!activeStage || activeStage->document().generation != generation || !model ||
-                        !activeStage->contains(model.get()) || !model->drawable() || !model->drawable()->drawable())
+                        !activeStage->contains(model.get()) || !activeStage->document().commands ||
+                        activeStage->document().commands->history().documentState() != state ||
+                        (!prefab && (!model->drawable() || !model->drawable()->drawable())))
                     {
                         throw std::runtime_error("The selected drawable is no longer available.");
+                    }
+                    if (prefab)
+                    {
+                        const auto cache = model->drawableCacheContext();
+                        if (!cache || !cache->active())
+                        {
+                            throw std::runtime_error("Scene cache is unavailable for prefab export");
+                        }
+                        const auto result = bg2e::db::LibraryPrefab::importSubtree(*catalog, parent, *model,
+                            cache->engine(), model->name().empty() ? "Prefab" : model->name());
+                        owner->_editor.browser().setSearch({});
+                        owner->_editor.browser().select(*result.added.at(0).get());
+                        owner->_status = result.warnings.empty() ? "" : result.warnings.front().message;
+                        return;
                     }
                     const auto drawable = model->drawable()->drawable();
                     const auto name = drawable->name().empty() ? model->name() : drawable->name();

@@ -82,6 +82,9 @@ class BG2E_API PlatformTools {
     // if lookup fails. Does not create the directory or check write access.
     static std::filesystem::path documentsPath();
 
+    // Absolute catalog path for the active host, or the standalone default. Does not create or open the catalog.
+    static std::filesystem::path defaultLibraryPath();
+
     // Whether the platform supports desktop file manager integration.
     static bool isFileManagerAvailable() noexcept;
 

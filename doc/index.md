@@ -7,7 +7,10 @@ Draw is the production scene renderer over Vulkan or Metal. Start with the
 [API index](api/index.md), [draw tutorials](tutorials/draw/index.md) and
 [applications](apps/index.md). GPU tutorials cover lower-level resources.
 
-- [Application SDK quickstart](sdk_quickstart_part_1.md) builds a light trigger and an animated sign in CLion or from the terminal and covers native SDK updates and distribution.
+- Application SDK quickstart
+  1. [Build Workshop](sdk_quickstart_part_1.md). Create the project, write a light trigger and animate a sign with Axis Rotate.
+  2. [Launch and remove a ball](sdk_quickstart_part_2.md). Add two trigger components to the shared plugin.
+  3. [Share models and prefabs](sdk_quickstart_part_3.md). Compare SDK and standalone behavior and [fire projectiles from the camera](sdk_quickstart_part_3.md#6-fire-a-library-sphere-on-each-click).
 - [Build and customize bg2e_player](tutorials/bg2e_player/README.md) to play a Composer scene directly.
 - [CPU physics](api/physics/index.md), [simulation architecture](architecture/physics.md) and [Composer walkthrough](apps/composer/simulation.md)
 

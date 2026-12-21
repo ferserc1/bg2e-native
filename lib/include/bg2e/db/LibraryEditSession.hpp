@@ -20,10 +20,21 @@
 
 #include <bg2e/db/library.hpp>
 
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
 
+namespace bg2e::lib::detail {
+enum class EditPolicy;
+}
+
 namespace bg2e::db {
+
+namespace detail {
+struct SharedImport;
+struct OriginalRegistry;
+}
 
 struct LibraryNodeEdit {
     std::optional<std::string> id;
@@ -47,6 +58,26 @@ struct LibraryModelImport {
     std::string name;
 };
 
+// One occurrence in a prefab. A live exporter supplies a detached BG2 and a
+// document-scoped identity, revision and reader for checking it before commit.
+// For an authored link supply its original catalog and bare ID path.
+struct LibraryGeometryUse {
+    std::filesystem::path file;
+    std::string name;
+    std::shared_ptr<const LibrarySnapshot> sourceCatalog;
+    std::string idPath;
+    std::string liveIdentity;
+    uint64_t revision = 0;
+    std::function<uint64_t()> currentRevision;
+};
+
+struct LibraryPrefabImport {
+    std::string name;
+    std::shared_ptr<json::JsonNode> document;
+    // Package-relative destination -> source file.
+    std::map<std::filesystem::path, std::filesystem::path> sidecars;
+};
+
 struct LibraryImportCollision {
     std::filesystem::path source;
     std::filesystem::path destinationFolder;
@@ -54,11 +85,14 @@ struct LibraryImportCollision {
 
 class BG2E_API LibraryImportPlan {
   public:
+    // Bare destination ID paths in prefab use order, including repeated uses.
+    const std::vector<std::string>& modelIdPaths() const;
     std::size_t importCount() const { return _imports.size(); }
     const std::vector<LibraryImportCollision>& collisions() const { return _collisions; }
 
   private:
     friend class LibraryEditSession;
+    std::shared_ptr<const detail::SharedImport> _shared;
     std::filesystem::path _libraryPath;
     std::vector<LibraryModelImport> _imports;
     std::vector<LibraryImportCollision> _collisions;
@@ -75,8 +109,12 @@ struct LibraryRemovalReview {
 class BG2E_API LibraryEditSession {
   public:
     explicit LibraryEditSession(const std::filesystem::path& libraryPath);
+    explicit LibraryEditSession(std::shared_ptr<const LibrarySnapshot> snapshot);
     LibraryEditSession(const LibraryEditSession&) = delete;
     LibraryEditSession& operator=(const LibraryEditSession&) = delete;
+
+    // Null for standalone sessions. Compare snapshot identity before publishing job results.
+    std::shared_ptr<const LibrarySnapshot> snapshot() const;
 
     const std::filesystem::path& path() const { return _path; }
     const lib::Library& library() const { return _library; }
@@ -101,6 +139,11 @@ class BG2E_API LibraryEditSession {
     // Confirm only the eligible subset shown in the plan. A new collision or
     // failure aborts the transaction and removes its staged or published copies.
     LibraryEditResult importModels(const std::optional<lib::NodeHandle>& parent, const LibraryImportPlan& plan);
+    // SDK only. Convert the detached document using modelIdPaths() before publication.
+    LibraryImportPlan planPrefab(const std::vector<LibraryGeometryUse>& uses) const;
+    LibraryEditResult importPrefab(const std::optional<lib::NodeHandle>& parent,
+        const LibraryImportPlan& plan, const LibraryPrefabImport& prefab);
+
     LibraryEditResult recoverModel(const std::optional<lib::NodeHandle>& parent, const std::filesystem::path& relativeFile);
 
     LibraryRemovalReview reviewRemoval(const std::vector<lib::NodeHandle>& selection);
@@ -108,11 +151,19 @@ class BG2E_API LibraryEditSession {
     LibraryEditResult removeNodes(const std::vector<lib::NodeHandle>& selection);
 
   private:
+    LibrarySaveResult persist(bool checkBindings = false);
+    LibraryImportPlan planShared(const std::vector<LibraryGeometryUse>& uses, bool prefab) const;
+    LibraryEditResult publishShared(const std::optional<lib::NodeHandle>& parent,
+        const LibraryImportPlan& plan, const LibraryPrefabImport* prefab);
+
     lib::Node& requireNode(const lib::NodeHandle& target);
     lib::NodeList& children(const std::optional<lib::NodeHandle>& parent);
     LibraryEditResult append(lib::NodeList& list, std::vector<std::unique_ptr<lib::Node>> nodes);
     LibraryEditResult commitEdit(lib::Node& target, lib::Node& replacement);
 
+    const lib::detail::EditPolicy _policy;
+    std::shared_ptr<const LibrarySnapshot> _snapshot;
+    std::shared_ptr<detail::OriginalRegistry> _originals;
     std::filesystem::path _path;
     lib::Library _library;
     std::vector<LibraryWarning> _loadWarnings;

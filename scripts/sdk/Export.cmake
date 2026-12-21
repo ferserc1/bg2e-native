@@ -17,8 +17,9 @@ function(source_state output)
     # Local change guard only. Never persist or compare this across exports.
     file(GLOB_RECURSE inputs RELATIVE "${engine}" "${engine}/lib/*" "${engine}/assets/*"
         "${engine}/shaders/src/*" "${engine}/cmake/*" "${engine}/scripts/sdk/*"
-        "${engine}/scripts/templates/*" "${engine}/apps/bg2e_composer/src/*"
+        "${engine}/doc/*" "${engine}/scripts/templates/*" "${engine}/apps/bg2e_composer/src/*"
         "${engine}/apps/bg2e_player/src/*" "${engine}/apps/third_party/cpp-httplib/*")
+    list(FILTER inputs EXCLUDE REGEX "^doc/(.*/)?([.]obsidian/|[.]DS_Store$)")
     set(state "${id}")
     foreach(input IN LISTS inputs ITEMS CMakeLists.txt version.json LICENSE scripts/linux_deploy_deps.sh)
         file(TIMESTAMP "${engine}/${input}" modified "%s.%f" UTC)
@@ -52,6 +53,7 @@ function(export_common stage)
         file(COPY "${notice}" DESTINATION "${stage}/licenses/${name}")
     endforeach()
     foreach(probe bg2e.hpp bg2e/version.hpp bg2e/plugin/Sdk.hpp bg2e/db/detail/EditableScene.hpp
+            bg2e/db/LibraryResolver.hpp bg2e/db/LibraryPrefab.hpp bg2e/db/LibraryResourceManager.hpp
             bg2e/scene/ComponentEditing.hpp bg2e/ui/ComponentInspector.hpp)
         sdk_require("${stage}/sdk/include/${probe}")
     endforeach()

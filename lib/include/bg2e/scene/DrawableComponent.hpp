@@ -26,6 +26,10 @@
 #include <bg2e/draw/Drawable.hpp>
 #include <utility>
 
+namespace bg2e::db {
+class LibraryResolver;
+}
+
 namespace bg2e {
 namespace scene {
 
@@ -90,6 +94,9 @@ class BG2E_API DrawableComponent : public DrawableRenderComponent {
         return _resourcePath;
     }
     void deserialize(std::shared_ptr<json::JsonNode> jsonData, const std::filesystem::path& basePath) override;
+    void deserializeModel(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+        const db::LibraryResolver& resolver, const std::string& nodeName);
+    const std::string& libraryReference() const;
     std::shared_ptr<json::JsonNode> serializeReferences(const std::filesystem::path& basePath) override;
     // Snapshot a prepared publication reference, preserving custom serializers
     // and restoring authored references on every exit path.

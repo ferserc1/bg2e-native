@@ -15,6 +15,12 @@ synchronize that definition. Cloning takes current live attributes, and cleanup
 snapshots live state back into definitions; arbitrary stored/live divergence is
 not preserved across those operations.
 
+`authoredRayTracingEnabled()` returns the saved tracing preference.
+`rayTracingEnabled()` additionally requires an engine and acceleration
+structure support. Use the authored value when exporting geometry for
+another device. [Instances](../scene/DrawableInstanceComponent.md#linked-instances)
+also have an independent authored setting.
+
 `clone()` duplicates CPU geometry, GPU mesh/material realizations and mutable
 texture/image/sampler ownership, including built acceleration resources. It is
 not default instancing. The Engine/device is borrowed and must outlive both copies.

@@ -20,6 +20,8 @@
 
 #include <RequiredPlugin.hpp>
 
+#include <bg2e/db/LibraryResourceManager.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/scene_path.hpp>
 #include <bg2e/db/SceneResourceManager.hpp>
 #include <bg2e/db/scene.hpp>
@@ -31,6 +33,25 @@
 #include <string_view>
 
 namespace application {
+
+inline void checkPackageLibrary()
+{
+    const auto catalog = bg2e::db::LibraryResolver().snapshot();
+    if (!catalog)
+    {
+        throw std::runtime_error("Package verification requires the packaged Player catalog");
+    }
+    auto root = catalog->path().parent_path().parent_path();
+#if defined(BG2E_IS_MAC)
+    root = root.parent_path();
+#elif defined(BG2E_IS_LINUX)
+    if (root.filename() == "bin" && !std::filesystem::is_directory(root / "scene"))
+    {
+        root = root.parent_path();
+    }
+#endif
+    bg2e::db::LibraryResourceManager::verifyPackage(catalog->path(), root / "scene");
+}
 
 inline void checkPackageScene()
 {
@@ -88,6 +109,7 @@ inline int verifyPackage()
             throw std::runtime_error("Expected exactly one loadable application module. " + scan.message);
         }
         requirePlugin();
+        checkPackageLibrary();
         checkPackageScene();
         result = 0;
     }

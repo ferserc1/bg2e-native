@@ -9,6 +9,9 @@ if(DEFINED fixture)
         check_release_artifacts("${fixture}/application.json" "${fixture}/missing-plugin.dll" "${fixture}/application.json")
     elseif(failure STREQUAL "link")
         release_tree("${fixture}/content/scene" "${fixture}/rejected" scene)
+    elseif(failure STREQUAL "excluded")
+        release_tree("${fixture}/content/library" "${fixture}/excluded" library)
+        check_release_catalog("${fixture}/excluded")
     elseif(failure STREQUAL "existing")
         set(WIN32 TRUE)
         set(slot windows_x86_64_Release)
@@ -40,6 +43,31 @@ foreach(path scripts/package_windows.ps1 cmake/sdk/PackageWindows.ps1 cmake/sdk/
 endforeach()
 include("${root}/cmake/sdk/Release.cmake")
 include("${root}/cmake/sdk/MacOSRelease.cmake")
+set(library "${root}/content/library")
+set(catalog "${library}/library.json")
+release_preflight("${root}")
+file(WRITE "${catalog}" [=[{"fileType":"vwgl::library","version":"1.2","root":[]}]=])
+release_preflight("${root}")
+file(WRITE "${catalog}" "{}")
+expect_failure(catalog "version 1.2")
+file(WRITE "${catalog}" [=[{"fileType":"vwgl::library","version":"1.2","root":[{"type":"unknown"}]}]=])
+expect_failure(type "Invalid library node")
+file(WRITE "${catalog}" [=[{"fileType":"vwgl::library","version":"1.2","root":[
+    {"type":"model","id":"hidden","hidden":true,"file":"a/part.bg2"}]}]=])
+expect_failure(missing_model "part.bg2")
+file(WRITE "${library}/library/a/part.bg2" "first")
+file(WRITE "${library}/library/b/part.bg2" "second")
+file(WRITE "${library}/library/plugin/data.bin" "runtime only")
+file(WRITE "${library}/library/library-location.txt" "private")
+file(WRITE "${library}/library/excluded.dll" "filtered")
+file(WRITE "${catalog}" [=[{"fileType":"vwgl::library","version":"1.2","root":[
+    {"type":"material","materialModifier":{"normalTexture":"excluded.dll"}}]}]=])
+expect_failure(excluded "excluded.dll")
+file(WRITE "${catalog}" [=[{"fileType":"vwgl::library","version":"1.2","root":[
+    {"type":"group","id":"parts","hidden":true,"children":[
+        {"type":"model","id":"door","file":"a/part.bg2"},
+        {"type":"model","id":"door","file":"b/part.bg2"}]},
+    {"type":"model","id":"runtime","file":"b/part.bg2"}]}]=])
 set(config "${root}/content/scene/scene-config.json")
 file(READ "${config}" original)
 release_preflight("${root}")
@@ -68,18 +96,20 @@ foreach(path shaders/draw/raster/gbuffer.frag.spv shaders/bake/uv_surface/surfac
         shaders/bake/ignored.glsl lib/bg2e.lib lib/VkLayer_test.dll)
     file(WRITE "${unit}/${path}" "native")
 endforeach()
-foreach(path scene/nested/model.bg2 assets/image.png shaders/fx/test.spv assets/extra.dll assets/a.cpp
+foreach(path library/library/test.bg2 scene/nested/model.bg2 assets/image.png shaders/fx/test.spv assets/extra.dll assets/a.cpp
         scene/CMakeCache.txt shaders/source.glsl)
     file(WRITE "${root}/content/${path}" "fixture")
 endforeach()
 release_preflight("${root}")
 release_content("${root}" "${unit}" "${out}" "${out}/scene" "${out}/licenses")
 release_report("${root}" "${unit}" "${out}/build-info.json")
-foreach(path scene/nested/model.bg2 assets/application/image.png shaders/application/fx/test.spv
+foreach(path library/library.json library/library/a/part.bg2 library/library/b/part.bg2 library/library/plugin/data.bin
+        library/library/test.bg2 scene/nested/model.bg2 assets/application/image.png shaders/application/fx/test.spv
         licenses/LICENSE licenses/jolt/LICENSE)
     sdk_require("${out}/${path}")
 endforeach()
-foreach(path scene/.gitkeep scene/CMakeCache.txt assets/application/extra.dll assets/application/a.cpp
+foreach(path library-location.txt library/library/library-location.txt library/library/excluded.dll
+        library/library/.gitkeep scene/.gitkeep scene/CMakeCache.txt assets/application/extra.dll assets/application/a.cpp
         shaders/application/source.glsl shaders/bake/ignored.glsl plugins bg2e.lib VkLayer_test.dll)
     if(EXISTS "${out}/${path}")
         message(FATAL_ERROR "Unexpected packaged file: ${path}")
@@ -107,7 +137,7 @@ foreach(path "${executable}" "${engine_file}" "${module}")
     file(WRITE "${path}" "ELF fixture")
 endforeach()
 prepare_linux_appdir("${appdir}" "${inputs}")
-foreach(path usr/bin/assets/application/image.png usr/bin/shaders/application/fx/test.spv
+foreach(path usr/bin/library/library.json usr/bin/library/library/test.bg2 usr/bin/assets/application/image.png usr/bin/shaders/application/fx/test.spv
         usr/scene-config.json usr/scene/default/default.json usr/scene/default/cube.bg2 usr/scene/nested/model.bg2 usr/share/doc/Orbit/licenses/LICENSE
         usr/share/doc/Orbit/build-info.json)
     sdk_require("${appdir}/${path}")
@@ -115,6 +145,7 @@ endforeach()
 foreach(path Orbit libbg2e.so plugins/libapplication_plugin.so Orbit.png Orbit.desktop)
     sdk_require("${inputs}/${path}")
 endforeach()
+check_release_catalog("${appdir}/usr/bin/library")
 file(READ "${inputs}/Orbit.desktop" desktop)
 if(NOT desktop MATCHES "Name=Orbit\nExec=Orbit\nIcon=Orbit\n" OR EXISTS "${appdir}/usr/bin/scene")
     message(FATAL_ERROR "Unexpected Linux desktop identity or scene layout")

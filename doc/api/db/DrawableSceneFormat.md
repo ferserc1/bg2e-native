@@ -67,7 +67,7 @@ Composer requires an enabled camera. See [Scene selection](../scene/Scene.md#cam
 | --- | --- | --- |
 | `type` | string literal `"Drawable"` | Dispatch to the existing model owner importer. |
 | `priority` | uint32 | Common component priority. |
-| `path` | nonempty string | BG2 model location. Resolve relative paths against the scene directory. An empty string is invalid. |
+| `path` | nonempty string | BG2 model location. Resolve `@library/` paths through the [source catalog](Library.md#typed-sdk-lookup) and ordinary relative paths against the scene directory. The declared owner stays a `Drawable`. An empty string is invalid. |
 | `resourceName` | string, optional | Display name for the loaded drawable. Use the BG2 filename stem when absent. |
 | `name` | nonempty string, legacy input | If `path` cannot be read as a string, resolve this value against the scene directory and replace its extension with `.bg2`. A readable but empty `path` fails before this fallback. |
 
@@ -129,7 +129,7 @@ A generated `bakedSurface` stores `version` 1 and two strings. `positions` conca
 | --- | --- | --- |
 | `type` | string literal `"DrawableInstance"` | Dispatch to the instance importer. |
 | `priority` | uint32 | Common component priority. |
-| `path` | nonempty string | Resolve relative to the scene directory and load the referenced BG2. A missing, empty or malformed value leaves the instance unresolved with a diagnostic. |
+| `path` | nonempty string | Resolve `@library/` ID paths through the [source catalog](Library.md). Resolve ordinary relative BG2 paths against the scene directory. A missing, empty or malformed value leaves the instance unresolved with a diagnostic. |
 | `rayTracingEnabled` | boolean | Authored tracing eligibility. When absent or invalid, retain the resource's tracing flag. Effective tracing also depends on drawable eligibility in the renderer. |
 | `submeshes` | array of objects | Array position is the zero-based BG2 submesh index. When absent or malformed, retain the resource's original submesh records. |
 
@@ -389,7 +389,14 @@ GI texture on UV1. Its submesh name becomes `Seat` and its material name stays
 
 ## What the writer emits
 
-- A resolved instance writes the common component fields, model path, tracing flag
+- A linked SDK instance keeps its logical path, tracing flag and one record per
+  original submesh. An empty record inherits everything. Only changed fields
+  are stored, including individual sampler settings on inherited images. An
+  explicit texture removal is `null`. A replacement image carries its own sampler
+  settings. The complete writer packages only those replacements. It leaves
+  transforms in the original model basis, even when another binding publishes
+  a private BG2 for the same cache entry.
+- An ordinary resolved instance writes the common component fields, model path, tracing flag
   and one complete submesh record per geometry index. The node's placement
   is serialized by its `Transform` component.
   It writes a material object with the scalar fields, UV controls and explicit
@@ -401,7 +408,7 @@ GI texture on UV1. Its submesh name becomes `Seat` and its material name stays
   missing file references. A resolved instance with an assigned source that
   cannot be described by a filesystem path, including a source marked to skip
   serialization, requires the complete save route.
-- Complete saving exports one BG2 per used identity, using the owner's
+- Complete saving exports one BG2 per privately used identity, using the owner's
   properties when present or original definitions otherwise. Model export
   bakes the drawable and submesh transforms into BG2 vertices. With
   `B = exportedDrawableTransform * exportedLocalSubmeshTransform` for an
@@ -412,7 +419,7 @@ GI texture on UV1. Its submesh name becomes `Seat` and its material name stays
   submesh transform on the right by the recorded basis for that model path.
   An omitted or invalid submesh transform retains the resident default. That
   cache basis is runtime data.
-- Complete saving copies filesystem images, materializes procedural sources as
+- Private model export copies filesystem images, materializes procedural sources as
   PNG, and can read back suitable current 2D GPU images at mip zero as PNG or
   Radiance HDR. It omits sources marked to skip serialization, which appear as
   cleared slots in the instance JSON. The scene packager deduplicates copies by

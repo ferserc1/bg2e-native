@@ -21,6 +21,8 @@
 #include <bg2e/db/image.hpp>
 #include <bg2e/db/file.hpp>
 #include <bg2e/db/library.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
+#include <bg2e/db/LibraryPrefab.hpp>
 #include <bg2e/db/LibraryEditSession.hpp>
 #include <bg2e/db/LibraryResourceManager.hpp>
 #include <bg2e/db/mesh_bg2.hpp>

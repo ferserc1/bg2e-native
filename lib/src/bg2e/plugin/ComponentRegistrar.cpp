@@ -20,6 +20,7 @@
 
 #include "ModuleState.hpp"
 #include "../scene/EditingRegistration.hpp"
+#include "../scene/ComponentFiles.hpp"
 
 #include <utility>
 
@@ -145,6 +146,23 @@ ComponentRegistrar::Result ComponentRegistrar::registerType(const std::string& t
         }
         registry.remove(type, _module.id());
         throw;
+    }
+    return result;
+}
+
+ComponentRegistrar::Result ComponentRegistrar::declareNoFileDependencies(const std::string& type)
+{
+    if (!_module.acceptingWork() || scene::ComponentFactoryRegistry::get().owner(type) != _module.id())
+    {
+        return record(type, Result::Invalid);
+    }
+    const auto result = onStop([type]
+    {
+        scene::detail::FilelessComponents::get().remove(type);
+    });
+    if (result == Result::Registered)
+    {
+        scene::detail::FilelessComponents::get().add(type);
     }
     return result;
 }

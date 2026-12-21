@@ -29,6 +29,7 @@ namespace bg2e::db {
 struct LibraryResourceFile {
     std::filesystem::path path;
     uintmax_t bytes = 0;
+    std::filesystem::file_time_type modified{};
 };
 
 struct LibraryResourceAnalysis {
@@ -38,6 +39,9 @@ struct LibraryResourceAnalysis {
     std::vector<std::filesystem::path> missingResources;
     std::vector<LibraryResourceFile> unusedFiles;
     std::vector<std::string> warnings;
+    std::vector<std::string> entriesWithoutKnownCallers;
+    bool sharedCatalog = false;
+    bool cleanupBlocked = false;
 };
 
 class BG2E_API LibraryCleanupPlan {
@@ -61,8 +65,14 @@ struct LibraryCleanupResult {
 class BG2E_API LibraryResourceManager {
   public:
     static LibraryResourceAnalysis analyze(const std::filesystem::path& libraryPath);
-    // Only reviewed unused files can be selected. Warnings are reportable
-    // during review and require no override.
+    // Explicit SDK review also works without a running host.
+    static LibraryResourceAnalysis analyzeShared(const std::filesystem::path& libraryPath);
+    // Check staged catalog resources and logical references in every packaged scene.
+    // Run after application component registration. Never writes to the package.
+    static void verifyPackage(const std::filesystem::path& libraryPath, const std::filesystem::path& sceneRoot);
+
+    // Only reviewed unused files can be selected. A blocked analysis cannot
+    // authorize cleanup, even if a caller acknowledges the warnings.
     static LibraryCleanupPlan createCleanupPlan(const LibraryResourceAnalysis& analysis,
         const std::vector<std::filesystem::path>& selectedFiles);
     // Rechecks the selected paths. Individual failures leave other deletions

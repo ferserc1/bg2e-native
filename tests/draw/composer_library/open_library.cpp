@@ -20,7 +20,12 @@
 #include <command/library/OpenLibrary.hpp>
 
 #include <bg2e/app/CommandHistory.hpp>
+#include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/utils/utils.hpp>
+
+#include "../../../lib/src/bg2e/base/DefaultLibraryPath.hpp"
+
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -38,6 +43,7 @@ void require(bool condition, const char* message)
 
 void navigationReplay()
 {
+    require(LibraryBrowserState::canSwitch(), "Standalone Composer lost alternate libraries");
     auto browser = std::make_shared<LibraryBrowserState>();
     namespace fs = std::filesystem;
     struct Scratch {
@@ -49,11 +55,26 @@ void navigationReplay()
         }
     } scratch{fs::temp_directory_path() / ("bg2e-composer-library-" + utils::uniqueId())};
     fs::create_directory(scratch.directory);
-    const auto first = scratch.directory / "library.json";
+    const auto suffix = fs::path("bg2e Composer") / "libraries" / "default.json";
+    const auto path = base::PlatformTools::defaultLibraryPath();
+    require(path.is_absolute() && path == fs::absolute(base::PlatformTools::documentsPath() / suffix),
+        "Default library path changed");
+
+    // Exercise the same path calculation with a missing Documents root. Only open scratch catalogs.
+    const auto documents = scratch.directory / "Documents";
+    const auto first = base::detail::standaloneLibraryPath(documents);
+    require(first == fs::absolute(documents / suffix) && fs::is_empty(scratch.directory),
+        "Looking up the default library created files or directories");
+    const auto deployment = scratch.directory / "bin" / "native";
+    fs::create_directories(deployment);
+    std::ofstream(deployment / "library-location.txt") << "../../content/library/library.json\n";
+    const auto expected = scratch.directory / "content" / "library" / "library.json";
+    require(base::detail::developmentLibraryPath(deployment) == expected && !fs::exists(expected.parent_path()),
+        "Development lookup depended on a scene or created SDK content");
     const auto second = scratch.directory / "another.json";
     browser->initializeDefault(first);
     const auto editing = browser->session();
-    require(editing && editing->library().root().size() == 0 && fs::is_directory(scratch.directory / "library"),
+    require(editing && editing->library().root().size() == 0 && fs::is_directory(first.parent_path() / "default"),
         "Default library was not created empty with its resource directory");
 
     db::LibraryNodeEdit edit;
@@ -64,9 +85,8 @@ void navigationReplay()
     require(browser->browser().visibleNodes() == std::vector<const lib::Node*>{a},
         "The Scene browser did not see the editor's saved change");
     require(browser->browser().setCurrentGroup(a), "Could not navigate the default library");
-    auto reopened = std::make_shared<LibraryBrowserState>();
-    reopened->initializeDefault(first);
-    require(reopened->session()->library().findByIdPath("repeated"), "Restart replaced the default catalog");
+
+    require(db::loadLibrary(first).library.findByIdPath("repeated"), "Default edit was not persisted");
 
     lib::Library alternate;
     auto node = std::make_unique<lib::GroupNode>();
@@ -81,6 +101,8 @@ void navigationReplay()
     require(history.execute(std::make_unique<OpenLibrary>(browser, second)).accepted() &&
         !browser->browser().currentGroup(), "Alternate library did not open at the root");
     const auto alternateSession = browser->session();
+    require(base::PlatformTools::defaultLibraryPath() == path && browser->hasAlternateLibrary() &&
+        browser->session() == alternateSession, "Path lookup switched the active catalog");
     const auto& b = static_cast<const lib::GroupNode&>(alternateSession->library().root().at(0));
     require(browser->browser().setCurrentGroup(&b), "Could not navigate the alternate library");
     edit.id = "renamed";
@@ -99,6 +121,11 @@ void navigationReplay()
     require(history.execute(std::make_unique<OpenLibrary>(browser, fs::path{})).accepted() &&
         browser->session() == editing, "Closing the alternate library did not restore the default");
     require(history.documentState() == saved && !history.dirty(), "Browser history dirtied the scene document");
+
+    LibraryBrowserState reopened;
+    reopened.initializeDefault(first);
+    require(!reopened.hasAlternateLibrary() && reopened.session()->library().findByIdPath("renamed"),
+        "Restart after closing the alternate catalog lost the saved default library");
 }
 
 }

@@ -26,6 +26,10 @@
 #include <stdexcept>
 #include <utility>
 
+namespace bg2e::db {
+class LibrarySnapshot;
+}
+
 namespace bg2e::db::detail {
 
 // Internal authoring checks. Runtime clients retain permissive schema loading.
@@ -105,5 +109,7 @@ inline std::shared_ptr<json::JsonNode> importNodeRecords(const json::ArrayReader
 // Internal Composer bridge. Validate the actual staged records before commit.
 BG2E_API bool saveEditableScene(scene::Node* root, draw::Engine& engine,
     const std::filesystem::path& path, SceneSaveReport& report) noexcept;
+BG2E_API bool saveEditableScene(scene::Node* root, draw::Engine& engine,
+    const std::filesystem::path& path, SceneSaveReport& report, std::shared_ptr<const LibrarySnapshot> catalog) noexcept;
 
 }

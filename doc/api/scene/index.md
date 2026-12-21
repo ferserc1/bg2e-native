@@ -80,7 +80,10 @@ concrete instance. There is no alternate native scene Drawable accessor.
 
 ComponentFactoryRegistry::registerComponent(name, defaultCreator) registers a
 CPU constructor; create(data, path) parses the schema, and the draw Engine overload
-then calls loadResources. Registered failures propagate; unknown types warn/skip.
+then calls loadResources. For SDK documents the
+[resolver overloads](../db/SceneReferences.md#source-catalog-during-deserialization)
+keep one source catalog across scene, node and component loading.
+Registered failures propagate; unknown types warn/skip.
 `serializeReferences` and engine-aware complete DB saves replace Node's old implicit
 resource-export serialize path. Component::serialize remains a graphics-free common
 attribute hook; DrawableComponent's override is reference-only.

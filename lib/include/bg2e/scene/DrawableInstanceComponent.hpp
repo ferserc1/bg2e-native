@@ -21,6 +21,12 @@
 #include <bg2e/scene/DrawableRenderComponent.hpp>
 #include <bg2e/draw/DrawableCache.hpp>
 
+#include <functional>
+
+namespace bg2e::db {
+class LibraryResolver;
+}
+
 namespace bg2e::scene {
 
 // Shared immutable geometry, independently authored appearance and transforms.
@@ -58,6 +64,10 @@ class BG2E_API DrawableInstanceComponent final : public DrawableRenderComponent 
     void setSubmeshName(const std::string& value, uint32_t index = 0);
     void setSubmeshGroupName(const std::string& value, uint32_t index = 0);
     void setSubmeshVisibility(bool value, uint32_t index = 0);
+    bool authoredRayTracingEnabled() const
+    {
+        return _tracing;
+    }
     bool rayTracingEnabled() const override;
     void setRayTracingEnabled(bool value);
 
@@ -80,6 +90,15 @@ class BG2E_API DrawableInstanceComponent final : public DrawableRenderComponent 
     std::shared_ptr<DrawableInstanceComponent> cloneForResourceReplacement(const draw::Drawable& resource) const;
     bool synchronizeResourceRevision(const draw::Drawable& expected) noexcept;
     void deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath) override;
+    void deserializeModel(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+        const db::LibraryResolver& resolver, const std::string& nodeName);
+    const std::string& libraryReference() const;
+    std::filesystem::path libraryCatalogPath() const;
+
+    // Called only for replaced sources, never for sampler edits or inherited images.
+    using PackageImage = std::function<std::filesystem::path(uint32_t submesh, uint32_t slot)>;
+    std::shared_ptr<json::JsonNode> serializeLibraryReferences(const std::filesystem::path& basePath,
+        const PackageImage& packageImage);
     std::shared_ptr<json::JsonNode> serializeReferences(const std::filesystem::path& basePath) override;
     std::shared_ptr<json::JsonNode> serialize(const std::filesystem::path& basePath) override;
     // Operation-local export view: never changes binding, materials or geometry.

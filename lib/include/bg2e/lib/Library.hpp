@@ -28,14 +28,11 @@
 #include <string_view>
 #include <vector>
 
-namespace bg2e::db {
-class LibraryEditSession;
-}
-
 namespace bg2e::lib {
 
 namespace detail {
 struct LibraryCodec;
+class DetachedNodes;
 }
 
 enum class NodeType
@@ -153,7 +150,7 @@ class BG2E_API NodeList {
 
     friend class Library;
     friend class GroupNode;
-    friend class bg2e::db::LibraryEditSession;
+    friend class detail::DetachedNodes;
 
     static void invalidateHandles(Node& node);
 
@@ -216,6 +213,10 @@ class BG2E_API Library {
     const Node* findByUuid(std::string_view uuid) const;
     Node* findByIdPath(std::string_view path);
     const Node* findByIdPath(std::string_view path) const;
+    // Counts complete matches, including hidden nodes and all node types.
+    bool hasUniqueIdPath(std::string_view path) const;
+    // Bare slash-separated IDs. Empty for foreign, invalid or ambiguous entries.
+    std::string idPath(const Node& node) const;
 
   private:
     NodeList _root;

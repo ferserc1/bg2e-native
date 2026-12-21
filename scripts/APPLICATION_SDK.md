@@ -1,5 +1,9 @@
 # Application SDK — combined development trial
 
+Follow [Build Workshop](../doc/sdk_quickstart_part_1.md) for a guided setup,
+[Launch and remove a ball](../doc/sdk_quickstart_part_2.md) for plugin development
+and [Share models and prefabs](../doc/sdk_quickstart_part_3.md) for the SDK library.
+
 Run the following commands from the engine root. Use a new project outside
 the engine tree, with an existing parent directory. Close Composer and
 Player before each build or SDK change. Each invocation builds a fresh
@@ -58,6 +62,74 @@ Run the generated `stage_scene` target after changing the configuration.
 Editing and saving a scene requires only a reload. Composer’s Simulation
 uses the current document. Player uses the saved simulation scene.
 
+## Agent guidance and local documentation
+
+Create and Update install the complete engine `doc/` tree in `sdk/doc/`
+and the same component skill under `.agents/skills/bg2e-sdk-component/`
+and `.claude/skills/bg2e-sdk-component/`. Update replaces these three
+directories, including local edits. Keep application documentation outside
+`sdk/` and custom skills in sibling directories. Client settings and other
+skills are preserved.
+
+Create provides root `AGENTS.md` and `CLAUDE.md`. Update adds either file
+only when missing, so existing instructions remain project-owned. Add
+platform leaves all guidance and documentation unchanged. These rules apply
+to the shell and PowerShell commands, including updates that keep both hosts.
+
+## Shared library migration
+
+Create copies the version 1.2 catalog, five unit primitives and the animated
+prefab from `scripts/templates/application/content/library`. The starter
+plugin registers `AxisRotateComponent` in Composer and Player. Development
+Composer edits the original and Player reads it. Both resolve a relative
+`library-location.txt` beside the executables or macOS bundles. No catalog copy belongs in `bin/`.
+Update and Add platform preserve the whole content tree, including deletions.
+
+For a project created before shared catalogs, close the hosts and back up
+the project. Follow these steps once.
+
+1. Run **Update** with the matching engine checkout. It refreshes common
+   headers, native units, SDK helpers and selected host baselines. Resolve
+   host conflicts against `sdk/baseline`. For kept hosts merge the changes
+   from a fresh generated project. Initialize `app::MainLoop` with
+   `ApplicationMode::SdkComposer` or `SdkPlayer`. Under `BG2E_PACKAGE_PLAYER`
+   use `PackagedPlayer` before calling `application::verifyPackage()`.
+2. Restore the authored catalog **and** resource directory from backup if
+   missing. Only for a deliberately empty project, create
+   `content/library/library/`, keep a `.gitkeep` there and write
+   `{"fileType":"vwgl::library","version":"1.2","root":[]}` to
+   `content/library/library.json`. Restore corrupt content separately.
+   Maintenance and startup never regenerate it.
+3. Compare the project-owned root CMakeLists with the current template.
+   Its `stage_scene` target calls `cmake/sdk/StageScene.cmake` with
+   `root=${PROJECT_SOURCE_DIR}` and `output=${PROJECT_SOURCE_DIR}/bin/${slot}`.
+   Both development hosts depend on this target. It deploys the locator
+   even without a startup configuration or with a custom scene search path.
+4. Regenerate other native units using **Add platform**. Reconfigure in
+   fresh build directories and rebuild both hosts and the plugin after ABI
+   changes. Restore whole matching units when transferring builds. Do not
+   mix old binaries with updated headers even when release numbers match.
+
+### Distribution checks
+
+The packaging scripts validate the source and staged catalogs, then run
+Player with the application plugin registered. Keep all scene folders under
+`content/scene` for shipping. Package checks follow scene links, hidden
+models, prefab sidecars, material textures and BG2 dependencies. An excluded
+required file fails validation. Code can access any registered entry, so the
+entire physical resource tree is staged subject to the normal exclusions.
+Audit opaque plugin paths and metadata separately, including absolute paths
+and dependencies with excluded extensions. Use portable relative paths.
+
+| Product | Read-only catalog location |
+| --- | --- |
+| macOS | `Contents/Resources/library/library.json` |
+| Windows and ordinary Linux | `library/library.json` beside Player |
+| Linux AppImage | `usr/bin/library/library.json` |
+
+Keep the sibling `library/` directory even for an empty catalog. Releases
+omit the development locator. See the [SDK example](../doc/api/db/Library.md#external-sdk-example).
+
 ## Node references
 
 Opening a document restores its saved node IDs. When upgrading an older
@@ -72,7 +144,7 @@ See the [Composer example](../doc/apps/draw_composer.md#node-ids-and-imported-re
 1. After Create, open the destination in CLion or Visual Studio Code. Follow
    the generated README to build both hosts. CLion with Xcode only needs
    VULKAN_SDK. Native presets are optional. Check
-   the empty plugin loads. Composer should open the starter document and
+   the example plugin loads. Composer should open the starter document and
    Player should simulate it. Save an edit, restart Player and verify it.
 2. Before Update, add a file under shared/ and keep the scene. Update should
    preserve both. It refreshes common SDK files and both hosts by default.

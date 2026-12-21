@@ -17,6 +17,7 @@ Returned paths do not generally imply that a file or directory exists.
 | `settingsPath()` | Application settings location; requires an active `app::MainLoop` for its application ID. |
 | `homePath()` | Current user's home directory. |
 | [`documentsPath()`](#documentspath) | Current user's Documents location, falling back to `homePath()` if lookup fails. |
+| [`defaultLibraryPath()`](#defaultlibrarypath) | Absolute path to the active host’s default catalog JSON file. |
 
 Linux executable discovery resolves `/proc/self/exe`; Windows uses
 `GetModuleFileNameW`. Discovery failures throw. Linux settings use
@@ -85,6 +86,24 @@ or returns an empty result, the method returns `homePath()`.
 | macOS | Foundation resolves `NSDocumentDirectory` in the user domain. |
 
 The method does not create directories or check write access.
+
+## defaultLibraryPath
+
+```cpp
+static std::filesystem::path defaultLibraryPath();
+```
+
+Returns an absolute path without creating files or changing the active catalog.
+With no main loop or in standalone mode, the path is
+`documentsPath()/bg2e Composer/libraries/default.json`. Standalone Composer
+handles first use and switching between catalogs.
+
+Development SDK hosts resolve `library-location.txt` beside the executable
+(beside the app bundle on macOS) to the original `content/library/library.json`.
+Packaged Player uses `Contents/Resources/library/library.json` in the macOS
+bundle or `library/library.json` beside the executable on Linux and Windows.
+SDK startup fixes the path for the lifetime of the loop, independently of
+the working directory and scene configuration.
 
 ## See also
 

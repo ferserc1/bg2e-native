@@ -20,6 +20,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <memory>
+
+namespace bg2e::db {
+class LibrarySnapshot;
+}
 
 namespace bg2e_composer {
 
@@ -41,6 +46,8 @@ struct ImportRequest {
     float unitsScale = 1.0f;        // meters per source unit
     ImportCoordinateSystem coordinateSystem = ImportCoordinateSystem::YUp;
     bool fromLibrary = false;
+    std::shared_ptr<const bg2e::db::LibrarySnapshot> catalog;
+    std::string modelId;
 };
 
 }

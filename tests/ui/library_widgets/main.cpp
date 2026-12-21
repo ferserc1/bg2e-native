@@ -51,6 +51,17 @@ void testNavigationAndSelection()
     material.setId("chair");
     material.setUuid("duplicate");
 
+    require(library->idPath(hiddenModel).empty(), "Missing ancestor ID yielded a partial path");
+    nested->setId("parts");
+    require(library->idPath(hiddenModel) == "parts/chair" && library->idPath(*nested) == "parts",
+        "Hidden entry lost its full ID path");
+    require(library->idPath(model).empty() && library->idPath(material).empty(),
+        "Ambiguous entry was copyable");
+    require(lib::Library{}.idPath(hiddenModel).empty(), "Foreign entry acquired a path");
+    nested->setId("invalid/group");
+    require(library->idPath(hiddenModel).empty(), "Slash in a group ID became a path separator");
+    nested->setId("");
+
     ui::LibraryBrowser browser;
     browser.setLibrary(library);
     require(browser.visibleNodes() == std::vector<const lib::Node*>{&model, &material},

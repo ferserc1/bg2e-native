@@ -48,7 +48,15 @@ Use **Create Node** to add a physics domain, a first-person player with its own 
 
 **Simulation** runs a disposable copy. Use **Window > Workspace > Simulation** to enter and **Escape** to stop. **Simulation > Release Cursor** (Option+Escape on macOS, Alt+Escape elsewhere) temporarily releases an existing capture. Click the viewport to resume it. See the [drop test, first-person controls and workshop fixture](composer/simulation.md). Configure [collider outlines](../api/ui/Settings_Windows.md#collider-outlines) in **Window > Settings > User Interface**. They disappear during playback.
 
-Composer opens `<documents>/bg2e Composer/libraries/default.json` at startup.
+### Choose the correct library workflow
+
+**SDK Composer** opens the application's fixed catalog. Development Player
+reads the same `content/library/library.json`. Catalog switching is unavailable.
+Insert a BG2 to get a linked instance, or insert a prefab to expand its tree
+with independent placements. See [SDK quickstart, part 3](../sdk_quickstart_part_3.md)
+for the starter models and animated prefab.
+
+**Standalone Composer** opens `<documents>/bg2e Composer/libraries/default.json` at startup.
 It resolves `<documents>` through `PlatformTools::documentsPath()`, which falls
 back to the user's home directory if the lookup fails. On first use, Composer
 creates an empty catalog with a sibling `default/` resource directory.
@@ -58,18 +66,23 @@ automatically.
 Scene and Library share the active catalog, including edits made in Library.
 The **Library** panel in Scene and the **Library Catalog** panel in Library
 show the active catalog's full path in their title bars.
-In the Library workspace, **File > Close Library** returns to the default catalog.
+In standalone Library, **File > Close Library** returns to the default catalog.
 
 In **Scene**, use **Window > Library Panel** to show the catalog below the
-viewport. Open catalogs, insert models, and apply material modifiers to selected
+viewport. You can insert models and apply material modifiers to selected
 submeshes from this panel. These actions appear in the scene's undo and redo
 history. The browser keeps its controls in a single fixed row and scrolls the
 catalog beneath them. Materials appear in a grid that adapts to the panel width,
 with square icon boxes of at least 64 pixels. Catalog icons support PNG and JPEG.
 Volume keeps its own tools in the viewport.
 
+In either mode, right-click an entry in the Scene browser and select
+**Copy Library Path**. In the Library workspace use **Copy** beside the
+saved path under **Identity**. The [Click Launcher tutorial](../sdk_quickstart_part_3.md#6-fire-a-library-sphere-on-each-click)
+uses this ID path to launch independent projectiles in an SDK application.
+
 Use **Window > Workspace > Library** to edit a catalog while keeping the current
-scene. Open the catalog from **File > Open Library…**. The catalog is below the
+scene. Standalone users can switch catalogs with **File > Open Library…**. The catalog is below the
 viewport, common properties are on the left, and the modifier editor appears on
 the right when a material is selected. Its properties follow the same order and
 grouping as the Scene material editor. Check a property to include it in the
@@ -82,11 +95,14 @@ and Composer adds JSON escapes when saving.
 material of an instance. The Library material editor omits the AO texture and
 its UV, scale, and channel settings, which belong to the mesh. This also applies
 when capturing a material from Scene. In the catalog's **Edit** menu,
-**Add From Scene** exports the selected
-drawable owner as a BG2 model. For an instance, select its source drawable.
-**Import BG2** accepts multiple files.
+**Add From Scene** in standalone or **Add From Scene > As Model** in the
+SDK exports a selected drawable owner. **Import BG2** accepts multiple files.
+SDK Composer also offers **Import Prefab** for external scene documents and
+**Add From Scene > As Prefab** for a selected branch, including linked
+instances without an owner node. Catalog edits persist separately from
+the open scene.
 
-Use **Window > Library Resources Manager** to review missing and unused files,
+Use **Window > Library Resources** to review missing and unused files,
 recover BG2 entries, or confirm deletion of selected files. Catalog edits take
 effect immediately after confirmation. The Library workspace has no undo or
 redo actions. **Window > Workspace > Scene** returns to the preserved scene
@@ -207,7 +223,7 @@ Save/Save As embeds editable text/material data and packages fonts, notices and
 other material images. Text produces neither a BG2 nor generated albedo PNG;
 ordinary model nodes still legitimately produce BG2 resources. Required external
 copy/serialization failure refuses publication instead of reporting an incomplete
-save. The destination reopens independently of original source paths. See
+save. Published text resources reopen independently of the source font paths. Linked SDK models still require their catalog. See
 [resource IO](../api/db/DrawResourceIO.md#editable-text-and-font-assets),
 [API](../api/scene/TextComponent.md) and the separate [programming tutorial](../tutorials/text/README.md).
 
@@ -248,7 +264,7 @@ Unregistered/untyped or malformed component entries warn and are skipped; subseq
 recoverable drawable resource failures, retains their references and reports an
 aggregate warning; unrelated component errors retain their existing contracts. Typed save omits skipped representations; [raw JSON IO](../api/db/SceneReferences.md) preserves them.
 
-File > Open selects the containing `Name` folder. Save/Save As uses the `Name/Name.json` layout and [complete resource IO](../api/db/DrawResourceIO.md), copying assigned image sources once per filename and exporting assigned GPU-only 2D images as PNG/HDR mip zero. Runtime placeholders are not saved; authored mip chains are not exported. Keep the document and resources together. Reference-only save does not export pixels. Export Selected Model(s) writes directly selected models and joints without descendants or node placement; each item commits separately, so earlier exports survive a later failure.
+File > Open selects the containing `Name` folder. Save/Save As uses the `Name/Name.json` layout and [complete resource IO](../api/db/DrawResourceIO.md), copying private image sources once per canonical path and exporting assigned GPU-only 2D images as PNG/HDR mip zero. Runtime placeholders are not saved; authored mip chains are not exported. Keep the document and resources together. Reference-only save does not export pixels. Export Selected Model(s) writes directly selected models and joints without descendants or node placement; each item commits separately, so earlier exports survive a later failure.
 
 ## Integrated scene baking
 

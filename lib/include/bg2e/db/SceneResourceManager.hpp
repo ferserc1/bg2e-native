@@ -68,6 +68,9 @@ struct SceneResourceAnalysis {
     // Snapshot of local files and all dependencies, including missing ones.
     std::map<std::filesystem::path, SceneResourceFile> snapshot;
     std::vector<std::filesystem::path> symbolicLinks;
+    std::vector<std::filesystem::path> libraryResources;
+    // Unresolved links and incomplete SDK dependency scans cannot be overridden.
+    bool cleanupBlocked = false;
 };
 
 class SceneResourceManager;

@@ -19,6 +19,8 @@
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/app/MainLoop.hpp>
 
+#include "DefaultLibraryPath.hpp"
+
 #include <string>
 #include <filesystem>
 #include <iostream>
@@ -263,6 +265,33 @@ std::filesystem::path bg2e::base::PlatformTools::documentsPath()
 }
 
 #endif
+
+std::filesystem::path bg2e::base::PlatformTools::defaultLibraryPath()
+{
+    const auto* loop = app::MainLoop::current();
+    if (!loop || loop->mode() == app::ApplicationMode::Standalone)
+    {
+        return detail::standaloneLibraryPath(documentsPath());
+    }
+    if (!loop->sdkLibraryPath().empty())
+    {
+        return loop->sdkLibraryPath();
+    }
+    const auto host = applicationPath();
+    if (loop->mode() == app::ApplicationMode::PackagedPlayer)
+    {
+#ifdef BG2E_IS_MAC
+        return host / "Contents" / "Resources" / "library" / "library.json";
+#else
+        return host / "library" / "library.json";
+#endif
+    }
+#ifdef BG2E_IS_MAC
+    return detail::developmentLibraryPath(host.parent_path());
+#else
+    return detail::developmentLibraryPath(host);
+#endif
+}
 
 #ifndef BG2E_IS_MAC
 

@@ -107,6 +107,7 @@ class BG2E_API LibraryEditor {
     LibraryBrowser& browser();
     LibraryMaterialEditor& materialEditor();
     void onAddFromScene(std::function<void()> callback);
+    void onAddPrefabFromScene(std::function<void(std::optional<lib::NodeHandle>)> callback);
     using CaptureOperation = std::function<void(draw::Renderer&, manipulation::SelectionManager*, scene::CameraComponent*)>;
     using CaptureContext = std::function<void(CaptureOperation, std::function<void()>)>;
     // The host schedules operations at the synchronized renderer update boundary.

@@ -27,6 +27,7 @@
 #include <bg2e/ui/Loader.hpp>
 #include <bg2e/base/Timeout.hpp>
 
+#include <filesystem>
 #include <functional>
 #include <cstdint>
 #include <memory>
@@ -40,8 +41,21 @@
 
 #include <bg2e/math/glm.hpp>
 
+namespace bg2e::db {
+class LibraryEditSession;
+class LibrarySnapshot;
+}
+
 namespace bg2e {
 namespace app {
+
+enum class ApplicationMode
+{
+    Standalone,
+    SdkComposer,
+    SdkPlayer,
+    PackagedPlayer
+};
 
 namespace detail {
 class GraphicsExecution;
@@ -140,7 +154,18 @@ class BG2E_API MainLoop {
   public:
     MainLoop(const std::string& appId);
     MainLoop(std::string&& appId);
+    MainLoop(std::string appId, ApplicationMode mode);
     ~MainLoop();
+
+    ApplicationMode mode() const { return _mode; }
+
+    const std::filesystem::path& sdkLibraryPath() const { return _sdkLibraryPath; }
+
+    // SDK readers retain a snapshot for a job and compare it again on the owning thread.
+    std::shared_ptr<const db::LibrarySnapshot> librarySnapshot() const;
+
+    // Owning thread only. Only the SDK Composer has an application edit session.
+    std::shared_ptr<db::LibraryEditSession> libraryEditor() const { return _libraryEditor; }
 
     inline const std::string& appId() const
     {
@@ -290,6 +315,13 @@ class BG2E_API MainLoop {
 
     std::string _appId;
 
+  private:
+    const ApplicationMode _mode = ApplicationMode::Standalone;
+    std::filesystem::path _sdkLibraryPath;
+    std::shared_ptr<const db::LibrarySnapshot> _playerLibrary;
+    std::shared_ptr<db::LibraryEditSession> _libraryEditor;
+
+  protected:
     static MainLoop* _mainLoopInstance;
 
     std::unique_ptr<detail::GraphicsExecution> _execution;

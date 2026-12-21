@@ -17,6 +17,7 @@
  */
 
 #include "ActionRegistry.hpp"
+#include "../command/library/OpenLibrary.hpp"
 #include "../EditorUi.hpp"
 #include "../AppDelegate.hpp"
 #include "../workspaces/scene/SceneWorkspace.hpp"
@@ -175,49 +176,52 @@ void ActionRegistry::registerFile()
         }
     }, MenuSeparator::AfterAction);
 
-    _workspaces.registerActions({
-        {
-            .id = "library.open",
-            .menuLabel = "Open Library...",
-            .toolLabel = "Open Library",
-            .tooltip = "Choose a library file to browse and edit.",
-            .execute = [weakLibrary]
+    if (command::library::LibraryBrowserState::canSwitch())
+    {
+        _workspaces.registerActions({
             {
-                if (const auto library = weakLibrary.lock())
+                .id = "library.open",
+                .menuLabel = "Open Library...",
+                .toolLabel = "Open Library",
+                .tooltip = "Choose a library file to browse and edit.",
+                .execute = [weakLibrary]
                 {
-                    library->chooseLibrary();
-                }
-            },
-            .enabled = [weakLibrary]
-            {
-                const auto library = weakLibrary.lock();
-                return library && library->available();
-            },
-            .shortcut = {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyO},
-            .path = "File",
-            .workspaceMask = workspaces::LibrarySlot
-        },
-        {
-            .id = "library.close",
-            .menuLabel = "Close Library",
-            .toolLabel = "Close Library",
-            .tooltip = "Close the current library and clear its catalog from the workspace.",
-            .execute = [weakLibrary]
-            {
-                if (const auto library = weakLibrary.lock())
+                    if (const auto library = weakLibrary.lock())
+                    {
+                        library->chooseLibrary();
+                    }
+                },
+                .enabled = [weakLibrary]
                 {
-                    library->closeLibrary();
-                }
+                    const auto library = weakLibrary.lock();
+                    return library && library->available();
+                },
+                .shortcut = {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyO},
+                .path = "File",
+                .workspaceMask = workspaces::LibrarySlot
             },
-            .enabled = [weakLibrary]
             {
-                const auto library = weakLibrary.lock();
-                return library && library->canCloseLibrary();
-            },
-            .path = "File",
-            .workspaceMask = workspaces::LibrarySlot
-        }
-    }, MenuSeparator::AfterAction);
+                .id = "library.close",
+                .menuLabel = "Close Library",
+                .toolLabel = "Close Library",
+                .tooltip = "Close the current library and clear its catalog from the workspace.",
+                .execute = [weakLibrary]
+                {
+                    if (const auto library = weakLibrary.lock())
+                    {
+                        library->closeLibrary();
+                    }
+                },
+                .enabled = [weakLibrary]
+                {
+                    const auto library = weakLibrary.lock();
+                    return library && library->canCloseLibrary();
+                },
+                .path = "File",
+                .workspaceMask = workspaces::LibrarySlot
+            }
+        }, MenuSeparator::AfterAction);
+    }
 
     _workspaces.registerActions({
         {

@@ -55,9 +55,9 @@ struct LibraryResourcesDialog::Impl {
     void refresh()
     {
         const auto path = session->path();
-        scan = std::async(std::launch::async, [path]
+        scan = std::async(std::launch::async, [path, shared = bool(session->snapshot())]
         {
-            return db::LibraryResourceManager::analyze(path);
+            return shared ? db::LibraryResourceManager::analyzeShared(path) : db::LibraryResourceManager::analyze(path);
         });
         analysis.reset();
         selected.clear();
@@ -69,7 +69,18 @@ struct LibraryResourcesDialog::Impl {
         std::optional<std::filesystem::path> recover;
         if (ImGui::BeginChild("##resources", {0, -ImGui::GetFrameHeightWithSpacing()}, ImGuiChildFlags_Borders))
         {
-            if (ImGui::CollapsingHeader("Unused files", ImGuiTreeNodeFlags_DefaultOpen))
+            if (analysis->sharedCatalog)
+            {
+                ImGui::TextWrapped("Plugins can look up IDs dynamically. Entries without known callers stay registered.");
+                if (ImGui::CollapsingHeader("Entries without known scene or prefab callers"))
+                {
+                    for (const auto& id : analysis->entriesWithoutKnownCallers)
+                    {
+                        ImGui::TextUnformatted(id.c_str());
+                    }
+                }
+            }
+            if (!analysis->cleanupBlocked && ImGui::CollapsingHeader("Unused physical files", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 if (analysis->unusedFiles.empty())
                 {

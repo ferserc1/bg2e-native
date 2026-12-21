@@ -57,6 +57,8 @@ class BG2E_API Scene {
         SceneLoadProgress* progress = nullptr);
     static std::shared_ptr<Scene> deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
         draw::Engine& engine, SceneLoadProgress* progress = nullptr);
+    static std::shared_ptr<Scene> deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+        const db::LibraryResolver& resolver, SceneLoadProgress* progress = nullptr);
 
     void setSceneRoot(std::shared_ptr<Node> scene);
     void setMainCamera(CameraComponent* camera);

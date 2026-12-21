@@ -88,8 +88,22 @@ void SceneResourcesWindow::drawContents()
                 ImGui::TextWrapped("%s", warning.c_str());
             }
         }
-        ImGui::Checkbox("Ignore dependency warnings and allow cleanup", &_ignoreWarnings);
-        ImGui::TextWrapped("Ignoring warnings can delete resources whose dependencies could not be identified.");
+        if (analysis->cleanupBlocked)
+        {
+            ImGui::TextWrapped("Dependency inspection is incomplete. Resolve warnings before cleanup.");
+        }
+        else
+        {
+            ImGui::Checkbox("Ignore dependency warnings and allow cleanup", &_ignoreWarnings);
+            ImGui::TextWrapped("Ignoring warnings can delete resources whose dependencies could not be identified.");
+        }
+    }
+    if (!analysis->libraryResources.empty() && ImGui::CollapsingHeader("Library resources (never deleted)"))
+    {
+        for (const auto& path : analysis->libraryResources)
+        {
+            ImGui::TextWrapped("%s", path.string().c_str());
+        }
     }
     if (!analysis->externalResources.empty() && ImGui::CollapsingHeader("External resources (never deleted)"))
     {
@@ -98,7 +112,7 @@ void SceneResourcesWindow::drawContents()
             ImGui::TextWrapped("%s", path.string().c_str());
         }
     }
-    ImGui::BeginDisabled(!available || !_cleanup || analysis->unusedFiles.empty() ||
+    ImGui::BeginDisabled(!available || !_cleanup || analysis->cleanupBlocked || analysis->unusedFiles.empty() ||
         (!analysis->warnings.empty() && !_ignoreWarnings));
     const bool remove = ImGui::Button("Delete unused files...");
     ImGui::EndDisabled();

@@ -78,4 +78,4 @@ for binary in "$bin/$app" "$bin/plugins/$plugin"; do
     printf '%s\n' "$report"
 done
 # Simulate immutable resources during the two package checks.
-chmod -R a-w -- "$tree/usr/scene" "$bin/assets" "$bin/shaders" "$bin/plugins"
+chmod -R a-w -- "$bin/library" "$tree/usr/scene" "$bin/assets" "$bin/shaders" "$bin/plugins"

@@ -25,6 +25,7 @@ template <typename T>
 Result registerEditableComponent(reflection::TypeInfo metadata);
 
 Result registerReflection(reflection::TypeInfo metadata);
+Result declareNoFileDependencies(const std::string& type);
 
 template <typename Base, typename Derived>
 Result registerSubtype(std::string base, std::string key,
@@ -33,6 +34,18 @@ Result registerSubtype(std::string base, std::string key,
 Result onStop(std::function<void()> callback);
 ModuleHandle module() const;
 ```
+
+## Components without file references
+
+After successfully registering a component, call
+`registrar.declareNoFileDependencies(T::staticTypeName())` only if **all**
+supported serialized forms of that component are free of file references.
+The [Axis Rotate example](../../../scripts/templates/application/plugin/src/AxisRotateComponent.cpp)
+stores an enum and three numbers. This declaration lets scene and prefab
+inspection account for the component without invoking plugin code.
+It requires a factory owned by the registering module and expires when the
+module stops. Omit it for components that can reference files. An incorrect
+declaration can make cleanup classify files in use as unused.
 
 ## Register a component and its reflection together
 

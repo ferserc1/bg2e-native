@@ -18,6 +18,7 @@
 
 #include "OpenLibrary.hpp"
 
+#include <bg2e/app/MainLoop.hpp>
 #include <bg2e/db/file.hpp>
 #include <bg2e/utils/utils.hpp>
 
@@ -73,16 +74,35 @@ void createDefaultLibrary(const fs::path& file)
 
 }
 
+bool LibraryBrowserState::canSwitch()
+{
+    const auto* loop = app::MainLoop::current();
+    return !loop || loop->mode() == app::ApplicationMode::Standalone;
+}
+
 void LibraryBrowserState::initializeDefault(const fs::path& path)
 {
     if (_default)
     {
         return;
     }
-    createDefaultLibrary(path);
-    auto catalog = load(path);
-    fs::create_directories(path.parent_path() / path.stem());
-    _default = std::move(catalog);
+    const auto* loop = app::MainLoop::current();
+    if (loop && loop->mode() != app::ApplicationMode::Standalone)
+    {
+        auto session = loop->libraryEditor();
+        if (!session || session->path() != path)
+        {
+            throw std::logic_error("Expected the SDK Composer project library");
+        }
+        _default = std::make_shared<Catalog>(Catalog{std::move(session)});
+    }
+    else
+    {
+        createDefaultLibrary(path);
+        auto catalog = load(path);
+        fs::create_directories(path.parent_path() / path.stem());
+        _default = std::move(catalog);
+    }
     if (!_catalog)
     {
         show(_default, nullptr);
@@ -145,6 +165,10 @@ OpenLibrary::OpenLibrary(const std::shared_ptr<LibraryBrowserState>& state, cons
     {
         throw std::invalid_argument("Open Library requires a browser");
     }
+    if (!LibraryBrowserState::canSwitch())
+    {
+        throw std::logic_error("SDK Composer uses the fixed project library");
+    }
     _before.catalog = state->_catalog;
     _after.catalog = path.empty() ? state->_default : state->load(path);
 }
@@ -157,7 +181,7 @@ const app::CommandInfo& OpenLibrary::info() const noexcept
 app::CommandResult OpenLibrary::exchange(View& from, const View& to) noexcept
 {
     auto state = _state.lock();
-    if (!state || state->_catalog != from.catalog)
+    if (!LibraryBrowserState::canSwitch() || !state || state->_catalog != from.catalog)
     {
         return {app::CommandStatus::Rejected, "The library browser was replaced"};
     }

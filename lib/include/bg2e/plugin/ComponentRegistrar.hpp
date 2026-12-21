@@ -67,6 +67,10 @@ public:
         }, std::move(metadata), &typeid(T));
     }
 
+    // Opt in only for a registered component whose serialized data never references files.
+    // The declaration expires with this plugin session.
+    Result declareNoFileDependencies(const std::string& type);
+
     Result registerReflection(reflection::TypeInfo metadata);
 
     template <typename Base, typename Derived>

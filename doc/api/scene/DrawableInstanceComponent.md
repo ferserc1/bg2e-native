@@ -38,6 +38,27 @@ Identity-validated material commands that update both CPU/native state call
 `acknowledgeMaterialEdit(index)` so future preparation retains native identities.
 Standalone users must preserve the same synchronization and lifetime rules.
 
+## Linked instances
+
+`deserializeModel(data, basePath, resolver, nodeName)` reads a placement
+using the [source catalog](../db/SceneReferences.md#source-catalog-during-deserialization).
+`libraryReference()` exposes the complete authored link, for example
+`@library/primitives/cube`. `libraryCatalogPath()` identifies the source
+catalog and `resourcePath()` identifies the resolved model. A failed
+lookup can retain the logical token and pending overlay for retry.
+`authoredRayTracingEnabled()` returns the instance setting even when
+`rayTracingEnabled()` is false for the available geometry or device.
+
+`serializeLibraryReferences(basePath, packageImage)` returns a JSON node
+with differences against the original submeshes. It requires a linked
+instance with a valid handle and matching geometry revision. The
+`PackageImage` callback accepts `uint32_t submesh, uint32_t slot` and
+returns the published filesystem path for a replacement image.
+An empty returned path is an error. Pass an empty callback to serialize
+existing references without packaging. Inherited images need no copy.
+For normal saves let the [scene writer](../db/DrawResourceIO.md) coordinate
+publication, including mixed private and linked uses of the same geometry.
+
 ## Geometry builder publication
 
 Publishing through [GeometryBuilderComponent](GeometryBuilderComponent.md)
@@ -53,12 +74,12 @@ cannot remove a drawable still referenced by instances.
 For the complete JSON schema and SDK import rules, see the
 [drawable scene format](../db/DrawableSceneFormat.md).
 
-Reference JSON stores `path`, `rayTracingEnabled` and ordered
+Ordinary unlinked reference JSON stores `path`, `rayTracingEnabled` and ordered
 `submeshes` objects containing `material`, `transform`, `name`, `groupName` and
 `visible`. Material fields use conventional PBR texture/sampling/indirect metadata.
 Missing/excess properties recover against originals; unresolved references remain
 recoverable. Complete scene export packages independent images and coordinates
-one model export per identity. Reference-only IO exports no pixels.
+one model export per privately used identity. Reference-only IO exports no pixels.
 
 Composer creation from an owner copies its current live appearance, including
 unsaved materials/lightmaps and submesh properties, into a detached candidate.

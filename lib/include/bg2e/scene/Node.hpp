@@ -39,6 +39,10 @@
 #include <bg2e/scene/EnvironmentComponent.hpp>
 #include <bg2e/scene/LightComponent.hpp>
 
+namespace bg2e::db {
+class LibraryResolver;
+}
+
 namespace bg2e {
 
 namespace scene {
@@ -120,6 +124,13 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     // Queue a fully prepared detached subtree at the next main-loop safe update.
     void spawn(std::shared_ptr<Node> child);
     void spawn(std::shared_ptr<Node> child, std::function<void(Node*)> callback);
+
+    // SDK only. Request a BG2 or prefab by bare catalog ID path. Prepare runs
+    // on the detached, realized node at a safe update, before physics attachment.
+    // True means requested. Only the optional completion confirms attachment.
+    bool spawnFromLibrary(const std::string& idPath, std::function<void(Node&)> prepare = {},
+        std::function<void(Node*)> onSpawned = {});
+
     void despawn();
     void despawn(std::function<void(Node*)> callback);
 
@@ -313,6 +324,11 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
 
     void deserializeTree(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
         SceneLoadProgress* progress, std::unordered_map<std::string, Node*>& references);
+    void deserializeTree(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
+        SceneLoadProgress* progress, std::unordered_map<std::string, Node*>& references,
+        const db::LibraryResolver& resolver);
+
+    void queueSpawn(std::function<std::shared_ptr<Node>(Node&)> create, std::function<void(Node*)> callback);
 
     void addComponentImpl(std::shared_ptr<Component> comp, bool restoring);
 };

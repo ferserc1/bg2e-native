@@ -1,6 +1,6 @@
 # Application SDK quickstart, part 1 — Build Workshop
 
-Build **Workshop**, a small C++20 application in which walking into a zone switches on a lamp. You will create an independent project, use Composer to edit a scene, run it in Player and add two behaviors to its shared plugin. After wiring the lamp, animate a sign in the same scene and preview it in Composer. Sections 8–10 cover optional platform, maintenance and packaging tasks.
+Build **Workshop**, a small C++20 application in which walking into a zone switches on a lamp. You will create an independent project, use Composer to edit a scene, run it in Player and add a light trigger to its shared plugin. After wiring the lamp, use the built-in Axis Rotate example to animate a sign during simulation. Sections 8–10 cover optional platform, maintenance and packaging tasks.
 
 This guide uses **CLion**. You can also use **Visual Studio Code with CMake Tools** or another CMake IDE. The generated presets, targets and source files are the same. Each IDE step has a terminal equivalent. CMake configures, builds and stages files. For editing, debugging and running the result, the terminal instructions also use a text editor, debugger or the executable itself.
 
@@ -118,7 +118,9 @@ cmake --list-presets
 | Path | Contents and ownership |
 |---|---|
 | `application.json` | Product name, display title, ID, version and icon basename. Keep the product ID stable. The generated module ID is `org.example.workshop.plugin`. |
-| `plugin/src/ApplicationPlugin.cpp` | Plugin entry point. The initial empty component registration is valid. |
+| `plugin/src/ApplicationPlugin.cpp` | Plugin entry point. The starter plugin registers Axis Rotate. |
+| `plugin/src/AxisRotateComponent.hpp` and `.cpp` | Editable animation example used in section 7. |
+| `content/library/` | Shared `library.json` and its sibling `library/` resource directory. Create supplies five models and the Axis rotation demo prefab. Keep both paths even for an empty catalog. |
 | `content/scene/` | Startup configuration and editable starter scene. Only Create seeds these files. |
 | `content/assets/`, `content/shaders/` | Application assets and compiled shaders. |
 | `shared/`, `editor/` | Interfaces shared by Composer and the module, and Composer-only tools, respectively. |
@@ -197,6 +199,17 @@ open bin/macos_arm64_Debug/Workshop.app
 ```
 
 **Checkpoint.** Composer opens the starter using the editor camera. Player starts in first person. The red cube should fall onto the floor. If either host reports a missing application plugin, close both and build `deploy_plugins` before trying again.
+
+The Library workspace opens Workshop's own catalog. Both development hosts
+read `library-location.txt` in the deployment directory. This points to
+`content/library/library.json` even with a custom scene search path or no
+startup configuration. Composer writes changes there. Rebuild `stage_scene`
+after moving Workshop.
+
+Try **Axis rotation demo** from the Library panel in a scratch scene.
+Expand Cube and inspect the three **Axis Rotate** components. Start
+simulation to see the motion. The example uses the plugin included with
+Create. Section 7 explains this same component and uses it on a sign. See the [starter walkthrough](../scripts/templates/application/README.md#try-the-starter-assets).
 
 ## 4. Choose the startup scene
 
@@ -421,7 +434,11 @@ void registerLightTrigger(bg2e::plugin::ComponentRegistrar& registrar)
     type.property("target", &LightTrigger::target, &LightTrigger::setTarget);
     type.property("active", &LightTrigger::active, &LightTrigger::setActive);
     type.property("intensity", &LightTrigger::intensity, &LightTrigger::setIntensity);
-    registrar.registerEditableComponent<LightTrigger>(type.build());
+    if (registrar.registerEditableComponent<LightTrigger>(type.build()) ==
+        bg2e::plugin::ComponentRegistrar::Result::Registered)
+    {
+        registrar.declareNoFileDependencies(LightTrigger::staticTypeName());
+    }
 }
 
 }
@@ -441,17 +458,23 @@ Add this include with the other includes, outside the anonymous namespace:
 #include <LightTrigger.hpp>
 ```
 
-Replace the empty `registerComponents` implementation inside `ApplicationPlugin` with:
+Keep the starter registration and add the Light Trigger registration inside `ApplicationPlugin`.
 
 ```cpp
     void registerComponents(bg2e::plugin::ComponentRegistrar& registrar,
         const bg2e::plugin::PluginLoadContext&) override
     {
+        application::registerAxisRotate(registrar);
         workshop::registerLightTrigger(registrar);
     }
 ```
 
 Keep the existing `info()`, plugin ID and `BG2E_DEFINE_PLUGIN(ApplicationPlugin)`. The registration helper supplies a factory and reflection metadata through `registerEditableComponent`. This lets Composer add, remove and edit the component with undo support. You do not need an editor extension for these properties. See [editing application components](api/scene/ComponentEditing.md).
+
+The target is a node UUID. The other settings are a flag and a number.
+Like Axis Rotate, Light Trigger can [declare that it has no file dependencies](api/plugin/ComponentRegistrar.md#components-without-file-references)
+after successful registration. This lets resource review inspect a scene
+containing the component. Revisit that declaration if the schema ever gains file paths.
 
 ### Reload and deploy
 
@@ -529,402 +552,69 @@ Close the affected processes first. In CLion select each listed build target in 
 
 ## 7. Animate a Workshop sign
 
-Open the same Workshop project. The next component rotates a sign about X, Y or Z and moves its center back and forth along the same axis. Attach it directly to the sign. Its only dependency is the Transform on that node, so there is no target UUID to copy.
+Workshop already has the component you need. Open the following files in
+`plugin/src` beside Light Trigger. You can follow this section without
+editing C++ or rebuilding the plugin.
 
-With the defaults, the sign makes one full revolution in four seconds and one complete oscillation per second. Its center moves half a scene unit to either side of the starting position. You will expose the axis as an enum selector, the three numeric settings with their units, and a **Preview** checkbox for editing.
+### Follow the code from registration to playback
 
-### Declare the component in `plugin/src/AxisMotion.hpp`
+1. In [ApplicationPlugin.cpp](../scripts/templates/application/plugin/src/ApplicationPlugin.cpp),
+   find `application::registerAxisRotate(registrar)`. Both hosts load this
+   plugin before reading the scene. The helper registers one factory and
+   the metadata Composer uses to build the inspector.
+2. In [AxisRotateComponent.hpp](../scripts/templates/application/plugin/src/AxisRotateComponent.hpp),
+   look for `BG2E_COMPONENT_TYPE_NAME("AxisRotateComponent")`. That string
+   identifies the saved component. **Axis Rotate** is its display name.
+   The `Axis` enum gives X, Y and Z stable values 0, 1 and 2.
+3. In [AxisRotateComponent.cpp](../scripts/templates/application/plugin/src/AxisRotateComponent.cpp),
+   read `registerAxisRotate` from the bottom of the file. Each
+   `type.property` pairs a getter with a setter. Three `enumValue` calls
+   turn the axis into a selector. The other properties expose numbers.
+   Compare the inspector labels with the keys in `serialize`.
 
-Close Composer and Player. Create `AxisMotion.hpp` and `AxisMotion.cpp` beside the Light Trigger files in `plugin/src`. Start each file with the same project license header. The header declares the component and the registration function that the plugin entry point calls.
-
-```cpp
-#pragma once
-
-#include <bg2e/math/glm.hpp>
-#include <bg2e/plugin/ComponentRegistrar.hpp>
-#include <bg2e/scene/Component.hpp>
-#include <filesystem>
-#include <memory>
-#include <vector>
-
-namespace workshop {
-
-class AxisMotion final : public bg2e::scene::Component {
-  public:
-    BG2E_COMPONENT_TYPE_NAME("workshop.AxisMotion")
-
-    enum class Axis { X = 0, Y = 1, Z = 2 };
-
-    Axis axis() const;
-    void setAxis(Axis value);
-    float angularSpeed() const;
-    void setAngularSpeed(float value);
-    float frequency() const;
-    void setFrequency(float value);
-    float amplitude() const;
-    void setAmplitude(float value);
-    bool preview() const;
-    void setPreview(bool value);
-
-    std::shared_ptr<Component> clone() const override;
-    std::shared_ptr<bg2e::json::JsonNode> serialize(
-        const std::filesystem::path& path) override;
-    std::shared_ptr<bg2e::json::JsonNode> serializeReferences(
-        const std::filesystem::path& path) override;
-    void deserialize(std::shared_ptr<bg2e::json::JsonNode> data,
-        const std::filesystem::path&) override;
-    void collectDependencyIssues(
-        const bg2e::scene::ComponentValidationContext& context,
-        std::vector<bg2e::scene::ComponentIssue>& issues) const override;
-    void update(float delta) override;
-
-    void simulationStarted() override;
-    void simulationUpdate(float delta) override;
-    void simulationStopped() noexcept override;
-
-  protected:
-    void willRemoveFromNode(bg2e::scene::Node*) override;
-
-  private:
-    Axis _axis = Axis::Y;
-    float _angularSpeed = 90.0f;
-    float _frequency = 1.0f;
-    float _amplitude = 0.5f;
-    bool _preview = false;
-
-    std::weak_ptr<Component> _target;
-    glm::mat4 _base{1.0f};
-    float _angle = 0.0f;
-    float _phase = 0.0f;
-
-    void restore() noexcept;
-    void advance(float delta);
-};
-
-void registerAxisMotion(bg2e::plugin::ComponentRegistrar& registrar);
-
-} // namespace workshop
-```
-
-### Implement the component in `plugin/src/AxisMotion.cpp`
-
-Append the following C++ blocks to this source file in order. The first opens the Workshop namespace and the registration block closes it.
-
-```cpp
-#include <AxisMotion.hpp>
-#include <bg2e/json/NodeReader.hpp>
-#include <bg2e/reflection/Builder.hpp>
-#include <bg2e/scene/Node.hpp>
-#include <bg2e/scene/Scene.hpp>
-#include <bg2e/scene/TransformComponent.hpp>
-#include <algorithm>
-#include <cmath>
-#include <numbers>
-
-namespace workshop {
-```
-
-#### Implement the settings and clone
-
-Use an explicit integer for each axis so the file format survives a reordering of the choices. Rotation is signed in degrees per second. Oscillation speed is frequency in cycles per second (Hz). Amplitude is the maximum distance from the center, half the total travel. The preview switch starts off.
-
-```cpp
-AxisMotion::Axis AxisMotion::axis() const
-{
-    return _axis;
-}
-
-void AxisMotion::setAxis(Axis value)
-{
-    _axis = value == Axis::X || value == Axis::Z ? value : Axis::Y;
-}
-
-float AxisMotion::angularSpeed() const
-{
-    return _angularSpeed;
-}
-
-void AxisMotion::setAngularSpeed(float value)
-{
-    _angularSpeed = value;
-}
-
-float AxisMotion::frequency() const
-{
-    return _frequency;
-}
-
-void AxisMotion::setFrequency(float value)
-{
-    _frequency = std::max(0.0f, value);
-}
-
-float AxisMotion::amplitude() const
-{
-    return _amplitude;
-}
-
-void AxisMotion::setAmplitude(float value)
-{
-    _amplitude = std::max(0.0f, value);
-}
-
-bool AxisMotion::preview() const
-{
-    return _preview;
-}
-
-void AxisMotion::setPreview(bool value)
-{
-    _preview = value;
-}
-
-std::shared_ptr<bg2e::scene::Component> AxisMotion::clone() const
-{
-    auto copy = std::make_shared<AxisMotion>();
-    copy->_axis = _axis;
-    copy->_angularSpeed = _angularSpeed;
-    copy->_frequency = _frequency;
-    copy->_amplitude = _amplitude;
-    copy->_preview = _preview;
-    copy->setPriority(priority());
-    copy->setIgnoreSerialization(ignoreSerialization());
-    return copy;
-}
-```
-
-### Save and restore the settings
-
-Suppose you choose **Z**, set the rotation speed to **45 deg/s** and save Workshop. When Player opens the scene tomorrow it needs those choices to construct the sign. Serialization turns the live component's settings into a JSON object. Deserialization reads that object back into a fresh component.
-
-| Method | When it is used | What Axis Motion does |
+| Saved key | Default | Effect |
 |---|---|---|
-| `serialize(path)` | A caller requests the component's ordinary serialized representation. | Start with `Component::serialize(path)`, which writes the stable type name and component priority. Add the five authored settings. |
-| `serializeReferences(path)` | The scene writer walks the graph to save the scene description, including references to any external assets. This path must work without opening assets or using a graphics device. | Return `serialize(path)`. The sign's settings are already plain data, so its ordinary representation also satisfies the scene writer. |
-| `deserialize(data, path)` | The loader reads the saved type, obtains a new component from the factory and gives it this JSON object. | Call `deserializeCommon(data)` to restore priority, then read each property through its setter. A missing field receives the documented default. |
+| `axis` | `1` (Y) | Both movements use this axis in the parent coordinate system. |
+| `angularSpeed` | `90` | Degrees per second. A negative value reverses rotation. |
+| `amplitude` | `0.5` | Maximum distance from the starting center in scene units. Zero stops travel. |
+| `frequency` | `1` | Complete oscillations per second. The setter clamps negative values to zero. |
 
-Why two ways to write? Consider a component that uses a texture. A scene save can record the path to the texture while leaving its image file untouched. An export that also produces asset files can require additional work. The separate `serializeReferences()` contract lets the scene writer request precisely the first operation. “References” still includes all the settings needed to reconstruct the component. On the reading side there is one `deserialize()` method. A component that needs actual resources can resolve them later in `loadResources()`. The `path` argument supplies the base directory for relative asset paths.
+`deserialize` restores the four settings through the same setters.
+`serializeReferences` reuses `serialize` because the component contains
+only numbers. `clone` copies the settings and leaves playback state fresh.
+The three nodes in the [starter prefab](../scripts/templates/application/content/library/library/prefabs/assembly.json)
+use the same type with different settings.
 
-For the sign, the saved axis is the integer `2` for Z and the saved angular speed is `45`. The current wave phase and cached starting matrix belong to one playback session. A new session starts from the node's Transform and uses the settings restored below.
+Follow `simulationUpdate(delta)` into `advance`. On the first update the
+component remembers the local Transform. Every frame it advances two angles
+using elapsed seconds. It rotates the original linear part about the selected
+axis and adds `amplitude * sin(phase)` to the original center along that axis.
+Computing each pose from the starting matrix keeps the sign centered even
+when its parent is translated. Stopping simulation or removing the component
+restores the original pose. The sign stays still while editing.
 
-```cpp
-std::shared_ptr<bg2e::json::JsonNode> AxisMotion::serialize(
-    const std::filesystem::path& path)
-{
-    using bg2e::json::JSON;
-    auto data = Component::serialize(path);
-    auto& fields = data->objectValue();
-    fields["axis"] = JSON(static_cast<int>(_axis));
-    fields["angularSpeed"] = JSON(_angularSpeed);
-    fields["frequency"] = JSON(_frequency);
-    fields["amplitude"] = JSON(_amplitude);
-    fields["preview"] = JSON(_preview);
-    return data;
-}
+### Try it in Composer
 
-std::shared_ptr<bg2e::json::JsonNode> AxisMotion::serializeReferences(
-    const std::filesystem::path& path)
-{
-    return serialize(path);
-}
+1. Open `lamp/lamp.json`. Under **Physics Domain**, create a **Cube** named
+   **Workshop sign**. Set translation to `(1.5, 1.5, -3)` and scale to
+   `(1.2, 0.4, 0.15)`. Leave it free of rigid bodies so one component controls its pose.
+2. Choose **Add Component → Axis Rotate** on the sign. Keep the defaults,
+   save and enter **Window → Workspace → Simulation**. The sign should turn
+   once every four seconds and rise and fall once per second. Walk into
+   Light zone to check the lamp too.
+3. Stop playback. Check the starting transform, choose **X**, set speed to
+   `-45` and amplitude to `0`, then play again. The sign should spin in
+   place. Restore a positive amplitude to see it travel sideways.
+4. To explore `collectDependencyIssues`, add **Axis Rotate** to a temporary
+   group without a Transform. Expand the component to read the diagnostic.
+   Add a Transform, check that the issue clears and remove the temporary group.
+5. Save your preferred settings and restart Player. The sign should animate
+   with the same axis, speed, amplitude and frequency.
 
-void AxisMotion::deserialize(std::shared_ptr<bg2e::json::JsonNode> data,
-    const std::filesystem::path&)
-{
-    deserializeCommon(data);
-    bg2e::json::ObjectReader reader(data);
-    setAxis(static_cast<Axis>(reader.getInteger<int>("axis").value_or(1)));
-    setAngularSpeed(reader.getNumber("angularSpeed").value_or(90.0f));
-    setFrequency(reader.getNumber("frequency").value_or(1.0f));
-    setAmplitude(reader.getNumber("amplitude").value_or(0.5f));
-    setPreview(reader.getBool("preview").value_or(false));
-}
-```
-
-### Explain a missing Transform in Composer
-
-A component **dependency** is something another component must provide for this one to do its job. Axis Motion calculates a new position and orientation, but the **Transform** on the same node owns the matrix where those values are stored. A parent can place the sign in the scene even when the sign has no Transform of its own. Changing the parent's Transform would also move its other children. Axis Motion therefore requires a local Transform.
-
-Composer lets you assemble a node one component at a time. If you add Axis Motion first, the inspector calls `collectDependencyIssues()` and asks the component to explain what is missing. Inspect `context.node`, the node Composer is checking. If any component there is a Transform (including a derived type), the requirement is satisfied. Otherwise append an issue with a stable code, severity, a message and a suggested repair. The empty last field means this example offers a manual repair. Adding Transform clears the error on the next inspection.
-
-This query only reports the problem. It can run repeatedly while the inspector is open, so leave the graph untouched. The animation code below also checks for a Transform before writing a pose, which lets an incomplete node remain in the scene safely.
-
-```cpp
-void AxisMotion::collectDependencyIssues(
-    const bg2e::scene::ComponentValidationContext& context,
-    std::vector<bg2e::scene::ComponentIssue>& issues) const
-{
-    for (const auto& component : context.node.orderedComponents())
-    {
-        if (dynamic_cast<const bg2e::scene::TransformComponent*>(component.get()))
-        {
-            return;
-        }
-    }
-    issues.push_back({"workshop.axisMotion.transformMissing",
-        bg2e::scene::ComponentIssueSeverity::Error,
-        "Axis Motion needs a local pose to animate.",
-        "Add a Transform to this node.", {}});
-}
-```
-
-### Animate the Transform during preview and simulation
-
-The sign uses the same motion calculation in two places. The Preview checkbox allows the ordinary scene update to call `advance(delta)` while you edit. Starting simulation enables the gameplay callback for the duration of playback, including in Player. Here `delta` is elapsed time in seconds. At 90 degrees per second, an update covering 1/60 s adds 1.5 degrees.
-
-During playback, `simulationUpdate(delta)` advances the animation once per simulation frame, including frames with zero or several physics steps. Both angular speed and oscillation frequency use seconds, so multiplying by `delta` keeps motion consistent across frame rates. In the editor, the scene visitor calls `update(delta)`. It can also visit the graph during playback, which is why the preview path checks `isSimulating()` before advancing. Otherwise a checked Preview box would double the speed during simulation.
-
-Unchecking Preview restores the starting matrix on the next editor update. Composer creates a separate copy for simulation, so switch Preview off before saving or entering playback when you want to start from the authored pose.
-
-```cpp
-void AxisMotion::update(float delta)
-{
-    auto* current = scene();
-    if (current && current->isSimulating())
-    {
-        return;
-    }
-    if (_preview)
-    {
-        advance(delta);
-    }
-    else
-    {
-        restore();
-    }
-}
-
-void AxisMotion::simulationStarted()
-{
-    restore();
-}
-
-void AxisMotion::simulationUpdate(float delta)
-{
-    advance(delta);
-}
-
-void AxisMotion::simulationStopped() noexcept
-{
-    restore();
-}
-
-void AxisMotion::willRemoveFromNode(bg2e::scene::Node*)
-{
-    restore();
-}
-
-void AxisMotion::restore() noexcept
-{
-    if (auto target = _target.lock())
-    {
-        if (ownerNode() && target->ownerNode() == ownerNode())
-        {
-            auto* transform = static_cast<bg2e::scene::TransformComponent*>(target.get());
-            transform->setMatrix(_base);
-        }
-    }
-    _target.reset();
-}
-```
-
-Use the selected axis in **parent coordinates**. Save the original local matrix once. Separate its translation from the linear part before rotating so the object spins around its own origin instead of orbiting the parent origin. Preserve the existing orientation and scale by multiplying the original linear part on the left by the new rotation.
-
-Accumulate angle and phase separately. A full cycle is 2π radians. The displacement at any instant is `amplitude * sin(phase)`. Rebuilding from the starting matrix avoids adding an absolute displacement to the previous frame and drifting away. Wrapping both angles keeps them small during long sessions.
-
-```cpp
-void AxisMotion::advance(float delta)
-{
-    auto* node = ownerNode();
-    auto* transform = node ? node->transform() : nullptr;
-    if (!transform)
-    {
-        _target.reset();
-        return;
-    }
-    if (_target.lock().get() != transform)
-    {
-        _target = transform->weak_from_this();
-        _base = transform->matrix();
-        _angle = 0.0f;
-        _phase = 0.0f;
-    }
-
-    constexpr float turn = 2.0f * std::numbers::pi_v<float>;
-    _angle = std::fmod(_angle + glm::radians(_angularSpeed) * delta, turn);
-    _phase = std::fmod(_phase + turn * _frequency * delta, turn);
-
-    glm::vec3 direction(0.0f);
-    direction[static_cast<int>(_axis)] = 1.0f;
-    auto linear = _base;
-    linear[3] = glm::vec4(0, 0, 0, 1);
-    auto pose = glm::rotate(glm::mat4(1.0f), _angle, direction) * linear;
-    const auto offset = direction * (_amplitude * std::sin(_phase));
-    pose[3] = _base[3] + glm::vec4(offset, 0.0f);
-    transform->setMatrix(pose);
-}
-```
-
-Setting angular speed to zero holds the current angle. Setting frequency to zero freezes the wave at its current phase. Set amplitude to zero to center the object immediately on the next update. Change axis during preview to see both motions switch together.
-
-### Describe the inspector
-
-Finish `AxisMotion.cpp` with the function that registers this editable type in the shared Workshop plugin. The enum options give the inspector three named choices. The numeric labels carry units and the boolean supplies the **Preview** checkbox. The setters enforce nonnegative frequency and amplitude even when values come from a file.
-
-```cpp
-void registerAxisMotion(bg2e::plugin::ComponentRegistrar& registrar)
-{
-    using T = AxisMotion;
-    bg2e::reflection::TypeInfoBuilder<T> type(T::staticTypeName());
-    type.displayName("Axis Motion");
-    type.property("axis", &T::axis, &T::setAxis)
-        .displayName("Axis")
-        .enumValue("X", T::Axis::X)
-        .enumValue("Y", T::Axis::Y)
-        .enumValue("Z", T::Axis::Z);
-    type.property("angularSpeed", &T::angularSpeed, &T::setAngularSpeed)
-        .displayName("Angular speed (deg/s)");
-    type.property("frequency", &T::frequency, &T::setFrequency)
-        .displayName("Oscillation speed (Hz)").min(0.0);
-    type.property("amplitude", &T::amplitude, &T::setAmplitude)
-        .displayName("Amplitude (scene units)").min(0.0);
-    type.property("preview", &T::preview, &T::setPreview)
-        .displayName("Preview");
-    registrar.registerEditableComponent<T>(type.build());
-}
-
-} // namespace workshop
-```
-
-### Register and deploy the plugin
-
-In `plugin/src/ApplicationPlugin.cpp`, add `#include <AxisMotion.hpp>` beside the Light Trigger include. Keep both calls inside the existing override so the lamp continues to work.
-
-```cpp
-void registerComponents(bg2e::plugin::ComponentRegistrar& registrar,
-    const bg2e::plugin::PluginLoadContext&) override
-{
-    workshop::registerLightTrigger(registrar);
-    workshop::registerAxisMotion(registrar);
-}
-```
-
-From Workshop, use the same preset as for the lamp. In CLion reload the CMake project and build **deploy_plugins**. From the terminal run:
-
-```sh
-cmake --preset "$preset"
-cmake --build --preset "$preset" --target deploy_plugins
-```
-
-### Put the sign in the lamp scene
-
-1. Open `lamp/lamp.json` in Composer. Select the Physics Domain, create a **Cube**, and rename it **Workshop sign**. Set its translation to `(1.5, 1.5, -3)` and its scale to `(1.2, 0.4, 0.15)`. A wide, thin sign makes its rotation easy to see. Leave it free of rigid bodies so Axis Motion controls its pose.
-2. On that cube, choose **Add Component → Axis Motion**. Leave **Preview** off initially. Select **Y**, **90 deg/s**, **1 Hz** and an amplitude of **0.5**. Enable **Preview**. The center should rise and fall while the sign turns around its own center. Choose **X** and watch both motions switch axes. Set amplitude to zero to isolate rotation, then restore it. A negative angular speed reverses the spin.
-3. Disable **Preview** and let the next update restore the starting pose. Save, then enter **Window → Workspace → Simulation**. The sign moves even with Preview off because playback calls `simulationUpdate`. Walk into Light zone to check the lamp as well. Stop playback and the authored sign should be back at its starting pose.
-4. To see the dependency diagnostic, create a temporary empty group, remove its Transform if present, and add **Axis Motion**. Expand the component in the inspector and read its message. Add **Transform** to that group and the issue clears. Delete the temporary group.
-5. Save the lamp scene and launch Player. The sign should animate with the saved axis, speed and amplitude. No editor interaction is required to start it.
-
-Continue with this project in [part 2 — Launch and remove a ball](sdk_quickstart_part_2.md). The [component authoring guide](api/scene/Component.md) also explains the lifecycle contracts and registration in a standalone host.
+Continue with [part 2 — Launch and remove a ball](sdk_quickstart_part_2.md)
+or go straight to [part 3 — Share models and prefabs](sdk_quickstart_part_3.md).
+The [component authoring guide](api/scene/Component.md) covers lifecycle
+contracts and a separate example with optional editor preview.
 
 ## 8. Build on another platform
 
@@ -1033,6 +723,10 @@ Add platform replaces an existing requested unit too. It leaves common headers, 
 
 ## 9. Update an existing project
 
+For projects predating shared libraries, follow the [migration steps](../scripts/APPLICATION_SDK.md#shared-library-migration).
+Update preserves content. Restore missing files or explicitly initialize an empty
+catalog. Refresh both host modes, the locator target and all native units.
+
 Use Update when you intend to move the project to the engine checkout's SDK, including a new engine build or changed shared headers. It also works when release numbers have stayed the same during development. For everyday changes to a scene or plugin, use the [rebuild table](#decide-what-to-rebuild).
 
 > **Update replaces the entire `sdk/platforms/` tree.** A Debug-only Update on Linux leaves just the Linux Debug unit, even if Windows, macOS and Linux Release were present. Back up any binaries you cannot reproduce. Use Add platform for a single missing configuration.
@@ -1094,6 +788,13 @@ For a team, run Update once on the primary project. Transfer the updated common 
 
 ## 10. Package the Player
 
+The [external SDK example](api/db/Library.md#external-sdk-example) shares
+one model between two scenes and loads a prefab and material from code.
+Review **Window > Library Resources** in the Library workspace first. Include
+the entire authored catalog, hidden entries and plugin-only files. Packaging
+checks recognized dependencies in the staged layout. Check application-specific
+paths in plugin data yourself.
+
 Build a native distribution on each target system. Install its Release SDK first. Save the selected simulation scene under `content/scene/` with an enabled camera and all referenced resources. Check `application.json` and close both hosts.
 
 **CLion.** Use the application project's Terminal. For a development check, select the Release profile and build **bg2e_player**. Then run the product wrapper for your OS below.
@@ -1119,6 +820,7 @@ The distribution contains Player, its plugin, runtime libraries and physical con
 | Version mismatch during Add platform | Compare both version records. Match the engine checkout or coordinate a full Update. Editing version numbers by hand cannot make binaries compatible. |
 | Compiler, runtime or ABI mismatch | Select the original toolchain or regenerate the SDK and rebuild every consumer. Never mix generated headers from one unit with libraries from another. |
 | Component missing from Add Component | Check the plugin ID, registration, startup log and active configuration. Redeploy `deploy_plugins` with both hosts closed. |
+| Missing library or locator | Restore `content/library/library.json` and its sibling `library/` directory, then rebuild `stage_scene`. Check the [migration steps](../scripts/APPLICATION_SDK.md#shared-library-migration) for older projects. |
 | Player asks for a folder | Inspect the deployed `scene-config.json`, role name, relative path and matching JSON. Build `stage_scene` after configuration changes. |
 | Scene import succeeds but the lamp does not respond | Copy the imported lamp's current UUID into the trigger. Check the character's First Person Controller and the overlap between Trigger layers and Detected layers. |
 | Host conflict | Review the reported paths, then merge your changes or use the matching keep switch. |

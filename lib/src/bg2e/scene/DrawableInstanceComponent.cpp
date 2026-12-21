@@ -17,6 +17,8 @@
  */
 
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
+
+#include "InstanceAppearance.hpp"
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/draw/Engine.hpp>
@@ -26,6 +28,7 @@
 #include <bg2e/app/MainLoop.hpp>
 #include <bg2e/base/Log.hpp>
 #include <bg2e/db/drawable_cache.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/json/JsonParser.hpp>
 #include <bg2e/utils/MaterialSerializer.hpp>
@@ -72,7 +75,7 @@ const TextureSetter TextureSetters[]{&Material::setAlbedoTexture, &Material::set
     &Material::setNormalTexture, &Material::setAoTexture, &Material::setLightEmissionTexture};
 
 
-std::shared_ptr<json::JsonNode> materialJson(Material attributes, const std::filesystem::path& base)
+std::shared_ptr<json::JsonNode> materialJson(Material attributes, const std::filesystem::path& base, bool baseline = false)
 {
     utils::MaterialSerializer serializer;
     std::vector<std::shared_ptr<base::Texture>> textures;
@@ -89,6 +92,12 @@ std::shared_ptr<json::JsonNode> materialJson(Material attributes, const std::fil
         {
             if (texture->ignoreSerialization() || texture->type() != base::Texture::TypeFilesystem || texture->imageFilePath().empty())
             {
+                if (baseline)
+                {
+                    // A non-null embedded source must still compare unequal to an explicit removal.
+                    object[TextureKeys[slot]] = json::JSON("");
+                    continue;
+                }
                 throw std::logic_error("Instance material has an unexported texture; use a complete scene save");
             }
             const auto path = std::filesystem::absolute(texture->imageFilePath()).lexically_normal();
@@ -168,6 +177,12 @@ struct MaterialStamp {
 }
 
 struct DrawableInstanceComponent::State {
+    struct Origin {
+        std::string reference;
+        std::shared_ptr<const db::LibrarySnapshot> catalog;
+        std::filesystem::path document;
+        std::string nodeName;
+    } origin;
     std::vector<draw::Drawable::SubmeshAttributes> submeshes;
     std::vector<std::shared_ptr<draw::MaterialBase>> materials;
     std::string preparedKey;
@@ -271,7 +286,7 @@ try
         // incoming file reference is expressed in the published file basis.
         for (const auto& published : info->publishedExports)
         {
-            if (published.path == _resourcePath)
+            if (_state->origin.reference.empty() && published.path == _resourcePath)
             {
                 const auto records = json::ObjectReader(_pendingAppearance).getArray("submeshes");
                 for (size_t sub = 0; records && sub < std::min(candidate._state->submeshes.size(), published.submeshTransforms.size()); ++sub)
@@ -302,6 +317,12 @@ try
             referenceBasis = value.submeshTransforms;
             break;
         }
+    }
+    if (restoreAppearance && !_state->origin.reference.empty())
+    {
+        candidate._state->origin = _state->origin;
+        path = _resourcePath;
+        referenceBasis.clear();
     }
     if (restoreAppearance && path.empty())
     {
@@ -360,6 +381,7 @@ draw::DrawableCacheDiagnostic DrawableInstanceComponent::clearResource()
     _revision = 0;
     _ready = false;
     _resourcePath.clear();
+    _state->origin = {};
     _exportBasis.clear();
     _pendingAppearance.reset();
     _bindingFailure.clear();
@@ -607,6 +629,10 @@ void DrawableInstanceComponent::retryResources() noexcept
 {
     _retry = true;
     _failureKey.clear();
+    if (!_bindingFailure.empty() && !_state->origin.reference.empty() && !_handle.valid())
+    {
+        _resourcePath.clear();
+    }
     _bindingFailure.clear();
 }
 
@@ -838,6 +864,17 @@ try
 {
     if (!_handle.valid())
     {
+        if (_bindingFailure.empty() && !_state->origin.reference.empty() && _resourcePath.empty())
+        {
+            auto& origin = _state->origin;
+            const auto active = db::LibraryResolver().snapshot();
+            if (active && origin.catalog && active->path() == origin.catalog->path())
+            {
+                origin.catalog = active;
+            }
+            _resourcePath = db::LibraryResolver(origin.catalog, origin.document).resolveModel(
+                origin.reference, _appearanceBase, origin.nodeName, "DrawableInstance");
+        }
         if (_resourcePath.empty() || !_bindingFailure.empty())
         {
             return;
@@ -919,9 +956,14 @@ try
     {
         submesh.material = draw::cloneMaterialAttributes(submesh.material);
     }
+    result->_state->origin = _state->origin;
     result->_resourcePath = resourcePath();
     result->_exportBasis = _exportBasis;
     result->_appearanceBase = _appearanceBase;
+    if (!_state->origin.reference.empty())
+    {
+        result->_bindingFailure = _bindingFailure;
+    }
     result->_pendingAppearance = _pendingAppearance ? json::JsonParser(_pendingAppearance->serialize()).parse() : nullptr;
     result->_tracing = _tracing;
     result->_priority = _priority;
@@ -977,6 +1019,7 @@ std::shared_ptr<DrawableInstanceComponent> DrawableInstanceComponent::cloneForRe
     auto result = std::make_shared<DrawableInstanceComponent>();
     result->_cache = _cache;
     result->_handle = _handle;
+    result->_state->origin = _state->origin;
     result->_resourcePath = resourcePath();
     result->_exportBasis = _exportBasis;
     result->_tracing = _tracing;
@@ -1067,8 +1110,23 @@ bool DrawableInstanceComponent::synchronizeResourceRevision(const draw::Drawable
 }
 
 
+const std::string& DrawableInstanceComponent::libraryReference() const
+{
+    return _state->origin.reference;
+}
+
+std::filesystem::path DrawableInstanceComponent::libraryCatalogPath() const
+{
+    return _state->origin.catalog ? _state->origin.catalog->path() : std::filesystem::path{};
+}
+
+
 std::filesystem::path DrawableInstanceComponent::resourcePath() const
 {
+    if (!_state->origin.reference.empty())
+    {
+        return _resourcePath;
+    }
     if (_handle.valid())
     {
         const auto info = _cache->inspect(_handle);
@@ -1352,6 +1410,12 @@ void DrawableInstanceComponent::overlayAppearance(const std::shared_ptr<json::Js
 
 
 void DrawableInstanceComponent::deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath)
+{
+    deserializeModel(std::move(data), basePath, db::LibraryResolver::forDocument(basePath), "<detached>");
+}
+
+void DrawableInstanceComponent::deserializeModel(std::shared_ptr<json::JsonNode> data,
+    const std::filesystem::path& basePath, const db::LibraryResolver& resolver, const std::string& nodeName)
 try
 {
     const auto released = clearResource();
@@ -1367,7 +1431,19 @@ try
     relocateMaterials(_pendingAppearance, _appearanceBase, _appearanceBase);
     if (const auto path = reader.getString("path"); path && !path->empty())
     {
-        _resourcePath = std::filesystem::absolute(_appearanceBase / *path).lexically_normal();
+        if (db::LibraryResolver::isReference(*path))
+        {
+            _state->origin = {*path, resolver.snapshot(), resolver.document(), std::string(nodeName)};
+        }
+        try
+        {
+            _resourcePath = resolver.resolveModel(*path, _appearanceBase, nodeName, "DrawableInstance");
+        }
+        catch (const std::exception& error)
+        {
+            _bindingFailure = error.what();
+            warn(error.what());
+        }
     }
     else
     {
@@ -1379,7 +1455,10 @@ try
     _state->materialEdits.clear();
     _state->submeshes.resize(submeshes ? submeshes->size() : 0);
     overlayAppearance(_pendingAppearance, _appearanceBase);
-    retryResources();
+    if (_bindingFailure.empty())
+    {
+        retryResources();
+    }
 }
 catch (...)
 {
@@ -1387,9 +1466,119 @@ catch (...)
 }
 
 
+std::shared_ptr<json::JsonNode> detail::instanceMaterialPatch(const base::MaterialAttributes& authored,
+    const base::MaterialAttributes& original, const std::filesystem::path& base, uint32_t sub,
+    const DrawableInstanceComponent::PackageImage& packageImage)
+{
+    auto material = authored;
+    auto defaults = materialJson(original, base, true);
+    auto& inherited = defaults->objectValue();
+    for (uint32_t slot = 0; slot < 6; ++slot)
+    {
+        const auto image = (material.*TextureGetters[slot])();
+        const auto source = (original.*TextureGetters[slot])();
+        if (!image || (source && source->type() == base::Texture::TypeFilesystem && image->type() == base::Texture::TypeFilesystem &&
+            std::filesystem::path(image->imageFilePath()).lexically_normal() ==
+                std::filesystem::path(source->imageFilePath()).lexically_normal()))
+        {
+            continue;
+        }
+        // A replacement starts with fresh sampler defaults on reload.
+        inherited.erase(TextureKeys[slot]);
+        inherited.erase(std::string(TextureKeys[slot]) + "Settings");
+        if (packageImage)
+        {
+            auto copy = std::make_shared<base::Texture>(*image);
+            const auto path = packageImage(sub, slot);
+            if (path.empty())
+            {
+                throw std::logic_error("A replacement image requires a published path");
+            }
+            copy->setImageFilePath(path.string());
+            (material.*TextureSetters[slot])(copy);
+        }
+    }
+    auto patch = materialJson(material, base);
+    for (auto& [key, settings] : patch->objectValue())
+    {
+        if (key.ends_with("Settings") && inherited.contains(key))
+        {
+            const auto& originalSettings = inherited.at(key)->objectValue();
+            std::erase_if(settings->objectValue(), [&](const auto& field)
+            {
+                return originalSettings.contains(field.first) &&
+                    originalSettings.at(field.first)->serialize() == field.second->serialize();
+            });
+        }
+    }
+    std::erase_if(patch->objectValue(), [&](const auto& field)
+    {
+        const auto found = inherited.find(field.first);
+        return found != inherited.end() && (field.first.ends_with("Settings") ?
+            field.second->objectValue().empty() : found->second->serialize() == field.second->serialize());
+    });
+    return patch;
+}
+
+
+std::shared_ptr<json::JsonNode> DrawableInstanceComponent::serializeLibraryReferences(
+    const std::filesystem::path& basePath, const PackageImage& packageImage)
+{
+    if (libraryReference().empty() || !_handle.valid())
+    {
+        throw std::logic_error("A resolved library instance is required");
+    }
+    const auto info = _cache->inspect(_handle);
+    if (!info || !info->originalSubmeshes || info->geometryRevision != _revision ||
+        info->originalSubmeshes->size() != _state->submeshes.size())
+    {
+        throw std::logic_error("Cannot compare instance appearance against a different geometry revision");
+    }
+    const auto base = std::filesystem::absolute(basePath.empty() ? "." : basePath).lexically_normal();
+    auto result = Component::serialize(basePath);
+    auto submeshes = json::JSON(json::JsonList{});
+    for (uint32_t sub = 0; sub < _state->submeshes.size(); ++sub)
+    {
+        const auto& original = info->originalSubmeshes->at(sub);
+        const auto& value = _state->submeshes[sub];
+        auto patch = detail::instanceMaterialPatch(value.material, original.material, base, sub, packageImage);
+        json::JsonObject fields;
+        if (!patch->objectValue().empty())
+        {
+            fields["material"] = patch;
+        }
+        if (value.transform != info->originalTransform * original.transform)
+        {
+            fields["transform"] = json::JSON(value.transform);
+        }
+        if (value.name != original.name)
+        {
+            fields["name"] = json::JSON(value.name);
+        }
+        if (value.groupName != original.groupName)
+        {
+            fields["groupName"] = json::JSON(value.groupName);
+        }
+        if (value.visible != original.visible)
+        {
+            fields["visible"] = json::JSON(value.visible);
+        }
+        submeshes->listValue().push_back(json::JSON(fields));
+    }
+    result->objectValue()["path"] = json::JSON(libraryReference());
+    result->objectValue()["submeshes"] = submeshes;
+    result->objectValue()["rayTracingEnabled"] = json::JSON(_tracing);
+    return result;
+}
+
+
 std::shared_ptr<json::JsonNode> DrawableInstanceComponent::serializeReferences(const std::filesystem::path& basePath)
 try
 {
+    if (!_state->origin.reference.empty() && !_pendingAppearance)
+    {
+        return serializeLibraryReferences(basePath, {});
+    }
     const auto path = resourcePath();
     if (path.empty() && !_pendingAppearance)
     {
@@ -1421,7 +1610,7 @@ try
     else
     {
         auto basis = path == _resourcePath ? _exportBasis : std::vector<glm::mat4>{};
-        if (_handle.valid())
+        if (_handle.valid() && _state->origin.reference.empty())
         {
             if (const auto info = _cache->inspect(_handle))
             {
@@ -1447,7 +1636,11 @@ try
         result->objectValue()["submeshes"] = submeshes;
         result->objectValue()["rayTracingEnabled"] = json::JSON(_tracing);
     }
-    if (!path.empty())
+    if (!_state->origin.reference.empty())
+    {
+        result->objectValue()["path"] = json::JSON(_state->origin.reference);
+    }
+    else if (!path.empty())
     {
         const auto relative = path.lexically_relative(base);
         result->objectValue()["path"] = json::JSON((relative.empty() ? path : relative).generic_string());
@@ -1520,6 +1713,7 @@ void DrawableInstanceComponent::recordExportPublication(const std::filesystem::p
     }
     auto reference = std::filesystem::absolute(path).lexically_normal();
     auto transforms = basis;
+    _state->origin = {};
     _resourcePath.swap(reference);
     _exportBasis.swap(transforms);
 }

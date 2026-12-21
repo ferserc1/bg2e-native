@@ -66,6 +66,27 @@ until resources are released. Use DrawableComponent::drawable() for owners and
 DrawableRenderComponent for generic owner/instance/text consumers.
 See [draw resources](../draw/Resources.md).
 
+## Source catalog during deserialization
+
+The overloads below pass the same `const db::LibraryResolver&` through
+the graph. Use them when loading a foreign project or a document outside
+the application’s known resource roots. Pass the directory containing the
+input document as `basePath`. The [resolver example](Library.md#typed-sdk-lookup)
+shows how to supply the original snapshot.
+
+| Entry point | Scope |
+|---|---|
+| `scene::Scene::deserialize(data, basePath, resolver, progress = nullptr)` | Build a CPU scene and restore document selections. |
+| Internal `scene::Node::deserializeTree` | Scene passes its ID-to-node map and resolver through the private traversal. Call the public Scene overload above. |
+| `scene::ComponentFactoryRegistry::create(data, basePath, resolver, nodeName)` | Create the registered component and supply source context for model fields. |
+| `DrawableComponent::deserializeModel(data, basePath, resolver, nodeName)` and `DrawableInstanceComponent::deserializeModel(...)` | Read model paths and preserve the declared owner or instance type. |
+
+The node name identifies the source of a diagnostic. The lookup key for
+a file is its path. Custom component strings, node UUIDs and texture fields
+keep their existing semantics. `saveSceneReferences` preserves logical
+model tokens and copies no resources. Use [complete export](DrawResourceIO.md)
+to package private assets.
+
 ## Detached scene roots and custom component copies
 
 `scene::Scene::releaseSceneRoot()` returns the entire root as a shared pointer,

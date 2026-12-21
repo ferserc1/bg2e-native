@@ -17,9 +17,12 @@
  */
 
 #include <bg2e/db/SceneResourceManager.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/scene.hpp>
 #include <bg2e/db/scene_path.hpp>
 #include "ModelDependencies.hpp"
+#include "../scene/ComponentFiles.hpp"
+#include "LibraryStorage.hpp"
 #include <bg2e/json/NodeReader.hpp>
 #include <algorithm>
 #include <array>
@@ -107,11 +110,13 @@ SceneResourceFile inspectWithWarnings(const fs::path& path, std::vector<std::str
 bool sameAnalysis(const SceneResourceAnalysis& a, const SceneResourceAnalysis& b)
 {
     return a.scenePath == b.scenePath && a.protection == b.protection && a.snapshot == b.snapshot && a.resources == b.resources &&
-        a.externalResources == b.externalResources && a.unusedFiles == b.unusedFiles &&
+        a.externalResources == b.externalResources && a.libraryResources == b.libraryResources &&
+        a.cleanupBlocked == b.cleanupBlocked && a.unusedFiles == b.unusedFiles &&
         a.symbolicLinks == b.symbolicLinks && a.warnings == b.warnings;
 }
 
-void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFileReferences& result)
+void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFileReferences& result,
+    const LibraryResolver& resolver, std::set<fs::path>* shared = nullptr, bool* unresolvedLink = nullptr)
 {
     json::ObjectReader reader(node);
     if (!reader.isValid())
@@ -154,9 +159,27 @@ void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFi
             if (type == "Drawable" || type == "DrawableInstance")
             {
                 fs::path path;
+                bool failed = false;
                 if (auto source = component->getString("path"); source && !source->empty())
                 {
-                    path = base / *source;
+                    try
+                    {
+                        path = resolver.resolveModel(*source, base,
+                            reader.getString("name").value_or(reader.getString("id").value_or("<unnamed>")), type);
+                        if (shared && LibraryResolver::isReference(*source))
+                        {
+                            shared->insert(resolved(base, path));
+                        }
+                    }
+                    catch (const std::exception& error)
+                    {
+                        if (unresolvedLink && LibraryResolver::isReference(*source))
+                        {
+                            *unresolvedLink = true;
+                        }
+                        result.warnings.push_back(error.what());
+                        failed = true;
+                    }
                 }
                 else if (auto name = component->getString("name"); name && !name->empty())
                 {
@@ -169,7 +192,7 @@ void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFi
                     result.files.push_back(path);
                     result.models.push_back(path);
                 }
-                else
+                else if (!failed)
                 {
                     result.warnings.push_back(type + " without a model reference.");
                 }
@@ -259,11 +282,7 @@ void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFi
             }
             else
             {
-                static const std::set<std::string> noFiles{"Transform", "Camera", "LightSource", "Chain",
-                    "InputChainJoint", "OutputChainJoint", "PolarTransformController", "FixedScaleTransform",
-                    "OrbitCameraController", "PhysicsDomain", "CharacterController",
-                    "FirstPersonController", "Collider", "Trigger", "RigidBody", "GeometryBuilderComponent"};
-                if (!noFiles.contains(type))
+                if (!detail::componentWithoutFiles(type))
                 {
                     result.warnings.push_back("Unsupported component: " + type + "; dependencies may be incomplete.");
                 }
@@ -274,16 +293,31 @@ void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFi
     {
         for (size_t i = 0; i < children->size(); ++i)
         {
-            collect(children->getNode(i), base, result);
+            collect(children->getNode(i), base, result, resolver, shared, unresolvedLink);
         }
     }
 }
 }
 
+bool detail::componentWithoutFiles(const std::string& type)
+{
+    static const std::set<std::string> noFiles{"Transform", "Camera", "LightSource", "Chain",
+        "InputChainJoint", "OutputChainJoint", "PolarTransformController", "FixedScaleTransform",
+        "OrbitCameraController", "PhysicsDomain", "CharacterController",
+        "FirstPersonController", "Collider", "Trigger", "RigidBody", "GeometryBuilderComponent"};
+    return noFiles.contains(type) || scene::detail::FilelessComponents::get().contains(type);
+}
+
 SceneFileReferences sceneFileReferences(std::shared_ptr<json::JsonNode> node, const fs::path& basePath)
 {
+    return LibraryResolver::forDocument(basePath).sceneReferences(std::move(node), basePath);
+}
+
+SceneFileReferences LibraryResolver::sceneReferences(std::shared_ptr<json::JsonNode> node,
+    const fs::path& basePath) const
+{
     SceneFileReferences result;
-    collect(std::move(node), basePath, result);
+    collect(std::move(node), basePath, result, *this);
     return result;
 }
 
@@ -300,12 +334,23 @@ SceneResourceAnalysis SceneResourceManager::analyze(const fs::path& selectedPath
     result.scenePath = fs::canonical(resolveSceneLoadPath(selectedPath));
     const auto root = result.scenePath.parent_path();
     const auto document = readSceneDocument(result.scenePath);
+    const auto resolver = LibraryResolver::forDocument(result.scenePath);
     const auto nodes = json::ObjectReader(document).getArray("scene");
     std::set<fs::path> resources{result.scenePath};
+    std::set<fs::path> shared;
+    // A foreign document cannot resolve project links, but it must never own project files.
+    const auto active = LibraryResolver().snapshot();
+    const auto catalog = active ? fs::weakly_canonical(active->path()) : fs::path{};
+    const auto catalogRoot = active ? fs::weakly_canonical(detail::resourceDirectory(active->path())) : fs::path{};
+    const auto libraryFile = [&](const fs::path& file)
+    {
+        return active && (file == catalog || internal(catalogRoot, file));
+    };
     std::set<fs::path> models;
     for (size_t i = 0; i < nodes->size(); ++i)
     {
-        auto references = sceneFileReferences(nodes->getNode(i), root);
+        SceneFileReferences references;
+        collect(nodes->getNode(i), root, references, resolver, &shared, &result.cleanupBlocked);
         result.warnings.insert(result.warnings.end(), references.warnings.begin(), references.warnings.end());
         for (const auto& path : references.files)
         {
@@ -340,7 +385,12 @@ SceneResourceAnalysis SceneResourceManager::analyze(const fs::path& selectedPath
         {
             const auto add = [&](const fs::path& path)
             {
-                resources.insert(resolved(model.parent_path(), path));
+                const auto dependency = resolved(model.parent_path(), path);
+                resources.insert(dependency);
+                if (shared.contains(model) && !catalogRoot.empty() && internal(catalogRoot, dependency))
+                {
+                    shared.insert(dependency);
+                }
             };
             if (detail::hasModelDependencyReader(extension))
             {
@@ -351,10 +401,13 @@ SceneResourceAnalysis SceneResourceManager::analyze(const fs::path& selectedPath
             }
             else if (extension == ".json")
             {
+                const auto nestedResolver = LibraryResolver::forDocument(model);
                 const auto nested = json::ObjectReader(readSceneDocument(model)).getArray("scene");
                 for (size_t i = 0; i < nested->size(); ++i)
                 {
-                    const auto references = sceneFileReferences(nested->getNode(i), model.parent_path());
+                    SceneFileReferences references;
+                    collect(nested->getNode(i), model.parent_path(), references, nestedResolver, &shared,
+                        &result.cleanupBlocked);
                     for (const auto& file : references.files)
                     {
                         add(file);
@@ -379,7 +432,11 @@ SceneResourceAnalysis SceneResourceManager::analyze(const fs::path& selectedPath
     for (const auto& path : resources)
     {
         result.resources.push_back(path);
-        if (!internal(root, path))
+        if (shared.contains(path) || libraryFile(path))
+        {
+            result.libraryResources.push_back(path);
+        }
+        else if (!internal(root, path))
         {
             result.externalResources.push_back(path);
         }
@@ -388,6 +445,10 @@ SceneResourceAnalysis SceneResourceManager::analyze(const fs::path& selectedPath
             result.warnings.push_back("Missing resource: " + path.string());
         }
         result.snapshot.emplace(path, inspectWithWarnings(path, result.warnings));
+    }
+    if (result.cleanupBlocked || (active && !result.warnings.empty()))
+    {
+        result.cleanupBlocked = true;
     }
     // Never follow directory links or remove links themselves.
     for (const auto& entry : fs::recursive_directory_iterator(root))
@@ -398,7 +459,7 @@ SceneResourceAnalysis SceneResourceManager::analyze(const fs::path& selectedPath
             result.warnings.push_back("Symbolic link excluded from cleanup: " + entry.path().string());
             continue;
         }
-        if (!entry.is_regular_file())
+        if (!entry.is_regular_file() || libraryFile(entry.path()))
         {
             continue;
         }
@@ -428,6 +489,10 @@ SceneCleanupPlan SceneResourceManager::createCleanupPlan(const SceneResourceAnal
 SceneCleanupPlan SceneResourceManager::createCleanupPlan(const SceneResourceAnalysis& analysis,
     const SceneResourceProtection& protection, bool ignoreWarnings)
 {
+    if (analysis.cleanupBlocked)
+    {
+        throw std::runtime_error("Dependencies could not be verified. Analyze again before cleanup.");
+    }
     if (!ignoreWarnings && !analysis.warnings.empty())
     {
         throw std::runtime_error("Review and explicitly acknowledge dependency warnings before cleanup.");
@@ -459,7 +524,7 @@ SceneCleanupPlan SceneResourceManager::rebindCleanupPlan(const SceneCleanupPlan&
     {
         return std::find(values.begin(), values.end(), value) != values.end();
     };
-    bool safe = current.snapshot == previous.snapshot && current.symbolicLinks == previous.symbolicLinks;
+    bool safe = !current.cleanupBlocked && current.snapshot == previous.snapshot && current.symbolicLinks == previous.symbolicLinks;
     for (const auto& path : previous.resources)
     {
         safe = safe && contains(current.resources, path);

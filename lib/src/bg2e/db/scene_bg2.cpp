@@ -19,6 +19,8 @@
 #include <bg2e/db/scene_bg2.hpp>
 
 #include <bg2e/db/mesh_bg2.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
+#include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/scene/ChainJoint.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/Node.hpp>
@@ -28,24 +30,15 @@
 
 namespace bg2e::db {
 
-std::shared_ptr<scene::Node> loadSceneBg2(const std::filesystem::path& path,
-    const Bg2Mesh& model, draw::Engine& engine, scene::SceneProgressCallback onProgress)
+namespace {
+
+std::shared_ptr<scene::Node> makeModelNode(const std::filesystem::path& path,
+    const Bg2Mesh& model, draw::Engine& engine, scene::SceneProgressCallback onProgress,
+    draw::DrawableCache* cache, const LibraryResolver* resolver, const std::string& idPath)
 {
     if (!model.mesh)
     {
         throw std::invalid_argument("BG2 geometry is empty");
-    }
-    auto drawable = std::make_shared<draw::Drawable>();
-    drawable->setName(path.stem().string());
-    drawable->setImportSource(path);
-    drawable->setMesh(std::make_shared<geo::MeshPNUUT>(*model.mesh));
-    for (uint32_t i = 0; i < model.materials.size(); ++i)
-    {
-        const auto& material = model.materials[i];
-        drawable->setMaterial(draw::cloneMaterialAttributes(material), i);
-        drawable->setSubmeshName(model.submeshNames.at(i), i);
-        drawable->setSubmeshGroupName(material.groupName(), i);
-        drawable->setSubmeshVisibility(material.visible(), i);
     }
     int textures = 0;
     for (const auto& material : model.materials)
@@ -55,17 +48,64 @@ std::shared_ptr<scene::Node> loadSceneBg2(const std::filesystem::path& path,
             bool(material.aoTexture()) + bool(material.lightEmissionTexture());
     }
     int processed = 0;
-    drawable->load(&engine, [&]
-    {
-        if (onProgress)
-        {
-            onProgress("texture", ++processed, textures + 1);
-        }
-    });
     auto node = std::make_shared<scene::Node>(path.stem().string());
-    auto component = std::make_shared<scene::DrawableComponent>(drawable);
-    component->setResourcePath(path);
-    node->addComponent(component);
+    const auto create = [&](const std::filesystem::path& source, draw::Engine& context)
+    {
+        auto drawable = std::make_shared<draw::Drawable>();
+        drawable->setName(source.stem().string());
+        drawable->setImportSource(source);
+        drawable->setMesh(std::make_shared<geo::MeshPNUUT>(*model.mesh));
+        for (uint32_t i = 0; i < model.materials.size(); ++i)
+        {
+            const auto& material = model.materials[i];
+            drawable->setMaterial(draw::cloneMaterialAttributes(material), i);
+            drawable->setSubmeshName(model.submeshNames.at(i), i);
+            drawable->setSubmeshGroupName(material.groupName(), i);
+            drawable->setSubmeshVisibility(material.visible(), i);
+        }
+        drawable->load(&context, [&]
+        {
+            if (onProgress)
+            {
+                onProgress("texture", ++processed, textures + 1);
+            }
+        });
+        return drawable;
+    };
+    if (cache)
+    {
+        if (model.materials.size() != model.mesh->submeshes.size())
+        {
+            throw std::invalid_argument("Incomplete library model material definitions");
+        }
+        if (resolver->modelFile(idPath) != path)
+        {
+            throw std::invalid_argument("Library model source changed during import");
+        }
+        auto instance = std::make_shared<scene::DrawableInstanceComponent>();
+        instance->deserializeModel(json::JSON(json::JsonObject{
+            {"type", json::JSON("DrawableInstance")}, {"path", json::JSON("@library/" + idPath)}}),
+            path.parent_path(), *resolver, node->name());
+        node->setDrawableCacheContext(cache->shared_from_this());
+        node->addComponent(instance);
+        const auto loaded = cache->load(path, create);
+        if (!loaded)
+        {
+            throw std::runtime_error(loaded.diagnostic.message);
+        }
+        instance->loadResources(engine);
+        if (!instance->resourcesLoaded())
+        {
+            throw std::runtime_error("Cannot realize library instance " + idPath);
+        }
+    }
+    else
+    {
+        auto drawable = create(path, engine);
+        auto component = std::make_shared<scene::DrawableComponent>(drawable);
+        component->setResourcePath(path);
+        node->addComponent(component);
+    }
     node->addComponent(new scene::TransformComponent());
     if (model.inputJoint)
     {
@@ -84,6 +124,21 @@ std::shared_ptr<scene::Node> loadSceneBg2(const std::filesystem::path& path,
         onProgress(path.filename().string(), textures + 1, textures + 1);
     }
     return node;
+}
+
+}
+
+std::shared_ptr<scene::Node> instantiateLibraryBg2(const LibraryResolver& resolver,
+    const std::string& idPath, const std::filesystem::path& source, const Bg2Mesh& model,
+    draw::DrawableCache& cache, scene::SceneProgressCallback onProgress)
+{
+    return makeModelNode(source, model, cache.engine(), std::move(onProgress), &cache, &resolver, idPath);
+}
+
+std::shared_ptr<scene::Node> loadSceneBg2(const std::filesystem::path& path,
+    const Bg2Mesh& model, draw::Engine& engine, scene::SceneProgressCallback onProgress)
+{
+    return makeModelNode(path, model, engine, std::move(onProgress), nullptr, nullptr, {});
 }
 
 std::shared_ptr<scene::Node> loadSceneBg2(const std::filesystem::path& path,
