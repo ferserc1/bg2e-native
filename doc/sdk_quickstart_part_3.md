@@ -111,6 +111,8 @@ differ. The engine resolves files by path. For example, the starter scene's
 private `cube.bg2` and the library's `meshes/cube.bg2` are separate resources.
 Keep published ID paths stable when reorganizing a catalog.
 
+> Tip: In Composer's Library view, you can right-click an asset to open the context menu and select the `Copy Library Path` option to copy its library path to the clipboard. The resource path is copied without the `@library/` prefix. For example, for the cone in the sample library, the copied path will be `primitives/cone`.
+
 Compare the two cones' `submeshes` records. The red surface carries an
 override. Omitted material values come from the original on reload. Saving
 these placements adds no shared cone BG2 or inherited textures to the scene
