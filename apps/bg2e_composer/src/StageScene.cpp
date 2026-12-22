@@ -43,6 +43,7 @@
 #include <bg2e/geo/torus.hpp>
 #include <bg2e/math/projections.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
+#include <bg2e/scene/detail/ProjectSceneHost.hpp>
 #include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
@@ -545,6 +546,52 @@ void StageScene::discardCandidate(const std::shared_ptr<bg2e::scene::Node>& cand
     }
 }
 
+namespace {
+
+void addSun(const std::shared_ptr<bg2e::scene::Node>& root, float tilt)
+{
+    using namespace bg2e;
+    auto environment = std::make_shared<scene::Node>("Env and Light");
+    auto transform = std::make_shared<scene::TransformComponent>();
+    transform->setTranslation(0, 5, 0);
+    // LightComponent emits along local +Z. Yaw first, then tilt downward.
+    transform->rotate(glm::radians(45.0f), 0, 1, 0);
+    transform->rotate(glm::radians(tilt), 1, 0, 0);
+    environment->addComponent(transform);
+    environment->addComponent(new scene::EnvironmentComponent());
+    environment->addComponent(new scene::LightComponent());
+    environment->light()->light().setType(base::Light::TypeSun);
+    environment->light()->light().setCastShadows(true);
+    root->addChild(environment);
+}
+
+std::shared_ptr<bg2e::scene::Node> cameraRoot()
+{
+    using namespace bg2e;
+    auto root = std::make_shared<scene::Node>("Scene");
+    root->addComponent(new scene::TransformComponent());
+    auto camera = std::make_shared<scene::Node>("Camera");
+    camera->addComponent(new scene::TransformComponent());
+    camera->addComponent(new scene::CameraComponent());
+    camera->camera()->setProjection(new bg2e::math::PerspectiveProjection());
+    auto orbit = std::make_shared<scene::OrbitCameraComponent>();
+    orbit->setDistance(8);
+    orbit->setRotation({15, 30});
+    orbit->setWheelSpeed(0.4f);
+    camera->addComponent(orbit);
+    root->addChild(camera);
+    return root;
+}
+
+}
+
+std::shared_ptr<bg2e::scene::Node> StageScene::projectSceneRoot()
+{
+    auto root = cameraRoot();
+    addSun(root, 45.0f);
+    return root;
+}
+
 void StageScene::addDefaultContents(const std::shared_ptr<bg2e::scene::Node>& root)
 {
     using namespace bg2e;
@@ -554,18 +601,7 @@ void StageScene::addDefaultContents(const std::shared_ptr<bg2e::scene::Node>& ro
         {fontDirectory / "OFL.txt", fontDirectory / "README.md"}}});
     root->addComponent(fonts);
 
-    auto environment = std::make_shared<scene::Node>("Env and Light");
-    auto transform = std::make_shared<scene::TransformComponent>();
-    transform->setTranslation(0, 5, 0);
-    // LightComponent emits along local +Z. Yaw first, then tilt downward.
-    transform->rotate(glm::radians(45.0f), 0, 1, 0);
-    transform->rotate(glm::radians(60.0f), 1, 0, 0);
-    environment->addComponent(transform);
-    environment->addComponent(new scene::EnvironmentComponent());
-    environment->addComponent(new scene::LightComponent());
-    environment->light()->light().setType(base::Light::TypeSun);
-    environment->light()->light().setCastShadows(true);
-    root->addChild(environment);
+    addSun(root, 60.0f);
 
     const auto addMesh = [&](const char* name, std::shared_ptr<draw::Drawable> drawable,
         const glm::vec3& position)
@@ -621,20 +657,8 @@ std::shared_ptr<bg2e::scene::Node> StageScene::newDocumentRoot()
 
 std::shared_ptr<bg2e::scene::Node> StageScene::emptyDocumentRoot() const
 {
-    using namespace bg2e;
-    auto root = std::make_shared<scene::Node>("Scene");
+    auto root = cameraRoot();
     root->setDrawableCacheContext(_engine->createDrawableCache());
-    root->addComponent(new scene::TransformComponent());
-    auto camera = std::make_shared<scene::Node>("Camera");
-    camera->addComponent(new scene::TransformComponent());
-    camera->addComponent(new scene::CameraComponent());
-    camera->camera()->setProjection(new bg2e::math::PerspectiveProjection());
-    auto orbit = std::make_shared<scene::OrbitCameraComponent>();
-    orbit->setDistance(8);
-    orbit->setRotation({15, 30});
-    orbit->setWheelSpeed(0.4f);
-    camera->addComponent(orbit);
-    root->addChild(camera);
     return root;
 }
 
@@ -1157,6 +1181,7 @@ void StageScene::adopt(std::shared_ptr<bg2e::scene::Node> candidate, const std::
         }
         throw;
     }
+    bg2e::scene::detail::ProjectSceneHost::setDocument(*_scene, _document.savePath);
     if (previousModel)
     {
         _retired.push_back(previousModel);
@@ -1217,6 +1242,7 @@ try
     }
     warnings.insert(warnings.end(), report.warnings.begin(), report.warnings.end());
     _document.savePath = std::move(committedPath);
+    bg2e::scene::detail::ProjectSceneHost::setDocument(*_scene, _document.savePath);
     _document.incompleteSave = !warnings.empty();
     // A partial snapshot must never authorize closing/replacing the live graph.
     if (_document.incompleteSave)

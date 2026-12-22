@@ -49,6 +49,19 @@ Capture a [snapshot](../db/Library.md#sdk-catalog-lifetime) before dispatching
 background work. Compare it with the current snapshot before committing
 results. Rebuild consumers when upgrading across this layout change.
 
+## SDK scene directory
+
+```cpp
+std::filesystem::path sdkScenePath(std::filesystem::path* configFile = nullptr) const;
+```
+
+In SDK Composer, SDK Player and packaged Player, this resolves the
+[deployed scene configuration](../scene/Scene.md#lookup-order) and its
+relative `searchPath` independently of the library and startup selections.
+If requested, `configFile` receives the deployed JSON path. Both paths are
+empty in standalone mode or when the configuration cannot be resolved.
+The directory need not contain any scenes.
+
 ## Execution selection and validation
 
 ```cpp

@@ -655,7 +655,7 @@ catch (...)
 
 void AppDelegate::requestOpen(const std::filesystem::path& path)
 {
-    if (!_stage || path.empty() || _pendingIo || sceneLoading())
+    if (path.empty() || !canOpenDocument())
     {
         return;
     }

@@ -325,7 +325,8 @@ void WorkspaceCollection::registerActions(std::span<const ActionDefinition> acti
     Toolbar::MenuSeparator separator)
 {
     auto catalog = _actions;
-    ActionBatch batch{{}, separator};
+    ActionBatch batch;
+    batch.separator = separator;
     batch.actions.reserve(actions.size());
     for (const auto& action : actions)
     {
@@ -363,6 +364,37 @@ void WorkspaceCollection::registerActions(std::initializer_list<ActionDefinition
     Toolbar::MenuSeparator separator)
 {
     registerActions(std::span{actions.begin(), actions.size()}, separator);
+}
+
+bool WorkspaceCollection::registerDynamicSubmenu(const std::string& path, const std::string& label,
+    WorkspaceMask mask, DynamicMenuProvider provider)
+{
+    if (!mask || !provider || label.find_first_not_of(" \t\r\n") == std::string::npos)
+    {
+        return false;
+    }
+    ActionBatch batch;
+    std::string_view remaining = path;
+    for (;;)
+    {
+        const auto separator = remaining.find('|');
+        const auto parent = remaining.substr(0, separator);
+        if (parent.find_first_not_of(" \t\r\n") == std::string_view::npos)
+        {
+            return false;
+        }
+        batch.path.emplace_back(parent);
+        if (separator == std::string_view::npos)
+        {
+            break;
+        }
+        remaining.remove_prefix(separator + 1);
+    }
+    batch.mask = mask;
+    batch.label = label;
+    batch.provider = std::move(provider);
+    _actionBatches.push_back(std::move(batch));
+    return true;
 }
 
 void WorkspaceCollection::bindShortcuts(app::Shortcuts& shortcuts)
@@ -477,6 +509,14 @@ void WorkspaceCollection::configureToolbar(WorkspaceMask slot, Toolbar& toolbar,
 
     for (const auto& batch : _actionBatches)
     {
+        if (batch.provider)
+        {
+            if ((batch.mask & slot) != 0)
+            {
+                toolbar._menu.addDynamicSubmenu(batch.path, batch.label, batch.provider);
+            }
+            continue;
+        }
         std::vector<std::shared_ptr<const ActionDefinition>> eligible;
         for (const auto& action : batch.actions)
         {

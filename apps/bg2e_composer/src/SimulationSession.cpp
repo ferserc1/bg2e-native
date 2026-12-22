@@ -22,6 +22,7 @@
 
 #include <bg2e/draw/MaterialBase.hpp>
 #include <bg2e/scene/CameraComponent.hpp>
+#include <bg2e/scene/detail/ProjectSceneHost.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 
 #include <cmath>
@@ -111,6 +112,7 @@ SimulationSession::SimulationSession(std::shared_ptr<Node> root) : authored(std:
         snapshot.scene->setMainPlayer(player ?
             snapshot.nodes.at(player->ownerNode())->getComponent<Player>() : nullptr);
     }
+    bg2e::scene::detail::ProjectSceneHost::copyIdentity(*snapshot.scene, *source);
     start(snapshot.scene);
 }
 

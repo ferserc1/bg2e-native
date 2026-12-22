@@ -62,9 +62,24 @@ and defaultSimulationScene to the desired folder names. For an existing
 content/scene/start/start.json use "start" for both. Optional searchPath
 is relative to the configuration file. See the [Scene API](../doc/api/scene/Scene.md#startup-scenes).
 
-Run the generated `stage_scene` target after changing the configuration.
-Editing and saving a scene requires only a reload. Composer’s Simulation
-uses the current document. Player uses the saved simulation scene.
+In the SDK Composer Scene workspace, open **Window > Project Settings**,
+choose **Editor scene** and **Player scene**, then click **Apply**.
+Composer updates the source file and the current development configuration,
+preserving their respective search paths. Run `stage_scene` after manual
+configuration edits or to refresh a different build configuration.
+Packaging reads the source file and generates a new relative path for the package.
+
+Use **File > Open Project Scene** to open an existing scene.
+**Add new scene** saves a camera and sun with an environment before asking
+to replace the current document. Cancelling leaves the new scene on disk.
+Creating or opening a scene leaves the startup selections unchanged.
+Composer’s Simulation uses the current document, including unsaved edits.
+
+In the Player, pass a name from `bg2e::scene::Scene::projectScenes()` to
+`scene()->openProjectScene(name)` from an active component. Check the
+[request result](../doc/api/scene/Scene.md#project-scenes) and use
+`scene()->projectSceneName()` to identify the current scene. Composer
+returns `NotSupported` for opening, including during simulation.
 
 ## Agent guidance and local documentation
 

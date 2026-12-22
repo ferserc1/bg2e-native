@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/db/SceneResourceManager.hpp>
+#include <bg2e/db/scene.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include <bg2e/geo/cube.hpp>
 #include <bg2e/base/Texture.hpp>
@@ -58,6 +59,39 @@ void write(const fs::path& path, const std::string& content)
     std::ofstream output(path, std::ios::binary);
     output.exceptions(std::ios::failbit | std::ios::badbit);
     output << content;
+}
+
+void playbackValidation(const fs::path& base)
+{
+    using namespace bg2e;
+    const auto file = base / "level.json";
+    const auto validate = [&](const std::string& text, bool expected)
+    {
+        write(file, text);
+        std::string error = "old diagnostic";
+        const auto document = db::readSceneDocument(file);
+        require(db::validateSceneForPlayback(document, file, error) == expected, "Unexpected playback result");
+        require(error.empty() == expected, "Playback diagnostic did not match the result");
+    };
+    const std::string camera = R"({"type":"Camera","cameraData":{"projection":{"type":"PerspectiveProjection"}}})";
+    const auto node = R"({"id":"valid","components":[)" + camera + "]}";
+    validate(R"({"scene":[]})", false);
+    validate(R"({"scene":[{"children":{}}]})", false);
+    validate(R"({"scene":[{"components":[{"type":"Camera"}]}]})", false);
+    validate(R"({"scene":[{"enabled":false,"children":[)" + node + "]}]}", false);
+    validate(R"({"scene":[{"children":[)" + node + "]}]}", true);
+    validate(R"({"mainCamera":"bad","scene":[)" + node +
+        R"(,{"id":"bad","components":[{"type":"Camera"}]}]})", false);
+    validate(R"({"mainCamera":"missing","scene":[)" + node + "]}", true);
+
+    // Invalid asset bytes must not matter until actual realization.
+    const auto assets = R"({"scene":[)" + node + R"(,{"components":[
+        {"type":"Drawable","path":"invalid.bg2"},
+        {"type":"Environment","environmentImage":"invalid.hdr"}]}]})";
+    validate(assets, false);
+    write(base / "invalid.bg2", "not a mesh");
+    write(base / "invalid.hdr", "not an image");
+    validate(assets, true);
 }
 
 void run(const fs::path& base)
@@ -186,6 +220,7 @@ int main(int argc, char** argv)
         require(fs::create_directory(directory), "Probe directory already exists");
         std::cout << "Fixtures: " << directory << '\n';
         run(directory);
+        playbackValidation(directory);
         std::cout << "Scene resource checks passed (fixtures retained).\n";
         return 0;
     }

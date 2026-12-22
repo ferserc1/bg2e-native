@@ -115,6 +115,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     void analyzeBestView();
     void openDocument();
     void openDocument(const std::filesystem::path& path);
+    bool canOpenDocument() const { return _stage && !_pendingIo && !sceneLoading(); }
     void newDocument();
     void asyncLoadGuarded(std::function<void(bg2e::ui::Loader*)> loadFn,
         glm::vec4 clearColor = {0, 0, 0, 1},

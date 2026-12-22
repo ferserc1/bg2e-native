@@ -29,6 +29,7 @@
 #include <bg2e/reflection/Registry.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/detail/ProjectSceneHost.hpp>
 #include <bg2e/scene/TransformComponent.hpp>
 
 #include <any>
@@ -146,6 +147,8 @@ void checkLauncher(draw::Engine& engine)
     world->setMainCamera(camera->camera());
     {
         Host standalone("bg2e.tests.spawn");
+        require(world->openProjectScene("Other") == scene::SceneOpenResult::NotSupported,
+            "Standalone allowed project scene switching");
         require(!root->spawnFromLibrary("primitives/sphere"), "Standalone spawn succeeded");
         standalone.executeSafeUpdateScene();
         require(root->children().size() == 1, "Standalone changed the graph");
@@ -167,7 +170,19 @@ void checkLauncher(draw::Engine& engine)
     require(root->children().size() == 1, "Editing fired a projectile");
 
     physics::SimulationDelegate simulation;
+    using Result = scene::SceneOpenResult;
+    require(world->openProjectScene("Other") == Result::NotActive, "Idle scene allowed switching");
     simulation.start(world);
+    require(world->openProjectScene("Other") == Result::NotActive, "Unbound scene accepted a request");
+    unsigned requests = 0;
+    scene::detail::ProjectSceneHost::bind(*world, [&requests](const std::string&)
+    {
+        ++requests;
+        return Result::Accepted;
+    });
+    require(world->openProjectScene("../Other") == Result::InvalidName &&
+        world->openProjectScene("") == Result::InvalidName && requests == 0, "Invalid name reached the host");
+    require(world->openProjectScene("Other") == Result::Accepted && requests == 1, "Player callback was skipped");
     simulation.mouseButtonDown(1, 0, 0);
     simulation.mouseButtonDown(0, 0, 0);
     type.property("axis")->setter(launcher.get(), static_cast<int64_t>(workshop::ClickLauncher::Axis::PlusX));
@@ -214,6 +229,8 @@ void checkLauncher(draw::Engine& engine)
     loop.executeSafeUpdateScene();
     simulation.mouseButtonDown(0, 0, 0);
     simulation.stop();
+    require(world->openProjectScene("Other") == Result::NotActive && requests == 1,
+        "A stopped scene could still switch scenes");
     loop.executeSafeUpdateScene();
     require(root->children().size() == 1, "A stale shot survived simulation stop");
 

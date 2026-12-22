@@ -20,12 +20,12 @@
 
 #include <bg2e/draw/DefaultRenderLoopDelegate.hpp>
 #include <bg2e/physics/SimulationDelegate.hpp>
+#include <bg2e/scene/Scene.hpp>
 
 namespace bg2e_player {
 
-struct SceneSelectionCancelled {};
-
-class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate {
+class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
+                          public std::enable_shared_from_this<AppDelegate> {
 public:
     explicit AppDelegate(std::shared_ptr<bg2e::physics::SimulationDelegate> simulation);
 
@@ -33,6 +33,13 @@ public:
     void prepareFrame() override;
 
 private:
+    bg2e::scene::SceneOpenResult requestScene(const std::shared_ptr<bg2e::scene::Scene>& source,
+        const std::string& name);
+    void beginLoad(const std::filesystem::path& target);
+    void unloadScene();
+
+    std::filesystem::path _document;
+    bool _transitionPending = false;
     std::shared_ptr<bg2e::physics::SimulationDelegate> _playback;
 };
 

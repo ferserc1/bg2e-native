@@ -36,10 +36,6 @@ int main(int argc, char** argv)
         loop.initWindowConfig(bg2e::app::WindowConfig::maximized("bg2e Player"));
         return loop.run(&application, bg2e::draw::EngineConfig{});
     }
-    catch (const bg2e_player::SceneSelectionCancelled&)
-    {
-        return 0;
-    }
     catch (const std::exception& error)
     {
         std::cerr << "bg2e_player: " << error.what() << '\n';

@@ -17,6 +17,8 @@
  */
 
 #include "ActionRegistry.hpp"
+#include <bg2e/app/MainLoop.hpp>
+#include <bg2e/scene/Scene.hpp>
 #include "../command/library/OpenLibrary.hpp"
 #include "../EditorUi.hpp"
 #include "../AppDelegate.hpp"
@@ -49,7 +51,36 @@ void ActionRegistry::registerFile()
             .shortcut = {.ctrlModifier = true, .key = bg2e::app::KeyEvent::KeyO},
             .path = "File",
             .workspaceMask = workspaces::SceneSlot
-        },
+        }
+    });
+
+    if (const auto* loop = bg2e::app::MainLoop::current();
+        loop && loop->mode() == bg2e::app::ApplicationMode::SdkComposer)
+    {
+        _workspaces.registerDynamicSubmenu("File", "Open Project Scene", workspaces::SceneSlot, [weakDelegate]
+        {
+            std::vector<bg2e::ui::DynamicMenuEntry> entries;
+            const auto directory = bg2e::app::MainLoop::current()->sdkScenePath();
+            for (const auto& name : bg2e::scene::Scene::projectScenes())
+            {
+                const auto folder = directory / std::u8string(name.begin(), name.end());
+                entries.push_back({name, [weakDelegate, folder]
+                {
+                    if (const auto owner = weakDelegate.lock())
+                    {
+                        owner->openDocument(folder);
+                    }
+                }});
+            }
+            if (entries.empty())
+            {
+                entries.push_back({"No project scenes", {}});
+            }
+            return entries;
+        });
+    }
+
+    _workspaces.registerActions({
         {
             .id = "file.new",
             .menuLabel = "New Scene",

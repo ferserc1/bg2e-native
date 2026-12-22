@@ -39,6 +39,11 @@ struct SceneSaveReport {
 // Representation IO preserves unknown fields/components without constructing a
 // graph or opening referenced assets. Neither operation exports GPU resources.
 extern BG2E_API std::shared_ptr<json::JsonNode> readSceneDocument(const std::filesystem::path& filePath);
+// Check a parsed document, registered component types, enabled camera projection
+// and direct file references without constructing a scene or reading asset contents.
+[[nodiscard]] BG2E_API bool validateSceneForPlayback(const std::shared_ptr<json::JsonNode>& document,
+    const std::filesystem::path& file, std::string& error);
+
 extern BG2E_API void writeSceneDocument(std::shared_ptr<json::JsonNode> document,
     const std::filesystem::path& filePath);
 // Atomic representation-only save; rewrites relative paths but copies no assets.

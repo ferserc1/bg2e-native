@@ -25,6 +25,7 @@
 #include "../workspaces/library/LibraryWorkspace.hpp"
 
 #include <bg2e/base/PlatformTools.hpp>
+#include <bg2e/app/MainLoop.hpp>
 
 namespace bg2e_composer::actions {
 
@@ -226,6 +227,28 @@ void ActionRegistry::registerWindow()
             .workspaceMask = workspaces::SceneSlot
         }
     }, MenuSeparator::AfterSubmenu);
+
+    if (const auto* loop = bg2e::app::MainLoop::current();
+        loop && loop->mode() == bg2e::app::ApplicationMode::SdkComposer)
+    {
+        _workspaces.registerActions({
+            {
+                .id = "window.project-settings",
+                .menuLabel = "Project Settings",
+                .toolLabel = "Project Settings",
+                .tooltip = "Choose startup scenes and create project scenes.",
+                .execute = [weakScene]
+                {
+                    if (auto owner = weakScene.lock())
+                    {
+                        owner->_projectSettings.open();
+                    }
+                },
+                .path = "Window",
+                .workspaceMask = workspaces::SceneSlot
+            }
+        });
+    }
 
     _workspaces.registerActions({
         {

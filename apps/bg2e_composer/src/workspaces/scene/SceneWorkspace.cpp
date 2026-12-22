@@ -422,6 +422,7 @@ void SceneWorkspace::draw(uint32_t width, uint32_t height)
         _importQueueWindow.draw();
         return;
     }
+    _projectSettings.draw(*delegate);
     _sceneResources.draw();
     _drawableInstances.draw();
     _importSettingsWindow.draw();

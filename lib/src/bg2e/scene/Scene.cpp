@@ -17,6 +17,10 @@
  */
 
 #include <bg2e/scene/Scene.hpp>
+#include <bg2e/scene/detail/ProjectSceneHost.hpp>
+#include <bg2e/app/MainLoop.hpp>
+#include "SceneConfiguration.hpp"
+#include <algorithm>
 #include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
@@ -37,22 +41,9 @@ namespace bg2e::scene {
 std::filesystem::path Scene::configuredScene(const char* role)
 {
     namespace fs = std::filesystem;
-    const auto app = base::PlatformTools::applicationPath();
-#ifdef BG2E_IS_MAC
-    // applicationPath() returns the .app, not its executable directory.
-    const std::vector<fs::path> locations{
-        app / "Contents/MacOS", app, app / "Contents", app.parent_path()
-    };
-#else
-    const std::vector<fs::path> locations{app, app.parent_path()};
-#endif
-    for (const auto& directory : locations)
+    const auto config = detail::runtimeSceneConfig();
+    if (!config.empty())
     {
-        const auto config = directory / "scene-config.json";
-        if (!fs::exists(config))
-        {
-            continue;
-        }
         std::ifstream input(config, std::ios::binary);
         if (!input)
         {
@@ -82,16 +73,14 @@ std::filesystem::path Scene::configuredScene(const char* role)
         {
             return {};
         }
-        const auto search = field("searchPath");
-        const fs::path relative(std::u8string(search.begin(), search.end()));
-        if (relative.has_root_path() || search.find('\\') != std::string::npos ||
-            search.find(':') != std::string::npos || name == "." || name == ".." ||
+        const auto directory = detail::sceneDirectory(config, field("searchPath"));
+        if (directory.empty() || name == "." || name == ".." ||
             name.find_first_of("/\\:") != std::string::npos)
         {
             throw std::runtime_error("Expected a relative searchPath and a scene name in " + config.string());
         }
         const fs::path stem(std::u8string(name.begin(), name.end()));
-        const auto folder = (directory / relative / stem).lexically_normal();
+        const auto folder = (directory / stem).lexically_normal();
         auto document = folder / stem;
         document += ".json";
         if (!fs::is_regular_file(document))
@@ -151,6 +140,90 @@ PlayerControllerComponent* resolvePlayer(PlayerControllerComponent* player, cons
     }
     throw std::invalid_argument("Player must belong to this scene");
 }
+}
+
+std::vector<std::string> Scene::projectScenes()
+{
+    namespace fs = std::filesystem;
+    const auto* loop = app::MainLoop::current();
+    const auto directory = loop ? loop->sdkScenePath() : fs::path{};
+    std::vector<std::string> names;
+    if (directory.empty())
+    {
+        return names;
+    }
+    std::error_code error;
+    for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error))
+    {
+        const auto& folder = it->path();
+        std::error_code status;
+        if (!fs::is_directory(it->symlink_status(status)))
+        {
+            continue;
+        }
+        auto document = folder / folder.filename();
+        document += ".json";
+        if (fs::is_regular_file(fs::symlink_status(document, status)))
+        {
+            const auto utf8 = folder.filename().u8string();
+            std::string name(utf8.begin(), utf8.end());
+            if (name.find_first_of("/\\:") == std::string::npos)
+            {
+                names.push_back(std::move(name));
+            }
+        }
+    }
+    if (error)
+    {
+        bg2e_log_error << "Cannot list project scenes: " << error.message() << bg2e_log_end;
+        return {};
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
+void detail::ProjectSceneHost::setDocument(Scene& scene, const std::filesystem::path& file)
+{
+    namespace fs = std::filesystem;
+    scene._projectName.clear();
+    const auto* loop = app::MainLoop::current();
+    if (!loop || file.empty() || file.extension() != ".json" || file.stem() != file.parent_path().filename())
+    {
+        return;
+    }
+    const auto directory = loop->sdkScenePath();
+    std::error_code ec;
+    if (!directory.empty() && fs::equivalent(directory, file.parent_path().parent_path(), ec) &&
+        fs::is_directory(fs::symlink_status(file.parent_path(), ec)) && fs::is_regular_file(fs::symlink_status(file, ec)))
+    {
+        const auto name = file.stem().u8string();
+        scene._projectName.assign(name.begin(), name.end());
+    }
+}
+
+std::string Scene::projectSceneName() const
+{
+    return _projectName;
+}
+
+SceneOpenResult Scene::openProjectScene(const std::string& name)
+{
+    const auto* loop = app::MainLoop::current();
+    if (!loop || (loop->mode() != app::ApplicationMode::SdkPlayer &&
+        loop->mode() != app::ApplicationMode::PackagedPlayer))
+    {
+        return SceneOpenResult::NotSupported;
+    }
+    if (!_simulation || !_requestScene)
+    {
+        return SceneOpenResult::NotActive;
+    }
+    if (name.empty() || name == "." || name == ".." || name.find_first_of("/\\:") != std::string::npos ||
+        name.find('\0') != std::string::npos)
+    {
+        return SceneOpenResult::InvalidName;
+    }
+    return _requestScene(name);
 }
 
 std::filesystem::path Scene::defaultEditScenePath()
@@ -310,6 +383,8 @@ void Scene::setSceneRoot(std::shared_ptr<Node> sceneRoot)
         _sceneRoot->_scene = nullptr;
     }
     ++*_mutationGeneration;
+    _projectName.clear();
+    _requestScene = {};
     _sceneRoot = sceneRoot;
     _textFonts.clear();
     _reloadTextFonts = false;
@@ -335,6 +410,8 @@ std::shared_ptr<Node> Scene::releaseSceneRoot()
     _reloadTextFonts = false;
     invalidateTextFonts();
     ++*_mutationGeneration;
+    _projectName.clear();
+    _requestScene = {};
     auto root = std::move(_sceneRoot);
     if (root)
     {

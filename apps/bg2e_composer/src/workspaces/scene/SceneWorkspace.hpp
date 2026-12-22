@@ -35,6 +35,7 @@
 #include <bg2e/ui/SceneTree.hpp>
 #include <bg2e/ui/ComponentInspector.hpp>
 #include "SceneLightmapWindow.hpp"
+#include "ProjectSettingsWindow.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -108,6 +109,7 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     std::shared_ptr<common::SettingsWindows> _settings;
     bg2e::ui::Performance _performance;
     SceneLightmapWindow _lightmap;
+    ProjectSettingsWindow _projectSettings;
     bg2e::ui::SceneResourcesWindow _sceneResources;
     bg2e::ui::DrawableInstancesWindow _drawableInstances;
     bg2e::ui::Window _importSettingsWindow;

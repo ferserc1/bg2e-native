@@ -194,6 +194,13 @@ void MenuItem::draw(bool reserveIconSpace) const
     const bool enabled = !_enabledFn || _enabledFn();
     switch (_type)
     {
+    case MenuItemType::DynamicSubmenu:
+        if (Menu::beginIconMenu("entry", text, iconPath, enabled, reserveIconSpace))
+        {
+            _shortcut.handler();
+            Menu::endMenu();
+        }
+        break;
     case MenuItemType::Submenu:
         if (Menu::beginIconMenu("entry", text, iconPath, enabled, reserveIconSpace))
         {
@@ -366,8 +373,7 @@ void Menu::draw()
     _shortcutInitialized = true;
 }
 
-void Menu::addAction(const std::vector<std::string>& path,
-    const std::shared_ptr<const ActionDefinition>& action, bool addSeparator, bool afterSubmenu)
+std::vector<MenuItem>& Menu::submenu(const std::vector<std::string>& path, bool afterSubmenu)
 {
     auto* items = &_menuItems;
     auto* siblings = items;
@@ -387,15 +393,46 @@ void Menu::addAction(const std::vector<std::string>& path,
         }
         items = &parent->_children;
     }
-    items->push_back(MenuItem::fromAction(action));
+    if (afterSubmenu && path.size() > 1)
+    {
+        const auto index = parent - siblings->begin();
+        siblings->emplace(parent + 1);
+        return (*siblings)[index]._children;
+    }
+    return *items;
+}
+
+void Menu::addAction(const std::vector<std::string>& path,
+    const std::shared_ptr<const ActionDefinition>& action, bool addSeparator, bool afterSubmenu)
+{
+    auto& items = submenu(path, addSeparator && afterSubmenu);
+    items.push_back(MenuItem::fromAction(action));
     if (addSeparator && !afterSubmenu)
     {
-        items->emplace_back();
+        items.emplace_back();
     }
-    else if (addSeparator && path.size() > 1)
+}
+
+void Menu::addDynamicSubmenu(const std::vector<std::string>& path, const std::string& label,
+    DynamicMenuProvider provider)
+{
+    auto& item = submenu(path, false).emplace_back(label);
+    item._type = MenuItemType::DynamicSubmenu;
+    // Keep an independent snapshot per projected menu. No shortcut is registered.
+    item._shortcut.handler = [provider = std::move(provider), entries = std::vector<DynamicMenuEntry>{}]() mutable
     {
-        siblings->emplace(parent + 1);
-    }
+        if (ImGui::IsWindowAppearing())
+        {
+            entries = provider();
+        }
+        for (const auto& entry : entries)
+        {
+            if (Menu::menuItem(entry.label, {}, false, bool(entry.execute)))
+            {
+                entry.execute();
+            }
+        }
+    };
 }
 
 void Menu::trimSeparators(std::vector<MenuItem>& items)

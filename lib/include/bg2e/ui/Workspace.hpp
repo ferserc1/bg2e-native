@@ -282,6 +282,10 @@ class BG2E_API WorkspaceCollection {
     void registerActions(std::initializer_list<ActionDefinition> actions,
         Toolbar::MenuSeparator separator = Toolbar::MenuSeparator::None);
 
+    // Evaluate the provider once per opening. Entries do not join the toolbar or shortcut catalog.
+    bool registerDynamicSubmenu(const std::string& path, const std::string& label,
+        WorkspaceMask mask, DynamicMenuProvider provider);
+
     // Install the current catalog on the event router. Rebind after adding
     // actions. A router accepts one live workspace collection at a time.
     void bindShortcuts(app::Shortcuts& shortcuts);
@@ -300,7 +304,11 @@ class BG2E_API WorkspaceCollection {
   private:
     struct ActionBatch {
         std::vector<std::shared_ptr<const ActionDefinition>> actions;
-        Toolbar::MenuSeparator separator;
+        Toolbar::MenuSeparator separator = Toolbar::MenuSeparator::None;
+        std::vector<std::string> path;
+        std::string label;
+        WorkspaceMask mask = 0;
+        DynamicMenuProvider provider;
     };
 
     std::unordered_map<WorkspaceMask, Workspace*> _workspaces;

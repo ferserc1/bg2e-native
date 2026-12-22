@@ -159,6 +159,10 @@ class BG2E_API MainLoop {
 
     ApplicationMode mode() const { return _mode; }
 
+    // Resolve the runtime scene directory independently of the selected startup roles.
+    // Empty outside the SDK or without a usable deployment. Optionally report its config file.
+    std::filesystem::path sdkScenePath(std::filesystem::path* configFile = nullptr) const;
+
     const std::filesystem::path& sdkLibraryPath() const { return _sdkLibraryPath; }
 
     // SDK readers retain a snapshot for a job and compare it again on the owning thread.

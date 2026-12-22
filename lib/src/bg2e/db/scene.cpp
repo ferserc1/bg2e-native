@@ -17,6 +17,8 @@
  */
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/db/detail/EditableScene.hpp>
+#include <bg2e/scene/detail/ProjectSceneHost.hpp>
 #include <bg2e/db/LibraryResolver.hpp>
 #include "ModelDependencies.hpp"
 #include <bg2e/db/SceneResourceManager.hpp>
@@ -69,6 +71,97 @@ static void validateSceneDocument(const std::shared_ptr<json::JsonNode>& documen
     {
         throw std::invalid_argument("Unsupported scene document type");
     }
+}
+
+bool validateSceneForPlayback(const std::shared_ptr<json::JsonNode>& document,
+    const std::filesystem::path& file, std::string& error)
+try
+{
+    error.clear();
+    validateSceneDocument(document);
+    const json::ObjectReader reader(document);
+    const auto nodes = reader.getArray("scene");
+    // This walks records and consults the registry without invoking component factories.
+    detail::checkEditableNodes(*nodes);
+
+    const auto preferred = reader.getString("mainCamera").value_or("");
+    bool preferredSeen = false;
+    bool found = false;
+    bool hasProjection = false;
+    const auto inspect = [&](const auto& self, const json::ArrayReader& list, bool parentEnabled) -> void
+    {
+        for (size_t i = 0; i < list.size(); ++i)
+        {
+            const auto node = list.getObject(i);
+            const bool enabled = parentEnabled && node->getBool("enabled").value_or(true);
+            // Scene::deserialize keeps the first node with a given ID and falls back
+            // to the first enabled camera if mainCamera does not resolve.
+            const bool selected = !preferredSeen && !preferred.empty() && node->getString("id") == preferred;
+            preferredSeen |= selected;
+            if (const auto components = node->getArray("components"))
+            {
+                for (size_t j = 0; j < components->size(); ++j)
+                {
+                    const auto component = components->getObject(j);
+                    if (component->getString("type") == "Camera")
+                    {
+                        base::Camera camera;
+                        if (auto data = component->getObject("cameraData"))
+                        {
+                            camera.deserialize(data->node());
+                        }
+                        if (enabled && (!found || selected))
+                        {
+                            found = true;
+                            hasProjection = camera.projection() != nullptr;
+                        }
+                    }
+                }
+            }
+            if (const auto children = node->getArray("children"))
+            {
+                self(self, *children, enabled);
+            }
+        }
+    };
+    inspect(inspect, *nodes, true);
+    if (!found || !hasProjection)
+    {
+        error = found ? "The scene camera requires a projection." : "The scene requires an enabled camera.";
+        return false;
+    }
+
+    // Only inspect direct references. SceneResourceManager::analyze would open
+    // models, follow embedded dependencies and fingerprint resource contents.
+    const auto resolver = LibraryResolver::forDocument(file);
+    for (size_t i = 0; i < nodes->size(); ++i)
+    {
+        const auto references = resolver.sceneReferences(nodes->getNode(i), file.parent_path());
+        for (const auto& warning : references.warnings)
+        {
+            // Registered plugin schemas may have no built-in file inspector.
+            if (!warning.starts_with("Unsupported component: "))
+            {
+                error = warning;
+                return false;
+            }
+        }
+        for (const auto& path : references.files)
+        {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(path, ec))
+            {
+                error = "Missing scene resource: " + path.string();
+                return false;
+            }
+        }
+    }
+    return true;
+}
+catch (const std::exception& failure)
+{
+    error = failure.what();
+    return false;
 }
 
 std::shared_ptr<json::JsonNode> readSceneDocument(const std::filesystem::path& filePath)
@@ -187,6 +280,7 @@ static std::shared_ptr<scene::Scene> loadSceneRepresentation(const std::filesyst
         }
     }
     auto result = scene::Scene::deserialize(document, filePath.parent_path(), resolver, onProgress ? &progress : nullptr);
+    scene::detail::ProjectSceneHost::setDocument(*result, filePath);
     if (engine)
     {
         result->rootNode()->loadResources(*engine, onProgress ? &progress : nullptr);

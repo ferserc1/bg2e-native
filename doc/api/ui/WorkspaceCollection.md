@@ -23,6 +23,38 @@ the application's action catalog into menus, toolbars and shortcuts.
   masks rejects the whole batch. The same key chord can be used by
   different actions in disjoint workspaces.
 
+## Dynamic submenus
+
+Register a provider between action batches before configuring the toolbar.
+The order of registration determines the position within the parent menu.
+
+```cpp
+workspaces.registerDynamicSubmenu("File", "Recent", Workspace0, [weakEditor]
+{
+    std::vector<DynamicMenuEntry> items;
+    if (auto editor = weakEditor.lock())
+    {
+        for (const auto& file : editor->recentFiles())
+        {
+            items.push_back({file.label, [weakEditor, file]
+            {
+                if (auto owner = weakEditor.lock())
+                {
+                    owner->open(file);
+                }
+            }});
+        }
+    }
+    return items;
+});
+```
+
+The provider runs when the submenu opens. Its entries remain stable until
+the next opening and do not register shortcuts or customizable toolbar items.
+An empty callback draws a disabled entry. Registration returns false for a
+missing provider, zero mask, blank label or empty path segment. Use `|`
+between nested parent names.
+
 ## Projection and shortcut binding
 
 Call `configureToolbar(slot, toolbar, layout)` with a registered slot and

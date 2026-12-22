@@ -93,6 +93,58 @@ its engine overload performs the font-first realization pass afterward.
 See [tutorial loading order](../../tutorials/text/README.md#7-register-and-load-the-font),
 [TextFontComponent](TextFontComponent.md), and [resource IO](../db/DrawResourceIO.md).
 
+## Project scenes
+
+```cpp
+static std::vector<std::string> projectScenes();
+std::string projectSceneName() const;
+[[nodiscard]] SceneOpenResult openProjectScene(const std::string& name);
+```
+
+Returns sorted UTF-8 folder names under [MainLoop::sdkScenePath()](../app/MainLoop.md#sdk-scene-directory).
+Each immediate physical directory must contain a regular file named
+`<directory>.json`. Listing skips symbolic links and does not parse the
+documents or load resources. A missing startup selection does not prevent
+listing. Without an active SDK or packaged host the result is empty.
+
+`projectSceneName()` returns the current project folder name or an empty
+string for a scene without a project document. Composer previews inherit
+the edited document's name. Opening a scene never changes startup settings.
+
+Pass a name from `projectScenes()` unchanged on the main thread. For example,
+inside a component responding to a one-time event in the Player,
+
+```cpp
+auto* current = scene();
+if (current && current->projectSceneName() != "World_02")
+{
+    const auto result = current->openProjectScene("World_02");
+    if (result == bg2e::scene::SceneOpenResult::Accepted)
+    {
+        return;
+    }
+}
+```
+
+| SceneOpenResult | Meaning |
+| --- | --- |
+| Accepted | The Player queued the request for a safe point between frames. |
+| Busy | Another transition is pending. The first request wins. |
+| NotSupported | The host is outside SDK Player and packaged Player, including Composer simulation. |
+| NotActive | The calling scene is not the active simulation managed by the Player. |
+| InvalidName | The argument is empty, a path or an invalid folder name. |
+| SceneNotFound | The project listing does not contain this name. |
+
+Passing the current name explicitly reloads that scene. An accepted request
+can still fail. A read or [validation](../db/SceneReferences.md#playback-validation)
+failure leaves the simulation intact. Once validation succeeds, the Player
+stops simulation and releases the previous scene and renderer bindings before
+loading resources. Release component-owned references during shutdown.
+If loading then fails, the Player tries the previous document once when it
+differs from the target. This restarts from disk and loses runtime changes.
+If there is no recovery document or recovery fails, the Player offers the
+scene folder picker.
+
 ## Startup scenes
 
 ```cpp

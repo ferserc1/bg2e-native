@@ -114,7 +114,18 @@ files in content/. Rebuild the host after restoring a native SDK.
 
 ## Working content and identity
 
-Edit content/scene/scene-config.json manually to choose startup scenes.
+In Composer's Scene workspace, use **Window > Project Settings** to choose
+the startup scenes for Composer and Player. **Apply** updates both
+content/scene/scene-config.json and the active development configuration.
+Simulation in Composer always uses the open document.
+
+**File > Open Project Scene** lists scenes each time the submenu opens.
+In Project Settings, **Add new scene** saves an empty scene with an orbit
+camera, sun and environment. Use letters A-Z, a-z, digits and underscores.
+Cancelling the subsequent document switch keeps the new scene on disk.
+Use **Refresh** to list scenes saved elsewhere while the window is open.
+
+You can also edit content/scene/scene-config.json directly.
 
 ```json
 {
@@ -131,8 +142,8 @@ show Player's folder picker. The same defaults apply without a config.
 
 A development host build writes a relative library-location.txt and, when
 configured, a rebased scene-config.json beside
-the executables or macOS bundles. Run the stage_scene target after changing
-the configuration. Edit the source configuration under content/scene.
+the executables or macOS bundles. Run the stage_scene target after manual edits
+or to refresh a different build configuration.
 Update and Add platform preserve the entire tree, including deletions.
 For shipping, keep the selected simulation scene and its resources inside
 content/scene and provide an enabled camera. Packaging copies physical

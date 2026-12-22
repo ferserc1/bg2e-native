@@ -66,6 +66,21 @@ until resources are released. Use DrawableComponent::drawable() for owners and
 DrawableRenderComponent for generic owner/instance/text consumers.
 See [draw resources](../draw/Resources.md).
 
+## Playback validation
+
+Pass the result of `readSceneDocument(file)` and the same JSON path to
+`bg2e::db::validateSceneForPlayback(document, file, error)`. It returns
+false with a diagnostic on failure. Register project components first.
+The Player uses this optional check before replacing a running scene.
+Existing document readers and typed loaders keep their validation rules.
+
+The check inspects node and component records, resolves the enabled camera
+and checks its projection. It also checks file metadata for direct references
+recognized by the library resolver. It constructs no scene graph, invokes
+no component factories and loads no models, textures or fonts. Corrupt asset
+contents, dependencies embedded in models and plugin-specific loading errors
+can still cause a later failure.
+
 ## Source catalog during deserialization
 
 The overloads below pass the same `const db::LibraryResolver&` through

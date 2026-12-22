@@ -66,6 +66,9 @@ class StageScene {
     bool save(const std::filesystem::path& path, bool destinationConfirmed = false, bool recoverySnapshot = false);
     bool saveVolumeSnapshot(const std::filesystem::path& confirmedPath);
 
+    // A detached CPU-only document for saving before a replacement is confirmed.
+    static std::shared_ptr<bg2e::scene::Node> projectSceneRoot();
+
     // Call only at a stopped renderer boundary. Candidates stay detached until
     // publication; imports preserve the current document and its save path.
     std::shared_ptr<bg2e::scene::Node> newDocumentRoot();

@@ -70,6 +70,20 @@ int main(int argc, char** argv)
         {.id = "save", .menuLabel = "Save", .execute = [] {}}
     });
 
+    unsigned providerCalls = 0;
+    const auto provider = [&]
+    {
+        ++providerCalls;
+        return std::vector<DynamicMenuEntry>{{"Recent", [] {}}};
+    };
+    require(!workspaces.registerDynamicSubmenu("File||Open", "Scenes", Workspace0, provider) &&
+        !workspaces.registerDynamicSubmenu("File", "", Workspace0, provider) &&
+        !workspaces.registerDynamicSubmenu("File", "Scenes", 0, provider) &&
+        !workspaces.registerDynamicSubmenu("File", "Scenes", Workspace0, {}),
+        "Invalid dynamic submenu accepted");
+    require(workspaces.registerDynamicSubmenu("File|Open", "Scenes", Workspace0, provider),
+        "Register dynamic submenu");
+
     Toolbar sceneToolbar;
     workspaces.configureToolbar(Workspace0, sceneToolbar, {{}, {"open", "save"}}, scenePath);
     require(sceneToolbar.configuration().iconSize == 24.0f, "Load legacy appearance");
@@ -94,6 +108,7 @@ int main(int argc, char** argv)
         volumeSettings.find("iconSize=32\n") != std::string::npos, "Save independent volume appearance");
     require(readFile(scenePath) == legacySettings, "Preserve the existing scene file");
 
+    require(providerCalls == 0, "Projecting toolbars must not evaluate menu providers");
     require(workspaces.activate(Workspace0) && workspaces.activate(Workspace1), "Switch workspaces");
     require(sceneToolbar.configuration().iconSize == 24.0f &&
         volumeToolbar.configuration().iconSize == 32.0f, "Keep independent in-memory settings");

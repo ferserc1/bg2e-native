@@ -18,6 +18,10 @@
 
 #include "../../../apps/bg2e_composer/src/Document.hpp"
 
+#include <ProjectSettings.hpp>
+#include <StageScene.hpp>
+#include <bg2e/db/scene.hpp>
+#include <bg2e/utils/utils.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
 #include <bg2e/scene/TransformComponent.hpp>
 #include <array>
@@ -185,6 +189,40 @@ void idleOrbitPreservesSavedState()
     checkIdle(); // Saving must not be undone by subsequent idle frames.
 }
 
+void projectScene()
+{
+    using namespace bg2e;
+    const auto directory = std::filesystem::temp_directory_path() / ("composer-project-" + utils::uniqueId());
+    require(std::filesystem::create_directory(directory));
+    bg2e_composer::ProjectSettings settings;
+    settings.directory = directory;
+    require(settings.nameError("Level_01").empty());
+    for (const auto* invalid : {"", "../Other", "Level/01", "My Scene", "CON", "a.json", "a-b"})
+    {
+        require(!settings.nameError(invalid).empty());
+    }
+
+    const auto folder = directory / "Level_01";
+    require(std::filesystem::create_directory(folder));
+    require(!settings.nameError("Level_01").empty());
+    const auto file = folder / "Level_01.json";
+    const auto root = bg2e_composer::StageScene::projectSceneRoot();
+    db::SceneSaveReport report;
+    require(db::saveSceneReferences(root.get(), file, nullptr, report) && report.warnings.empty());
+    const auto loaded = db::loadScene(file);
+    const auto& nodes = loaded->rootNode()->children().at(0)->children();
+    require(nodes.size() == 2);
+    const auto& camera = nodes[0];
+    const auto& sun = nodes[1];
+    require(camera->transform() && camera->camera() && camera->camera()->projection() &&
+        camera->camera() == loaded->configuredMainCamera() && camera->getComponent<scene::OrbitCameraComponent>());
+    require(sun->transform() && sun->light() && sun->light()->light().type() == base::Light::TypeSun &&
+        sun->environment() && sun->environment() == loaded->mainEnvironment());
+    std::filesystem::remove(file);
+    std::filesystem::remove(folder);
+    std::filesystem::remove(directory);
+}
+
 void rejectionCallbackIsIsolated()
 {
     auto commands = dispatcher();
@@ -207,4 +245,5 @@ int main()
     pendingCompatibilityAndFaults();
     rejectionCallbackIsIsolated();
     idleOrbitPreservesSavedState();
+    projectScene();
 }

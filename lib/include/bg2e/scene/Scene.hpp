@@ -25,6 +25,7 @@
 #include <bg2e/base/TextFont.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <vector>
 #include <memory>
 #include <string>
@@ -40,13 +41,31 @@ namespace bg2e {
 namespace scene {
 
 class PlayerControllerComponent;
+namespace detail { class ProjectSceneHost; }
+
+enum class SceneOpenResult {
+    Accepted,
+    InvalidName,
+    SceneNotFound,
+    NotSupported,
+    NotActive,
+    Busy
+};
 
 class BG2E_API Scene {
     friend class physics::SimulationDelegate;
+    friend class detail::ProjectSceneHost;
     friend class Component;
     friend class Node;
   public:
     ~Scene();
+
+    // Sorted UTF-8 folder names with a matching scene document. No resources are loaded.
+    static std::vector<std::string> projectScenes();
+
+    std::string projectSceneName() const;
+    // Main thread only. Accepted queues a transition after the current callbacks return.
+    [[nodiscard]] SceneOpenResult openProjectScene(const std::string& name);
 
     // Return a named scene folder, or an empty path for an unconfigured role.
     // Malformed configuration and missing configured documents raise an error.
@@ -195,6 +214,9 @@ class BG2E_API Scene {
     bool _textFontsDirty = true;
     bool _reloadTextFonts = false;
     mutable std::unordered_set<std::string> _textFontWarnings;
+
+    std::string _projectName;
+    std::function<SceneOpenResult(const std::string&)> _requestScene;
 };
 
 }

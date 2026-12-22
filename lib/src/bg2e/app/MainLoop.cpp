@@ -28,6 +28,9 @@
 #include <bg2e/ui/ModalDialog.hpp>
 
 #include "detail/GraphicsExecution.hpp"
+#include "../scene/SceneConfiguration.hpp"
+#include <bg2e/json/JsonParser.hpp>
+#include <fstream>
 
 #ifdef BG2E_LINUX
 
@@ -143,6 +146,54 @@ MainLoop::MainLoop(std::string&& appId)
     : _appId{appId}
 {
     initMainLoopInstance();
+}
+
+std::filesystem::path MainLoop::sdkScenePath(std::filesystem::path* configFile) const
+{
+    namespace fs = std::filesystem;
+    if (configFile)
+    {
+        configFile->clear();
+    }
+    if (_mode == ApplicationMode::Standalone)
+    {
+        return {};
+    }
+    try
+    {
+        const auto config = scene::detail::runtimeSceneConfig();
+        if (config.empty())
+        {
+            return {};
+        }
+        std::ifstream input(config, std::ios::binary);
+        auto data = input ? json::JsonParser(&input).parse() : nullptr;
+        if (!data || !data->isObject())
+        {
+            bg2e_log_error << "Invalid scene configuration: " << config.string() << bg2e_log_end;
+            return {};
+        }
+        const auto& fields = data->objectValue();
+        const auto it = fields.find("searchPath");
+        const auto directory = it == fields.end() ? config.parent_path() :
+            it->second && it->second->isString() ?
+                scene::detail::sceneDirectory(config, it->second->stringValue()) : fs::path{};
+        if (directory.empty())
+        {
+            bg2e_log_error << "Invalid searchPath in " << config.string() << bg2e_log_end;
+            return {};
+        }
+        if (configFile)
+        {
+            *configFile = config;
+        }
+        return directory;
+    }
+    catch (const std::exception& error)
+    {
+        bg2e_log_error << "Cannot resolve SDK scene path: " << error.what() << bg2e_log_end;
+    }
+    return {};
 }
 
 MainLoop::MainLoop(std::string appId, ApplicationMode mode)

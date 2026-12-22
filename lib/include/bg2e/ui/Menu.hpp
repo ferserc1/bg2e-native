@@ -36,8 +36,16 @@ enum MenuItemType
     Action,
     CheckableAction,
     Separator,
-    Submenu
+    Submenu,
+    DynamicSubmenu
 };
+
+struct DynamicMenuEntry {
+    std::string label;
+    std::function<void()> execute;
+};
+
+using DynamicMenuProvider = std::function<std::vector<DynamicMenuEntry>()>;
 
 class BG2E_API MenuItem {
   public:
@@ -143,6 +151,9 @@ class BG2E_API Menu {
     friend class WorkspaceCollection;
     static void trimSeparators(std::vector<MenuItem>& items);
 
+    std::vector<MenuItem>& submenu(const std::vector<std::string>& path, bool afterSubmenu);
+    void addDynamicSubmenu(const std::vector<std::string>& path, const std::string& label,
+        DynamicMenuProvider provider);
     void addAction(const std::vector<std::string>& path,
         const std::shared_ptr<const ActionDefinition>& action, bool addSeparator, bool afterSubmenu);
 
