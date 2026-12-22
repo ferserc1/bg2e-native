@@ -42,6 +42,7 @@ public:
         glm::vec3 linearVelocity{0};
         glm::vec3 angularVelocity{0};
         uint32_t triggerMask = 0xFFFFFFFFu;
+        physics::MotionQuality motionQuality = physics::MotionQuality::Discrete;
 
         bool operator==(const Settings&) const = default;
     };

@@ -21,6 +21,27 @@ The last group in **Create Node** contains three physics presets. You can also a
 
 New nodes go under the selected node, or under the scene root when nothing is selected. Select a physics domain before creating a player or a standalone collider so they belong to that domain. Each preset can be undone in one step.
 
+## Configure physics timing and contact quality
+
+Select a Physics Domain and set **Update frequency** to 30, 60, 120 or
+240 Hz. The default is 60 Hz. Each domain advances its own world at
+the selected fixed interval. Change the frequency while editing and
+start Simulation to apply it. Higher rates increase the cost of
+simulation. The scheduler processes up to eight physics steps per
+frame, so a 240 Hz domain needs at least 30 frame updates per second
+to keep up with elapsed time.
+
+On a dynamic **Rigid Body**, choose **Motion quality → Linear Cast**
+to enable continuous collision detection (CCD) for fast objects. The
+default **Discrete** mode is suitable for most bodies. See the
+[projectile exercise](../../sdk_quickstart_part_3.md#observe-tunneling-with-discrete-collision-detection)
+for a comparison of both modes.
+
+Use the **Restitution** slider (0–1) on a Rigid Body or standalone
+static Collider to control how elastic its impacts are. A body with
+several collider pieces uses the Rigid Body's restitution for the
+whole body.
+
 ## Build a drop test
 
 1. Choose **File > New Scene**. Keep the editor camera. Choose **Create Node > Physics Domain** and name it Room. Leave its transform at identity and gravity at (0, −9.8, 0).

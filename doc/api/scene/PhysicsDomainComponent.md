@@ -6,6 +6,7 @@ One enabled domain establishes an independent [World](../physics/World.md) in Co
 
 - `const glm::vec3& gravity() const` and `void setGravity(const glm::vec3& gravity)` use finite domain-local acceleration in m/s². Default gravity is (0, −9.8, 0).
 - `float suspensionDistance() const` and `void setSuspensionDistance(float metres)` use a finite nonnegative radius from the domain origin. Zero disables suspension. See [scheduling](../../architecture/physics.md#scheduling).
+- `UpdateFrequency updateFrequency() const` and `void setUpdateFrequency(UpdateFrequency frequency)` configure the domain's fixed physics rate. The inspector offers 30, 60, 120 and 240 Hz (`Hz30`, `Hz60`, `Hz120`, `Hz240`). The default is 60 Hz, including for older scenes. The rate is applied when the simulation world is created.
 - `std::string frameError() const` returns an empty string on success. Use translation and rotation throughout the ancestry. Scale, reflection or shear invalidates the frame. Put size adjustments on the objects inside it.
 
 Place [bodies](RigidBodyComponent.md) and [characters](CharacterControllerComponent.md) directly below the domain. A [collider](ColliderComponent.md) without a moving owner can supply a floor. See the [implementation](../../../lib/src/bg2e/scene/PhysicsDomainComponent.cpp).

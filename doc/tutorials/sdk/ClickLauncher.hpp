@@ -112,7 +112,7 @@ class ClickLauncher final : public bg2e::scene::Component {
 
         // Snapshot the muzzle pose now. The camera may move before attachment.
         const auto origin = domain->relativePosition(ownerNode());
-        const auto velocity = 12.0f * domain->relativeDirection(ownerNode(), localDirection());
+        const auto velocity = 50.0f * domain->relativeDirection(ownerNode(), localDirection());
         domain->ownerNode()->spawnFromLibrary(_projectile,
             [origin, velocity, seconds = _lifetime](bg2e::scene::Node& ball)
         {
@@ -135,6 +135,7 @@ class ClickLauncher final : public bg2e::scene::Component {
             auto body = std::make_shared<RigidBodyComponent>();
             auto motion = body->settings();
             motion.mode = RigidBodyComponent::Mode::Dynamic;
+            // Start with Discrete for the tunneling experiment in the quickstart.
             motion.linearVelocity = velocity;
             motion.triggerMask = 0; // Do not activate the Workshop trigger zones.
             body->setSettings(motion);

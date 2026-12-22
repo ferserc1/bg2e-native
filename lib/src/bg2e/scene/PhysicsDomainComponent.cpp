@@ -23,6 +23,8 @@
 #include <bg2e/reflection/Registration.hpp>
 
 #include <cmath>
+#include <iostream>
+#include <optional>
 #include <stdexcept>
 
 namespace bg2e::scene {
@@ -114,6 +116,20 @@ void PhysicsDomainComponent::setGravity(const glm::vec3& gravity)
 
 namespace {
 
+using Frequency = PhysicsDomainComponent::UpdateFrequency;
+
+std::optional<Frequency> frequencyFromNumber(float hz)
+{
+    for (auto frequency : {Frequency::Hz30, Frequency::Hz60, Frequency::Hz120, Frequency::Hz240})
+    {
+        if (hz == static_cast<float>(frequency))
+        {
+            return frequency;
+        }
+    }
+    return std::nullopt;
+}
+
 float checkedDistance(float metres)
 {
     if (!std::isfinite(metres) || metres < 0)
@@ -128,6 +144,16 @@ float checkedDistance(float metres)
 void PhysicsDomainComponent::setSuspensionDistance(float metres)
 {
     _suspensionDistance = checkedDistance(metres);
+}
+
+void PhysicsDomainComponent::setUpdateFrequency(UpdateFrequency frequency)
+{
+    if (!frequencyFromNumber(static_cast<float>(frequency)))
+    {
+        std::cerr << "Invalid physics domain update frequency\n";
+        return;
+    }
+    _updateFrequency = frequency;
 }
 
 std::string PhysicsDomainComponent::frameError() const
@@ -217,6 +243,23 @@ void PhysicsDomainComponent::deserialize(std::shared_ptr<json::JsonNode> data, c
     const auto metres = checkedDistance(distance.value_or(0));
     setGravity(value.value_or(glm::vec3(0, -9.8f, 0)));
     _suspensionDistance = metres;
+    if (data->objectValue().contains("updateFrequency"))
+    {
+        const auto hz = reader.getNumber("updateFrequency");
+        const auto frequency = hz ? frequencyFromNumber(*hz) : std::nullopt;
+        if (frequency)
+        {
+            setUpdateFrequency(*frequency);
+        }
+        else
+        {
+            std::cerr << "Invalid saved physics domain update frequency; retaining previous frequency\n";
+        }
+    }
+    else
+    {
+        _updateFrequency = UpdateFrequency::Hz60;
+    }
     deserializeCommon(data);
 }
 
@@ -225,6 +268,7 @@ std::shared_ptr<json::JsonNode> PhysicsDomainComponent::serialize(const std::fil
     auto data = Component::serialize(base);
     data->objectValue()["gravity"] = json::JSON(_gravity);
     data->objectValue()["suspensionDistance"] = json::JSON(_suspensionDistance);
+    data->objectValue()["updateFrequency"] = json::JSON(static_cast<float>(_updateFrequency));
     return data;
 }
 
@@ -242,6 +286,11 @@ reflection::TypeRegistration<PhysicsDomainComponent> domainRegistration(
         type.displayName("Physics Domain");
         type.property("gravity", &PhysicsDomainComponent::gravity, &PhysicsDomainComponent::setGravity)
             .displayName("Local gravity (m/s²)");
+        type.property("updateFrequency", &PhysicsDomainComponent::updateFrequency,
+            &PhysicsDomainComponent::setUpdateFrequency).displayName("Update frequency")
+            .enumValue("30 Hz", Frequency::Hz30).enumValue("60 Hz", Frequency::Hz60)
+            .enumValue("120 Hz", Frequency::Hz120).enumValue("240 Hz", Frequency::Hz240)
+            .tooltip("Fixed physics update frequency, applied when simulation starts.");
         type.property("suspensionDistance", &PhysicsDomainComponent::suspensionDistance,
             &PhysicsDomainComponent::setSuspensionDistance).displayName("Suspend beyond (m, 0 = off)");
     });

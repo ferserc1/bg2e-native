@@ -369,6 +369,7 @@ void SimulationDelegate::bindSubtree(Node& root)
             }
             bg2e::physics::WorldSettings settings;
             settings.gravity = domain->gravity();
+            settings.stepSeconds = 1.0f / static_cast<float>(domain->updateFrequency());
             _domains.push_back({node, std::make_unique<bg2e::physics::World>(_runtime, settings)});
             domainIndex = _domains.size() - 1;
             owner = nullptr;

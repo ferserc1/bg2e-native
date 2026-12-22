@@ -10,6 +10,7 @@
 | --- | --- |
 | `shape`, `pose` | Required shared shape and its initial origin in domain coordinates. |
 | `motion` | `Motion::Static` by default. `Kinematic` follows targets. `Dynamic` responds to gravity, impulses and contacts. Moving shapes must support motion. |
+| `motionQuality` | `MotionQuality::Discrete` by default. `LinearCast` enables continuous collision detection (CCD) for dynamic bodies with a positive shape inner radius. |
 | `linearVelocity`, `angularVelocity` | Initially zero. Center-of-mass velocity in m/s and angular velocity in rad/s, expressed in domain axes. Initial speeds must fit solver limits. |
 | `mass` | `Mass{kg}` or `Density{kgPerCubicMetre}`, default `Density{1000}`. Moving bodies require a positive finite result. The solver calculates inertia. |
 | `friction`, `restitution` | Default 0.5 and 0. Friction must be finite and nonnegative. Restitution ranges from 0 to 1. One pair applies to the whole body. |
@@ -17,6 +18,10 @@
 | `allowSleep` | Defaults to true. A resting dynamic body may become inactive. |
 
 Density multiplies solid volume. Compound volumes add, including overlaps. Use explicit mass when overlap would distort the intended weight. Scene [rigid bodies](../scene/RigidBodyComponent.md) default to an explicit 1 kg.
+
+Restitution controls the normal rebound speed. A value of 0 suppresses the restitution impulse, and 1 represents an ideally elastic normal impact. Jolt combines the restitution of two contacting bodies using the larger value and suppresses restitution for low-speed impacts below its default 1 m/s threshold. For example, a rubber ball with restitution 0.85 can bounce on a floor whose restitution is 0.1.
+
+Use `LinearCast` for fast projectiles and other dynamic bodies that can cross thin obstacles in one simulation step. Jolt sweeps the collision shape when the linear displacement exceeds its CCD threshold. High angular velocities can still cause tunneling. Static bodies, kinematic bodies and trigger sensors use discrete detection. Shapes without a positive inner radius fall back to discrete detection with a diagnostic.
 
 ## World operations
 

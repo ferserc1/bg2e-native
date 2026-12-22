@@ -186,9 +186,11 @@ void checkLauncher(draw::Engine& engine)
         "Shots must keep separate nodes and share the linked sphere geometry");
     require(first->transform()->translation() == glm::vec3(0, -0.25f, -0.8f) &&
         first->rigidBody() && second->rigidBody() &&
-        first->rigidBody()->settings().linearVelocity == glm::vec3(0, 0, -12) &&
-        second->rigidBody()->settings().linearVelocity == glm::vec3(12, 0, 0),
+        first->rigidBody()->settings().linearVelocity == glm::vec3(0, 0, -50) &&
+        second->rigidBody()->settings().linearVelocity == glm::vec3(50, 0, 0),
         "The click pose or launch axis changed before attachment");
+    require(first->rigidBody()->settings().motionQuality == physics::MotionQuality::Discrete,
+        "The initial tunneling exercise must use discrete collision detection");
     for (int i = 1; i <= 16; ++i)
     {
         simulation.update(0.125f);
@@ -206,7 +208,7 @@ void checkLauncher(draw::Engine& engine)
     simulation.mouseButtonDown(0, 0, 0);
     loop.executeSafeUpdateScene();
     require(root->children().size() == 2 &&
-        glm::length(root->children().back()->rigidBody()->settings().linearVelocity - glm::vec3(-12, 0, 0)) < 0.0001f,
+        glm::length(root->children().back()->rigidBody()->settings().linearVelocity - glm::vec3(-50, 0, 0)) < 0.0001f,
         "Rotating the camera did not redirect the next shot");
     simulation.update(0.25f);
     loop.executeSafeUpdateScene();

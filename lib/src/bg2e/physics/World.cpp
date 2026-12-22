@@ -570,6 +570,23 @@ BodyHandle World::registerBody(const BodySettings& settings, bool sensor)
     }
     JPH::BodyCreationSettings body(shape, positionOf(settings.pose.position),
         rotationOf(settings.pose.orientation), motion, fixed ? Impl::fixed : Impl::moving);
+    if (settings.motionQuality != MotionQuality::Discrete &&
+        settings.motionQuality != MotionQuality::LinearCast)
+    {
+        trace("Invalid body motion quality; using Discrete");
+    }
+    else if (settings.motionQuality == MotionQuality::LinearCast &&
+        motion == JPH::EMotionType::Dynamic && !sensor)
+    {
+        if (positive(shape->GetInnerRadius()))
+        {
+            body.mMotionQuality = JPH::EMotionQuality::LinearCast;
+        }
+        else
+        {
+            trace("LinearCast requires a positive shape inner radius; using Discrete");
+        }
+    }
     if (sensor)
     {
         body.mIsSensor = true;

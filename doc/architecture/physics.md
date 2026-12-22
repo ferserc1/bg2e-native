@@ -16,7 +16,7 @@ A direct child body supplies its local origin and orientation. [Collider resolut
 
 ## Scheduling
 
-1. Accumulate elapsed time per active domain at 60 Hz. Limit catch-up to eight ticks per frame. A positive suspension distance pauses beyond the configured radius from the domain origin and resumes at or below 95% of it. Measure from the preview camera to the domain origin. Discard paused time and resume with at most one fresh tick. The occupied visitor pins its nearest domain.
+1. Accumulate elapsed time per active domain using its configured fixed frequency (30, 60, 120 or 240 Hz, default 60 Hz). Limit catch-up to eight ticks per frame. A positive suspension distance pauses beyond the configured radius from the domain origin and resumes at or below 95% of it. Measure from the preview camera to the domain origin. Discard paused time and resume with at most one fresh tick. The occupied visitor pins its nearest domain.
 2. On the caller, reconcile gravity, poses, shape revisions and kinematic targets before a solve. [SimulationBody](../../lib/src/bg2e/physics/SimulationBody.cpp) reuses unchanged pieces. It stages a replacement before retiring the old handle, preserving dynamic velocities and deriving fresh inertia. A failed preparation keeps the previous registration intact.
 3. [SimulationJobs](../../lib/src/bg2e/physics/SimulationJobs.hpp) distributes independent worlds over up to four lanes including the caller. Each lane runs serial `World::step()` calls with private solver jobs. Never read or edit a solving world. The barrier waits for completion even on failure.
 4. Publish solved origins back to preview nodes on the caller, retaining authored scale. Rendering sees the resulting preview. A new session rebuilds ownership after structural edits.

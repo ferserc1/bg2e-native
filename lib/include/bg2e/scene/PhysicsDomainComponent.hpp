@@ -27,6 +27,8 @@ class BG2E_API PhysicsDomainComponent final : public Component {
 public:
     BG2E_COMPONENT_TYPE_NAME("PhysicsDomain");
 
+    enum class UpdateFrequency { Hz30 = 30, Hz60 = 60, Hz120 = 120, Hz240 = 240 };
+
     const glm::vec3& gravity() const
     {
         return _gravity;
@@ -39,6 +41,12 @@ public:
         return _suspensionDistance;
     }
     void setSuspensionDistance(float metres);
+
+    UpdateFrequency updateFrequency() const
+    {
+        return _updateFrequency;
+    }
+    void setUpdateFrequency(UpdateFrequency frequency);
 
     glm::mat4 relativeMatrix(Node* node) const;
     glm::mat4 relativeRigidMatrix(Node* node) const;
@@ -62,6 +70,7 @@ public:
 private:
     float _suspensionDistance = 0;
     glm::vec3 _gravity{0, -9.8f, 0};
+    UpdateFrequency _updateFrequency = UpdateFrequency::Hz60;
 };
 
 }

@@ -31,6 +31,7 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <iostream>
 #include <stdexcept>
 
 namespace bg2e::scene {
@@ -41,6 +42,7 @@ using Body = RigidBodyComponent;
 constexpr std::array kinds{"Box", "Sphere", "Capsule", "Cylinder", "ConvexHull", "TriangleMesh"};
 constexpr std::array jumpKeys{"Space", "E", "J"};
 constexpr std::array modes{"Dynamic", "Kinematic"};
+constexpr std::array motionQualities{"Discrete", "LinearCast"};
 
 bool finiteVector(const glm::vec3& value)
 {
@@ -248,7 +250,7 @@ reflection::TypeRegistration<Collider> colliderRegistration([](reflection::TypeI
     field(type, "offset", &S::offset).displayName("Local offset (m)");
     field(type, "rotation", &S::rotation).displayName("Rotation XYZ (degrees)");
     field(type, "friction", &S::friction).displayName("Friction").category("Static colliders only");
-    field(type, "restitution", &S::restitution).displayName("Restitution").range(0, 1).category("Static colliders only");
+    field(type, "restitution", &S::restitution).displayName("Restitution").slider().range(0, 1).category("Static colliders only");
 });
 
 reflection::TypeRegistration<TriggerComponent> triggerRegistration([](reflection::TypeInfoBuilder<TriggerComponent>& type)
@@ -273,11 +275,15 @@ reflection::TypeRegistration<Body> bodyRegistration([](reflection::TypeInfoBuild
     type.displayName("Rigid Body");
     field(type, "mode", &S::mode).displayName("Motion")
         .enumValue("Dynamic", Body::Mode::Dynamic).enumValue("Kinematic", Body::Mode::Kinematic);
+    using Quality = physics::MotionQuality;
+    field(type, "motionQuality", &S::motionQuality).displayName("Motion quality")
+        .enumValue("Discrete", Quality::Discrete).enumValue("Linear Cast", Quality::LinearCast)
+        .tooltip("Linear Cast enables continuous collision detection for dynamic bodies.");
     field(type, "useDensity", &S::useDensity).displayName("Use density instead of mass").checkbox();
     field(type, "mass", &S::mass).displayName("Mass (kg)");
     field(type, "density", &S::density).displayName("Density (kg/m³)");
     field(type, "friction", &S::friction).displayName("Friction").category("All collider parts");
-    field(type, "restitution", &S::restitution).displayName("Restitution").range(0, 1).category("All collider parts");
+    field(type, "restitution", &S::restitution).displayName("Restitution").slider().range(0, 1).category("All collider parts");
     field(type, "linearDamping", &S::linearDamping).displayName("Linear damping").range(0, 1);
     field(type, "angularDamping", &S::angularDamping).displayName("Angular damping").range(0, 1);
     field(type, "allowSleep", &S::allowSleep).displayName("Allow sleep").checkbox();
@@ -462,6 +468,11 @@ void ColliderComponent::setSettings(const Settings& value)
 
 void RigidBodyComponent::setSettings(const Settings& value)
 {
+    if (static_cast<size_t>(value.motionQuality) >= motionQualities.size())
+    {
+        std::cerr << "Invalid rigid body motion quality\n";
+        return;
+    }
     validateMaterial(value.friction, value.restitution);
     if (static_cast<size_t>(value.mode) >= modes.size() || !positive(value.mass) || !positive(value.density) ||
         !unitInterval(value.linearDamping) || !unitInterval(value.angularDamping) ||
@@ -476,6 +487,7 @@ physics::BodySettings RigidBodyComponent::bodySettings() const
 {
     physics::BodySettings result;
     result.motion = _settings.mode == Mode::Dynamic ? physics::Motion::Dynamic : physics::Motion::Kinematic;
+    result.motionQuality = _settings.motionQuality;
     if (_settings.useDensity)
     {
         result.mass = physics::Density{_settings.density};
@@ -648,6 +660,21 @@ void RigidBodyComponent::deserialize(std::shared_ptr<json::JsonNode> data, const
     }
     Settings value;
     value.mode = choice<Mode>(reader, "mode", modes);
+    if (reader.node()->objectValue().contains("motionQuality"))
+    {
+        const auto quality = reader.getString("motionQuality");
+        const auto it = quality ? std::find(motionQualities.begin(), motionQualities.end(), *quality)
+                                : motionQualities.end();
+        if (it != motionQualities.end())
+        {
+            value.motionQuality = static_cast<physics::MotionQuality>(it - motionQualities.begin());
+        }
+        else
+        {
+            std::cerr << "Invalid saved rigid body motion quality; retaining previous quality\n";
+            value.motionQuality = _settings.motionQuality;
+        }
+    }
     value.useDensity = read(reader, "useDensity", reader.getBool("useDensity"), value.useDensity);
     value.mass = read(reader, "mass", reader.getNumber("mass"), value.mass);
     value.density = read(reader, "density", reader.getNumber("density"), value.density);
@@ -668,6 +695,7 @@ std::shared_ptr<json::JsonNode> RigidBodyComponent::serialize(const std::filesys
     auto data = Component::serialize(base);
     auto& obj = data->objectValue();
     obj["mode"] = json::JSON(modes[static_cast<size_t>(_settings.mode)]);
+    obj["motionQuality"] = json::JSON(motionQualities[static_cast<size_t>(_settings.motionQuality)]);
     obj["useDensity"] = json::JSON(_settings.useDensity);
     obj["mass"] = json::JSON(_settings.mass);
     obj["density"] = json::JSON(_settings.density);

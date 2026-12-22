@@ -5,7 +5,9 @@ rotating assembly. Then save the scene and follow one model reference all
 the way to disk. By the end you should be able to predict which edits affect
 one placement, which affect future insertions and which belong to the whole
 project. In [section 6](#6-fire-a-library-sphere-on-each-click) you will
-use the same catalog to fire a sphere from the camera on each click.
+use the same catalog to fire a sphere from the camera on each click and
+learn how continuous collision detection helps fast projectiles hit thin
+obstacles.
 
 Use the Composer and Player built in [part 1](sdk_quickstart_part_1.md).
 The ball launcher from [part 2](sdk_quickstart_part_2.md) is optional. A
@@ -221,7 +223,8 @@ logs a warning, returns `false` and leaves the graph untouched.
 ### Add Click Launcher to the shared plugin
 
 Use an SDK built from an engine revision that includes
-`Node::spawnFromLibrary`. If your generated headers predate it, follow
+`Node::spawnFromLibrary` and `bg2e::physics::MotionQuality`. If your
+generated headers predate these, follow
 [Update](sdk_quickstart_part_1.md#9-update-an-existing-project) and rebuild
 both hosts and the plugin together.
 
@@ -299,26 +302,42 @@ In `mouseButtonDown`, the engine supplies button `0` for the left button.
 The simulation guard prevents clicks while editing from firing. The
 component uses its own live node to find the nearest Physics Domain. It
 converts a point and a direction separately. Translation affects only
-the point. The direction is normalized before scaling it to 12 m/s.
+the point. The direction is normalized before scaling it to 50 m/s.
 
 ```cpp
 const auto origin = domain->relativePosition(ownerNode());
-const auto velocity = 12.0f * domain->relativeDirection(ownerNode(), localDirection());
+const auto velocity = 50.0f * domain->relativeDirection(ownerNode(), localDirection());
 ```
 
 The **domain** receives the spawn request. Muzzle supplies the initial
 pose only. A ball parented to Camera would follow every later camera turn.
 The preparation callback captures the position, velocity and lifetime by
-value at click time. The following excerpt shows the call structure.
-The complete header includes the collider and rigid body setup.
+value at click time. The following excerpt shows the collider and
+rigid body setup. The complete header also validates the model before
+preparing it.
 
 ```cpp
 domain->ownerNode()->spawnFromLibrary(_projectile,
     [origin, velocity, seconds = _lifetime](bg2e::scene::Node& ball)
 {
+    using namespace bg2e::scene;
     ball.setName("Projectile");
     ball.transform()->setScale(0.2f)->setTranslation(origin);
-    // Add the sphere collider and a dynamic body with linearVelocity = velocity.
+
+    auto shape = std::make_shared<ColliderComponent>();
+    auto geometry = shape->settings();
+    geometry.kind = ColliderComponent::Kind::Sphere;
+    geometry.radius = 0.5f;
+    shape->setSettings(geometry);
+    ball.addComponent(shape);
+
+    auto body = std::make_shared<RigidBodyComponent>();
+    auto motion = body->settings();
+    motion.mode = RigidBodyComponent::Mode::Dynamic;
+    motion.linearVelocity = velocity;
+    motion.triggerMask = 0;
+    body->setSettings(motion);
+    ball.addComponent(body);
     ball.addComponent(std::make_shared<Expiry>(seconds));
 });
 ```
@@ -342,6 +361,99 @@ attachment, supply the optional third argument, a callback taking a
 borrowed `Node*`. Stopping simulation can invalidate pending shots.
 See the [spawn contract](api/scene/Component.md#spawning-from-the-sdk-library)
 and [domain coordinate helpers](api/scene/PhysicsDomainComponent.md).
+
+### Observe tunneling with discrete collision detection
+
+The launcher currently leaves `motion.motionQuality` at its default,
+`bg2e::physics::MotionQuality::Discrete`. Try firing the 50 m/s sphere
+at a thin solid wall before changing the code.
+
+1. Stop Simulation and select **Physics Domain**. Leave its **Update
+   frequency** at **60 Hz** for this experiment.
+2. With the domain selected, insert **Cube** from **Unit primitives**
+   in the Library panel. Name it **Thin wall**, set its scale to
+   `(2, 2, 0.05)` and its rotation to zero. Set its translation to
+   `(0, 1.4, -2.05)` for the starter player's initial pose. If your
+   player starts elsewhere, place the wall a little over two metres
+   in front of the camera's starting position.
+3. Add a **Collider** to the wall, select **Box** and leave **Full box
+   size (m)** at `(1, 1, 1)`. The node scale makes the collider 5 cm
+   thick along Z, matching the visible cube. Leave the wall without a
+   Rigid Body or Trigger so it acts as a static solid obstacle.
+4. Save, enter Simulation, aim at the wall and fire several shots.
+   Try from slightly different distances. Some balls may disappear
+   behind the wall. Watch for shots that cross the obstacle without
+   registering a contact. This is *tunneling*.
+
+Physics advances in fixed steps. With discrete collision detection,
+the solver checks for contacts at sampled configurations. A projectile
+can be completely in front of a wall at one step and completely behind
+it at the next, without ever overlapping the wall at a sampled position.
+
+At 60 Hz, each step lasts approximately 0.0167 s. At 50 m/s our sphere
+travels about 0.83 m in that time. The sphere is only 0.2 m in diameter
+and the wall is 0.05 m thick. The combined contact interval along a
+perpendicular shot is therefore about 0.25 m, much shorter than the
+distance the sphere can travel in a single step.
+
+### Enable continuous collision detection
+
+Continuous collision detection (CCD) checks for collisions along the
+movement of a body during a physics step. The engine provides two
+choices for `physics::MotionQuality`.
+
+| Mode | Collision detection |
+|---|---|
+| `Discrete` | Tests contacts at discrete steps. This is the default and has the lowest computational cost. |
+| `LinearCast` | Sweeps the collider through its linear displacement when the movement exceeds the CCD threshold. This helps detect thin obstacles between samples. |
+
+Close Composer and Player. In your project's `ClickLauncher.hpp`, find
+the rigid body setup inside the preparation callback. Add the
+`motionQuality` assignment before calling `setSettings`:
+
+```cpp
+auto body = std::make_shared<RigidBodyComponent>();
+auto motion = body->settings();
+motion.mode = RigidBodyComponent::Mode::Dynamic;
+motion.motionQuality = bg2e::physics::MotionQuality::LinearCast;
+motion.linearVelocity = velocity;
+motion.triggerMask = 0;
+body->setSettings(motion);
+ball.addComponent(body);
+```
+
+Keep the launch speed at 50 m/s and rebuild `deploy_plugins` using the
+same profile as before. Reopen Composer and repeat the wall experiment
+with the same scene, player position and domain frequency. The sphere
+should now hit the wall and fall on the near side. CCD detects the
+impact during the sweep and allows the solver to resolve the contact.
+
+You can make the same quality choice for an authored dynamic Rigid Body
+using **Motion quality → Linear Cast** in the inspector. Use it for fast
+bodies that need it because sweeps add computational cost. Linear casts
+can still miss collisions caused by rapid rotation of long, thin
+objects. See the [body settings reference](api/physics/Bodies.md).
+
+### Compare physics update frequencies
+
+The Physics Domain component also lets you select **30 Hz**, **60 Hz**,
+**120 Hz** or **240 Hz**. A higher frequency reduces the distance
+traveled in a step and increases the number of physics updates.
+
+| Domain frequency | Distance at 50 m/s |
+|---|---:|
+| 30 Hz | 1.67 m |
+| 60 Hz | 0.83 m |
+| 120 Hz | 0.42 m |
+| 240 Hz | 0.21 m |
+
+Stop the simulation before changing the domain frequency and start it
+again to apply the new value. Each domain has its own rate. For this
+projectile, keep **Linear Cast** enabled and restore **60 Hz** after
+experimenting. Raising the frequency affects all bodies in the domain
+and may reduce tunneling, while CCD targets individual fast bodies.
+The [domain settings reference](api/scene/PhysicsDomainComponent.md)
+describes the available rates.
 
 ## 7. Check Player and distribution
 

@@ -121,7 +121,7 @@ For each running `SimulationDelegate::update(seconds)` the order is
 
 At 60 Hz with an empty accumulator, a frame of 1/120 s gets one `simulationUpdate` and zero fixed steps. The next 1/120 s frame gets another `simulationUpdate` and one pair of fixed callbacks, each with 1/60 s. A 1/30 s frame normally gets two pairs. The fixed callbacks receive the clock's step duration even during catch-up. They are useful for repeatable control logic. In particular, character intent submitted in `beforePhysicsStep` is consumed in that tick, while body preparation has already happened.
 
-Participants outside domains use the global fixed clock. A suspended domain skips its fixed callbacks while `simulationUpdate` continues. Stopping the session suppresses **all three**. Ordinary `animate` and `update` remain available whenever the host visits the graph. Use the guard in the workshop to keep a preview from advancing twice.
+Participants in a domain use that domain's [configured update frequency](PhysicsDomainComponent.md), and participants outside domains use the global 60 Hz fixed clock. A suspended domain skips its fixed callbacks while `simulationUpdate` continues. Stopping the session suppresses **all three**. Ordinary `animate` and `update` remain available whenever the host visits the graph. Use the guard in the workshop to keep a preview from advancing twice.
 
 `simulationStopped() noexcept` runs in reverse startup order. Startup failure also unwinds components whose start was invoked, including the one that threw. Cleanup must tolerate partial initialization and must never throw. Clear held input and release session-specific handles here. Use deferred subtree operations for structural changes during playback.
 

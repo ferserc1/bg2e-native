@@ -113,6 +113,28 @@ void fallingBody(const Runtime& runtime)
     check(world.state(falling).active, "Impulse did not wake body");
 }
 
+void continuousCollision(const Runtime& runtime)
+{
+    World world(runtime);
+    world.setGravity(glm::vec3(0));
+    BodySettings wall{runtime.createShape(Box{{0.05f, 4, 4}})};
+    world.createBody(wall);
+
+    BodySettings projectile{runtime.createShape(Sphere{0.1f}), Motion::Dynamic};
+    projectile.pose.position = {-0.5, 0, 0};
+    projectile.linearVelocity = {100, 0, 0};
+    projectile.linearDamping = 0;
+    auto discrete = world.createBody(projectile);
+    world.step();
+    check(world.state(discrete).pose.position.x > 0.125, "Discrete projectile did not cross the test wall");
+    world.destroyBody(discrete);
+
+    projectile.motionQuality = MotionQuality::LinearCast;
+    auto continuous = world.createBody(projectile);
+    world.step();
+    check(world.state(continuous).pose.position.x < 0, "LinearCast projectile tunneled through the wall");
+}
+
 void shapes(const Runtime& runtime)
 {
     rejects([&]
@@ -409,7 +431,10 @@ void ownershipAndPersistence()
     material.density = 4;
     material.friction = 0.75f;
     material.linearDamping = 0;
+    material.motionQuality = MotionQuality::LinearCast;
     body->setSettings(material);
+    check(body->bodySettings().motionQuality == MotionQuality::LinearCast,
+        "Rigid body did not propagate motion quality");
     owner->addComponent(body);
     owner->addComponent(new Collider());
     auto pivot = childOf(*owner, "Pivot", {1, 0, 0});
@@ -427,6 +452,12 @@ void ownershipAndPersistence()
         bg2e::reflection::TypeRegistry::get().type(body->typeName()), "Physics authoring adapter missing");
 
     using namespace bg2e::json;
+    auto oldData = body->serialize({});
+    oldData->objectValue().erase("motionQuality");
+    RigidBody oldBody;
+    oldBody.deserialize(oldData, {});
+    check(oldBody.settings().motionQuality == MotionQuality::Discrete,
+        "Legacy rigid body did not default to discrete detection");
     auto data = JSON(JsonObject{{"scene", JSON(JsonList{fixture.root->serializeReferences({})})}});
     auto loaded = bg2e::scene::Scene::deserialize(JsonParser(data->serialize()).parse(), {});
     auto restored = loaded->rootNode()->children().at(0)->children().at(0);
@@ -435,6 +466,8 @@ void ownershipAndPersistence()
     check(savedBody && savedBody->settings() == material && savedPart && savedPart->settings() == dimensions &&
         savedPart->bodyOwner() == savedBody, "Physics settings or ownership lost in round trip");
     auto clone = owner->clone();
+    check(clone->getComponent<RigidBody>()->settings().motionQuality == MotionQuality::LinearCast,
+        "Cloned rigid body lost motion quality");
     check(clone->getComponent<RigidBody>() != body.get() &&
         clone->children().at(0)->children().at(0)->getComponent<Collider>()->bodyOwner() == clone->getComponent<RigidBody>(),
         "Cloned collider still refers to original owner");
@@ -574,6 +607,55 @@ std::shared_ptr<Node> movingBox(Node& domain, const char* name, glm::vec3 veloci
     node->addComponent(body);
     node->addComponent(new Collider());
     return node;
+}
+
+void domainFrequencies()
+{
+    using Frequency = Domain::UpdateFrequency;
+    Fixture fixture;
+    auto* outer = fixture.root->getComponent<Domain>();
+    outer->setGravity(glm::vec3(0));
+    outer->setUpdateFrequency(Frequency::Hz30);
+    movingBox(*fixture.root, "Slow", {1, 0, 0});
+    const Frequency rates[]{Frequency::Hz60, Frequency::Hz120, Frequency::Hz240};
+    for (auto rate : rates)
+    {
+        auto node = childOf(*fixture.root, "Independent");
+        auto domain = std::make_shared<Domain>();
+        domain->setGravity(glm::vec3(0));
+        domain->setUpdateFrequency(rate);
+        node->addComponent(domain);
+        movingBox(*node, "Moving", {1, 0, 0});
+    }
+
+    Domain restored;
+    restored.deserialize(outer->serialize({}), {});
+    check(restored.updateFrequency() == Frequency::Hz30, "Domain frequency lost on save");
+    restored.setUpdateFrequency(static_cast<Frequency>(45));
+    check(restored.updateFrequency() == Frequency::Hz30, "Invalid domain frequency was accepted");
+    auto legacy = outer->serialize({});
+    legacy->objectValue().erase("updateFrequency");
+    restored.deserialize(legacy, {});
+    check(restored.updateFrequency() == Frequency::Hz60, "Legacy domain frequency did not default to 60 Hz");
+
+    bg2e_composer::SimulationSession session(fixture.root);
+    check(session.domainCount() == 4, "Missing independent frequency domains");
+    const auto fastestStep = session.world(3).stepSeconds();
+    for (int tick = 1; tick <= 8; ++tick)
+    {
+        session.advance(fastestStep);
+        for (size_t i = 0; i < session.domainCount(); ++i)
+        {
+            const int divisor = 8 >> i;
+            auto& world = session.world(i);
+            check(world.stepSeconds() == fastestStep * divisor, "Domain frequency did not reach its world");
+            auto* box = session.rigidOwners().at(i);
+            const auto state = world.state(session.body(*box));
+            const auto expected = (tick / divisor) * world.stepSeconds();
+            check(std::abs(state.pose.position.x - expected) < 1e-5,
+                "Domain did not advance at its own frequency");
+        }
+    }
 }
 
 void domainScheduling()
@@ -1579,6 +1661,7 @@ int main()
     {
         bg2e::physics::Runtime runtime;
         fallingBody(runtime);
+        continuousCollision(runtime);
         shapes(runtime);
         lifetime(runtime);
         domainSession(true);
@@ -1590,6 +1673,7 @@ int main()
         builderCollision(runtime);
         colliderOutlines();
         domainScheduling();
+        domainFrequencies();
         domainTransfer();
         movingPlatform();
         locomotion(runtime);

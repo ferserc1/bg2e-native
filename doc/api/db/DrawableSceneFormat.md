@@ -114,9 +114,9 @@ reports a recipe diagnostic while keeping available baked geometry.
 
 | `type` | Fields |
 | --- | --- |
-| `PhysicsDomain` | `gravity`, `suspensionDistance` in metres (zero disables suspension) |
+| `PhysicsDomain` | `gravity`, `suspensionDistance` in metres (zero disables suspension), optional numeric `updateFrequency` (30, 60, 120 or 240 Hz, default 60) |
 | `Collider` | `kind` (`Box`, `Sphere`, `Capsule`, `Cylinder`, `ConvexHull` or `TriangleMesh`), `size`, `radius`, `height`, `offset`, `rotation` in degrees, `friction`, `restitution` and optional `bakedSurface` |
-| `RigidBody` | `mode` (`Dynamic` or `Kinematic`), `useDensity`, `mass`, `density`, `friction`, `restitution`, `linearDamping`, `angularDamping`, `allowSleep`, `linearVelocity`, `angularVelocity` |
+| `RigidBody` | `mode` (`Dynamic` or `Kinematic`), optional `motionQuality` (`Discrete` or `LinearCast`, default `Discrete`), `useDensity`, `mass`, `density`, `friction`, `restitution`, `linearDamping`, `angularDamping`, `allowSleep`, `linearVelocity`, `angularVelocity` |
 | `CharacterController` | `maxSlopeDegrees`, `stepHeight`, `jumpSpeed` |
 | `PlayerController` | Common component fields only. Provides player selection and optional camera lookup. |
 | `FirstPersonController` | `speed`, `sensitivity`, `pitchLimit`, `jumpKey` (`Space`, `E` or `J`) |

@@ -106,6 +106,7 @@ public:
 };
 
 enum class Motion { Static, Kinematic, Dynamic };
+enum class MotionQuality { Discrete, LinearCast };
 
 struct Mass {
     float kilograms;
@@ -127,6 +128,7 @@ struct BodySettings {
     float linearDamping = 0.05f;
     float angularDamping = 0.05f;
     bool allowSleep = true;
+    MotionQuality motionQuality = MotionQuality::Discrete;
 };
 
 struct BodyState {

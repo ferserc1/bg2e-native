@@ -18,4 +18,6 @@ Use right-handed domain coordinates in metres, seconds and kilograms. `Pose::pos
 
 `float stepSeconds() const` returns the fixed interval. `glm::vec3 gravity() const` reads the local acceleration. `void setGravity(glm::vec3 acceleration)` replaces it. `void step()` advances exactly one interval, including [characters](Characters.md) and [bodies](Bodies.md). The application owns elapsed time, suspension and catch-up policy.
 
+Each world has its own fixed interval. Scene worlds derive it from their [Physics Domain](../scene/PhysicsDomainComponent.md) update frequency when they are created.
+
 Serialize all calls on a world, including reads during a solve. Independent worlds can step concurrently. A world releases its registrations when destroyed. Invalid arguments and stale or foreign handles raise `std::invalid_argument`. Exhausted body slots raise `std::length_error`. Solver capacity failures raise `std::runtime_error`. A failed step carries no rollback guarantee.
