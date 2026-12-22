@@ -43,7 +43,7 @@ bool GizmoComponent::_scaleUniformVisible = true;
 bool GizmoComponent::_scaleAxisVisible = true;
 
 std::unordered_map<GizmoType, float> GizmoComponent::_gizmoScales = {
-    {GizmoType::Camera, 0.08f},
+    {GizmoType::Camera, 0.08f / 3.0f},
     {GizmoType::PointLight, 0.08f},
     {GizmoType::SpotLight, 0.08f},
     {GizmoType::DirectionalLight, 0.08f},
@@ -1018,6 +1018,11 @@ glm::mat4 GizmoComponent::renderTransform(
     result[1] = glm::normalize(glm::vec4(glm::vec3(worldTransform[1]), 0.0f)) * scale;
     result[2] = glm::normalize(glm::vec4(glm::vec3(worldTransform[2]), 0.0f)) * scale;
     result[3] = worldTransform[3];
+    if (type == GizmoType::Camera)
+    {
+        // The camera icon faces +X, while cameras look along local -Z.
+        result = glm::rotate(result, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    }
     return result;
 }
 
