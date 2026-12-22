@@ -724,6 +724,12 @@ void AppDelegate::applyCommandEffects(bg2e::draw::Renderer& renderer, const comm
     {
         renderer.invalidateHistories();
     }
+    if (effects.revealSelection && _selection)
+    {
+        const auto& nodes = _selection->selectedNodes();
+        _pendingTreeReveal = nodes.size() == 1 ? nodes.front() : std::weak_ptr<bg2e::scene::Node>{};
+        _showScenePanel = !_pendingTreeReveal.expired();
+    }
     requestSceneFrame();
 }
 

@@ -215,7 +215,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     bool selectionHistoryEnabled() const;
     void selectPickedItem(bg2e::manipulation::SelectionItem item, bool additive,
         command::Dispatcher::Completion completion = {});
-    std::shared_ptr<bg2e::scene::Node> takeViewportTreeReveal();
+    std::shared_ptr<bg2e::scene::Node> takeTreeReveal();
     bg2e::app::CommandResult renameNode(std::weak_ptr<bg2e::scene::Node> node, const std::string& name);
     bool historyActionAvailable(bool redo) const;
     std::string historyActionLabel(bool redo) const;
@@ -403,7 +403,8 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     bool _drawingWorkspaceUi = false;
     std::unordered_map<bg2e::app::KeyEvent::Key, TransformKeyPress> _transformKeys;
     bool _spaceNavigation = false;
-    std::weak_ptr<bg2e::scene::Node> _viewportTreeReveal;
+    std::weak_ptr<bg2e::scene::Node> _pendingTreeReveal;
+    bool _showScenePanel = false;
     std::function<void()> _selectionChanged;
     std::shared_ptr<bg2e::draw::MaterialBase> _clipboard;
     void requestOpen(const std::filesystem::path& path);
@@ -435,6 +436,31 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         size_t nextResource = 0;
         std::vector<std::string> resourceWarnings;
     };
+    enum class NodePlacement { Viewport, PreserveLocal };
+
+    struct NodeCreationContext {
+        std::shared_ptr<bg2e::scene::Node> node;
+        std::weak_ptr<bg2e::scene::Node> parent;
+        uint64_t documentGeneration;
+    };
+
+    struct NodeCreation {
+        std::string name;
+        std::string commandLabel;
+        NodePlacement placement = NodePlacement::Viewport;
+        std::shared_ptr<bg2e::scene::Node> parent;
+        std::function<std::shared_ptr<bg2e::scene::Node>()> factory;
+        // Return an empty string on success or a diagnostic to reject the candidate.
+        std::function<std::string(bg2e::scene::Node&)> configure;
+        // A workspace prepares a detached draft and returns its activation step.
+        std::function<std::function<void()>(NodeCreationContext)> openWorkspace;
+        bool drawableResource = false;
+    };
+
+    void createSceneNode(NodeCreation creation);
+    std::shared_ptr<bg2e::scene::Node> prepareSceneNode(const NodeCreation& creation,
+        const std::weak_ptr<bg2e::scene::Node>& parent);
+
     void queueSceneCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare,
         command::Effects effects = {.lightmapSources = true, .renderHistories = true});
     bg2e::app::CommandResult submitSceneCommand(std::unique_ptr<bg2e::app::Command> action,
@@ -552,7 +578,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::function<void(bool)> _volumeWorkspaceChanged;
     std::function<bool()> _settleVolumeTransform;
     uint64_t _workspaceInputEpoch = 0;
-    void queueVolumeEntry(std::weak_ptr<bg2e::scene::Node> target, bool newNode);
+    std::function<void()> prepareVolumeEntry(std::shared_ptr<bg2e::scene::Node> node, bool newNode);
     void endVolumeSession();
     void captureVolumeCamera(VolumeSession& session);
     void finishVolumePublication(const PendingIo& operation);
@@ -596,7 +622,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
 
     void processDocumentIo();
     void refreshDrawableBrowser() noexcept;
-    void queueDrawableCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare);
+    void queueDrawableCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare, bool revealSelection = false);
     bool saveBeforeReplace();
     bool _preparing = false;
     bool _exportInProgress = false;

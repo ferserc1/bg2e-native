@@ -199,14 +199,14 @@ void AppDelegate::unloadCachedDrawable(bg2e::draw::DrawableResourceHandle handle
 }
 
 
-void AppDelegate::queueDrawableCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare)
+void AppDelegate::queueDrawableCommand(std::function<std::unique_ptr<bg2e::app::Command>()> prepare, bool revealSelection)
 {
     if (!sceneResourceOperationAvailable() || !settleEditDrafts())
     {
         return;
     }
     const auto generation = document()->generation;
-    enqueueRendererUpdate(rendererGeneration(), [weak = weak_from_this(), generation, prepare = std::move(prepare)](auto&)
+    enqueueRendererUpdate(rendererGeneration(), [weak = weak_from_this(), generation, prepare = std::move(prepare), revealSelection](auto&)
     {
         auto owner = weak.lock();
         if (!owner || !owner->document() || owner->document()->generation != generation || owner->commandFaulted())
@@ -247,7 +247,7 @@ void AppDelegate::queueDrawableCommand(std::function<std::unique_ptr<bg2e::app::
             };
             auto stage = std::weak_ptr<StageScene>(owner->_stage);
             const auto result = owner->document()->commands->submit(std::move(action), command::Boundary::Conservative,
-                {.lightmapSources = true, .renderHistories = true, .selection = true}, [stage, generation]
+                {.lightmapSources = true, .renderHistories = true, .selection = true, .revealSelection = revealSelection}, [stage, generation]
             {
                 const auto current = stage.lock();
                 return current && current->document().generation == generation;
@@ -282,77 +282,55 @@ bool AppDelegate::canCreateDrawableInstanceFromOwner() const
 
 void AppDelegate::createDrawableInstance(bg2e::draw::DrawableResourceHandle handle)
 {
-    auto parent = selectedNode(*this);
-    if (!parent && document())
+    NodeCreation creation;
+    creation.commandLabel = "Create drawable instance";
+    creation.drawableResource = true;
+    creation.configure = [this, handle](bg2e::scene::Node& child) -> std::string
     {
-        parent = document()->root;
-    }
-    queueDrawableCommand([this, handle, destination = std::weak_ptr<bg2e::scene::Node>(parent)]() -> std::unique_ptr<bg2e::app::Command>
-    {
-        auto parent = destination.lock();
         auto cache = handle.context();
-        if (!parent || !_stage->contains(parent.get()) || !cache || &cache->engine() != _engine)
+        if (!cache || &cache->engine() != _engine)
         {
-            throw std::invalid_argument("The insertion parent or drawable resource is no longer available");
+            return "The insertion parent or drawable resource is no longer available";
         }
         const auto info = cache->inspect(handle);
         if (!info)
         {
-            throw std::invalid_argument("The selected drawable is no longer resident");
+            return "The selected drawable is no longer resident";
         }
-        auto child = std::make_shared<bg2e::scene::Node>(info->displayName + " instance");
+        child.setName(info->displayName + " instance");
         auto instance = std::make_shared<bg2e::scene::DrawableInstanceComponent>();
         const auto assigned = instance->setResource(*cache, handle);
         if (!assigned.ok())
         {
-            throw std::runtime_error(assigned.message);
+            return assigned.message.empty() ? "Could not assign the drawable resource" : assigned.message;
         }
-        child->addComponent(instance);
-        child->addComponent(std::make_shared<bg2e::scene::TransformComponent>());
-        try
-        {
-            _stage->prepareCommandCandidate(child);
-            _stage->placeNewNode(*child, *parent);
-            return std::make_unique<command::scene::EditNodes>(_stage, _selection,
-                command::scene::NodeEdit::Insert, std::vector{child}, parent, "Create drawable instance",
-                std::shared_ptr<bg2e::scene::Node>{}, true);
-        }
-        catch (...)
-        {
-            _stage->discardCandidate(child);
-            throw;
-        }
-    });
+        child.addComponent(instance);
+        return {};
+    };
+    createSceneNode(std::move(creation));
 }
-
 
 void AppDelegate::createDrawableInstanceFromOwner()
 {
-    const auto source = selectedNode(*this);
-    queueDrawableCommand([this, source = std::weak_ptr<bg2e::scene::Node>(source)]() -> std::unique_ptr<bg2e::app::Command>
+    const auto selected = selectedNode(*this);
+    if (!selected)
+    {
+        return;
+    }
+    NodeCreation creation;
+    creation.commandLabel = "Create instance from owner";
+    creation.drawableResource = true;
+    creation.placement = NodePlacement::PreserveLocal;
+    creation.parent = selected->parent() ? selected->parent()->shared_from_this() : selected;
+    const auto source = selected->weak_from_this();
+    creation.factory = [source, destination = creation.parent->weak_from_this()]() -> std::shared_ptr<bg2e::scene::Node>
     {
         const auto original = source.lock();
-        const auto* owner = original ? original->drawable() : nullptr;
-        if (!original || !_stage->contains(original.get()) || !owner || !owner->requiresBg2Export())
+        if (!original || (original->parent() ? original->parent() : original.get()) != destination.lock().get())
         {
-            throw std::invalid_argument("Select an authored drawable owner to create an instance");
+            return {};
         }
-        const auto handle = owner->resourceHandle();
-        const auto cache = handle.context();
-        const auto drawable = owner->drawable();
-        if (!cache || &cache->engine() != _engine || !drawable || !owner->resourcesLoaded())
-        {
-            throw std::invalid_argument("The owner's drawable resource and materials must be loaded before creating an instance");
-        }
-        auto parent = original->parent() ? original->parent()->shared_from_this() : original;
         auto child = std::make_shared<bg2e::scene::Node>(original->name() + " instance");
-        auto instance = std::make_shared<bg2e::scene::DrawableInstanceComponent>();
-        const auto assigned = instance->setResource(*cache, handle);
-        if (!assigned.ok())
-        {
-            throw std::runtime_error(assigned.message);
-        }
-        child->addComponent(instance);
         if (original->parent() && original->getComponent<bg2e::scene::TransformComponent>())
         {
             child->addComponent(original->getComponent<bg2e::scene::TransformComponent>()->clone());
@@ -361,48 +339,61 @@ void AppDelegate::createDrawableInstanceFromOwner()
         {
             child->addComponent(std::make_shared<bg2e::scene::TransformComponent>());
         }
-        try
+        return child;
+    };
+    creation.configure = [this, source](bg2e::scene::Node& child) -> std::string
+    {
+        const auto original = source.lock();
+        const auto* owner = original ? original->drawable() : nullptr;
+        if (!original || !_stage->contains(original.get()) || !owner || !owner->requiresBg2Export())
         {
-            if (instance->submeshesCount() != owner->submeshesCount())
-            {
-                throw std::runtime_error("The owner's shared topology changed; retry instance creation after resource preparation");
-            }
-            // Cache creation uses immutable originals. This action instead captures
-            // the selected owner's live appearance before admitting the insert.
-            instance->setRayTracingEnabled(owner->rayTracingEnabled());
-            for (uint32_t sub = 0; sub < owner->submeshesCount(); ++sub)
-            {
-                // Clone texture settings and retain generated sources, including
-                // unsaved lightmaps, without sharing mutable material attributes.
-                instance->material(sub) = bg2e::draw::cloneMaterialAttributes(owner->effectiveMaterial(sub));
-                const auto local = owner->submeshTransform(sub);
-                instance->setSubmeshTransform(local, sub);
-                if (instance->localSubmeshTransform(sub) != local)
-                {
-                    throw std::invalid_argument("An owner submesh transform cannot be represented by an instance");
-                }
-                instance->setSubmeshName(owner->submeshName(sub), sub);
-                instance->setSubmeshGroupName(owner->submeshGroupName(sub), sub);
-                instance->setSubmeshVisibility(owner->submeshVisibility(sub), sub);
-            }
-            instance->prepareResources(cache->engine());
-            if (!instance->resourcesLoaded())
-            {
-                throw std::runtime_error("Could not prepare the selected owner's instance appearance; no node was inserted");
-            }
-            _stage->prepareCommandCandidate(child);
-            return std::make_unique<command::scene::EditNodes>(_stage, _selection,
-                command::scene::NodeEdit::Insert, std::vector{child}, parent, "Create instance from owner",
-                std::shared_ptr<bg2e::scene::Node>{}, true);
+            return "Select an authored drawable owner to create an instance";
         }
-        catch (...)
+        const auto handle = owner->resourceHandle();
+        const auto cache = handle.context();
+        const auto drawable = owner->drawable();
+        if (!cache || &cache->engine() != _engine || !drawable || !owner->resourcesLoaded())
         {
-            _stage->discardCandidate(child);
-            throw;
+            return "The owner's drawable resource and materials must be loaded before creating an instance";
         }
-    });
+        auto instance = std::make_shared<bg2e::scene::DrawableInstanceComponent>();
+        const auto assigned = instance->setResource(*cache, handle);
+        if (!assigned.ok())
+        {
+            return assigned.message.empty() ? "Could not assign the drawable resource" : assigned.message;
+        }
+        child.addComponent(instance);
+        if (instance->submeshesCount() != owner->submeshesCount())
+        {
+            return "The owner's shared topology changed; retry instance creation after resource preparation";
+        }
+        // Cache creation uses immutable originals. This action instead captures
+        // the selected owner's live appearance before admitting the insert.
+        instance->setRayTracingEnabled(owner->rayTracingEnabled());
+        for (uint32_t sub = 0; sub < owner->submeshesCount(); ++sub)
+        {
+            // Clone texture settings and retain generated sources, including
+            // unsaved lightmaps, without sharing mutable material attributes.
+            instance->material(sub) = bg2e::draw::cloneMaterialAttributes(owner->effectiveMaterial(sub));
+            const auto local = owner->submeshTransform(sub);
+            instance->setSubmeshTransform(local, sub);
+            if (instance->localSubmeshTransform(sub) != local)
+            {
+                return "An owner submesh transform cannot be represented by an instance";
+            }
+            instance->setSubmeshName(owner->submeshName(sub), sub);
+            instance->setSubmeshGroupName(owner->submeshGroupName(sub), sub);
+            instance->setSubmeshVisibility(owner->submeshVisibility(sub), sub);
+        }
+        instance->prepareResources(cache->engine());
+        if (!instance->resourcesLoaded())
+        {
+            return "Could not prepare the selected owner's instance appearance; no node was inserted";
+        }
+        return {};
+    };
+    createSceneNode(std::move(creation));
 }
-
 
 void AppDelegate::rebindSelectedDrawableInstance(bg2e::draw::DrawableResourceHandle handle)
 {

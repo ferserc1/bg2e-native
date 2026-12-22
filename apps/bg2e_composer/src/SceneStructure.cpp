@@ -25,6 +25,7 @@
 #include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <cmath>
 #include <iterator>
 #include <stdexcept>
 #include <bg2e/app/CompositeCommand.hpp>
@@ -145,109 +146,217 @@ void AppDelegate::reparentNode(std::weak_ptr<bg2e::scene::Node> node, std::weak_
     });
 }
 
+std::shared_ptr<bg2e::scene::Node> AppDelegate::prepareSceneNode(const NodeCreation& creation,
+    const std::weak_ptr<bg2e::scene::Node>& parent)
+{
+    using namespace bg2e::scene;
+    const auto destination = parent.lock();
+    if (!destination || !_stage->contains(destination.get()))
+    {
+        _status = "The insertion parent is no longer available";
+        return {};
+    }
+    if (creation.placement == NodePlacement::Viewport)
+    {
+        const auto determinant = glm::determinant(destination->worldMatrix());
+        if (!std::isfinite(determinant) || determinant == 0.0f)
+        {
+            _status = "Cannot insert under a non-invertible parent transform";
+            return {};
+        }
+    }
+
+    std::shared_ptr<Node> child;
+    const auto reject = [&](const std::string& reason) -> std::shared_ptr<Node>
+    {
+        _stage->discardCandidate(child);
+        _status = reason;
+        if (creation.drawableResource)
+        {
+            bg2e::app::MessageBox::showError("Drawable instance operation", reason);
+        }
+        return {};
+    };
+    try
+    {
+        if (creation.factory)
+        {
+            child = creation.factory();
+            if (!child)
+            {
+                return reject("Could not create the scene node");
+            }
+        }
+        else
+        {
+            child = std::make_shared<Node>(creation.name);
+            child->addComponent(std::make_shared<TransformComponent>());
+        }
+        if (creation.configure)
+        {
+            const auto error = creation.configure(*child);
+            if (!error.empty())
+            {
+                return reject(error);
+            }
+        }
+        if (!creation.openWorkspace)
+        {
+            _stage->prepareCommandCandidate(child);
+        }
+        if (creation.placement == NodePlacement::Viewport)
+        {
+            _stage->placeNewNode(*child, *destination);
+        }
+        return child;
+    }
+    catch (const std::exception& error)
+    {
+        return reject(error.what());
+    }
+    catch (...)
+    {
+        return reject("Scene node preparation failed");
+    }
+}
+
+void AppDelegate::createSceneNode(NodeCreation creation)
+{
+    using namespace bg2e::scene;
+    if (!document() || !_selection)
+    {
+        return;
+    }
+    // Resolve the destination at invocation, before queued edits change selection.
+    std::weak_ptr<Node> parent = creation.parent;
+    if (!creation.parent)
+    {
+        auto* selected = _selection->selectedNode();
+        parent = selected && _stage->contains(selected) ? selected->shared_from_this() : document()->root;
+    }
+    creation.parent.reset();
+
+    // Both queues validate the document generation before preparing the node.
+    if (creation.openWorkspace)
+    {
+        const auto generation = document()->generation;
+        queueWorkspaceTransition([this, creation = std::move(creation), parent, generation]() -> std::function<void()>
+        {
+            auto child = prepareSceneNode(creation, parent);
+            if (!child)
+            {
+                return {};
+            }
+            return creation.openWorkspace({std::move(child), parent, generation});
+        }, command::WorkspaceHistory::Preserve);
+        return;
+    }
+
+    const bool drawableResource = creation.drawableResource;
+    auto insert = [this, creation = std::move(creation), parent]() -> std::unique_ptr<bg2e::app::Command>
+    {
+        auto child = prepareSceneNode(creation, parent);
+        if (!child)
+        {
+            return {};
+        }
+        // EditNodes retains the branch and records both selections for undo/redo.
+        try
+        {
+            return std::make_unique<command::scene::EditNodes>(_stage, _selection,
+                command::scene::NodeEdit::Insert, std::vector{child}, parent, creation.commandLabel,
+                std::shared_ptr<Node>{}, true);
+        }
+        catch (const std::exception& error)
+        {
+            _stage->discardCandidate(child);
+            _status = error.what();
+            return {};
+        }
+    };
+    if (drawableResource)
+    {
+        queueDrawableCommand(std::move(insert), true);
+    }
+    else
+    {
+        queueSceneCommand(std::move(insert), {.lightmapSources = true, .renderHistories = true, .revealSelection = true});
+    }
+}
+
 void AppDelegate::addSceneItem(unsigned kind)
 {
     static constexpr const char* names[] = {
         "Group", "Camera", "Light", "Environment", "Text", "Physics Domain", "Player", "Box Collider"
     };
-    if (!document() || kind >= std::size(names))
+    if (kind >= std::size(names))
     {
         return;
     }
-    auto* selected = _selection->selectedNode();
-    const auto parent = std::weak_ptr<bg2e::scene::Node>(selected ? selected->shared_from_this() : document()->root);
-    queueSceneCommand([this, parent, kind]() -> std::unique_ptr<bg2e::app::Command>
+    NodeCreation creation;
+    creation.name = names[kind];
+    creation.commandLabel = kind == scene_item::Text ? "Create text" : "Create scene node";
+    if (kind == scene_item::PhysicsDomain || kind == scene_item::Player)
+    {
+        creation.placement = NodePlacement::PreserveLocal;
+    }
+    creation.configure = [this, kind](bg2e::scene::Node& child) -> std::string
     {
         using namespace bg2e::scene;
-        auto child = std::make_shared<Node>(names[kind]);
-        child->addComponent(std::make_shared<TransformComponent>());
         if (kind == scene_item::Camera)
         {
+            if (!_stage->camera() || !_stage->camera()->projection())
+            {
+                return "An active camera projection is required to create a camera";
+            }
             auto camera = std::make_shared<CameraComponent>();
             camera->setProjection(_stage->camera()->projection()->clone());
-            child->addComponent(camera);
+            child.addComponent(camera);
         }
         else if (kind == scene_item::Light)
         {
-            child->addComponent(std::make_shared<LightComponent>());
+            child.addComponent(std::make_shared<LightComponent>());
         }
         else if (kind == scene_item::Environment)
         {
-            child->addComponent(std::make_shared<EnvironmentComponent>());
+            child.addComponent(std::make_shared<EnvironmentComponent>());
         }
         else if (kind == scene_item::Text)
         {
             auto text = std::make_shared<TextComponent>();
             text->text().setContent("Hello World");
-            child->addComponent(text);
+            child.addComponent(text);
         }
         else if (kind == scene_item::PhysicsDomain)
         {
-            child->addComponent(std::make_shared<PhysicsDomainComponent>());
+            child.addComponent(std::make_shared<PhysicsDomainComponent>());
         }
         else if (kind == scene_item::Player)
         {
-            configurePlayer(*child);
+            configurePlayer(child);
         }
         else if (kind == scene_item::BoxCollider)
         {
-            child->addComponent(std::make_shared<ColliderComponent>());
+            child.addComponent(std::make_shared<ColliderComponent>());
         }
-        try
-        {
-            _stage->prepareCommandCandidate(child);
-            auto destination = parent.lock();
-            if (!destination)
-            {
-                throw std::invalid_argument("The insertion parent expired");
-            }
-            if (kind != scene_item::PhysicsDomain && kind != scene_item::Player)
-            {
-                _stage->placeNewNode(*child, *destination);
-            }
-            _stage->retainForCommand(child);
-        }
-        catch (...)
-        {
-            _stage->discardCandidate(child);
-            throw;
-        }
-        return std::make_unique<command::scene::EditNodes>(_stage, _selection,
-            command::scene::NodeEdit::Insert, std::vector{child}, parent, kind == scene_item::Text ? "Create text" : "Create scene node",
-            std::shared_ptr<Node>{}, kind == scene_item::Text);
-    });
+        return {};
+    };
+    createSceneNode(std::move(creation));
 }
 
 void AppDelegate::addPrimitive(unsigned kind)
 {
-    if (!document() || kind > 5)
+    if (kind > 5)
     {
         return;
     }
-    auto* selected = _selection->selectedNode();
-    const auto parent = std::weak_ptr<bg2e::scene::Node>(selected ? selected->shared_from_this() : document()->root);
-    queueSceneCommand([this, parent, kind]
+    NodeCreation creation;
+    creation.commandLabel = "Create primitive";
+    creation.factory = [this, kind]
     {
-        auto child = _stage->createPrimitive(kind);
-        try
-        {
-            _stage->prepareCommandCandidate(child);
-            auto destination = parent.lock();
-            if (!destination)
-            {
-                throw std::invalid_argument("The insertion parent expired");
-            }
-            _stage->placeNewNode(*child, *destination);
-            _stage->retainForCommand(child);
-        }
-        catch (...)
-        {
-            _stage->discardCandidate(child);
-            throw;
-        }
-        return std::make_unique<command::scene::EditNodes>(_stage, _selection,
-            command::scene::NodeEdit::Insert, std::vector{child}, parent, "Create primitive");
-    });
+        return _stage->createPrimitive(kind);
+    };
+    createSceneNode(std::move(creation));
 }
 
 void AppDelegate::editComponent(std::weak_ptr<bg2e::scene::Node> node,

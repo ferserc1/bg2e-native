@@ -461,6 +461,17 @@ void EditorUi::drawUI()
     }
     else if (_workspaces.activeWorkspace() == &_scene->layout())
     {
+        if (delegate->_showScenePanel)
+        {
+            delegate->_showScenePanel = false;
+            const auto node = delegate->_pendingTreeReveal.lock();
+            if (node && delegate->selection() && delegate->selection()->isSelected(node.get()) &&
+                !_scene->layout().rightPanelVisible())
+            {
+                _scene->layout().showRightPanel();
+                _scene->layout().resize(uiWidth(), uiHeight());
+            }
+        }
         _scene->draw(uiWidth(), uiHeight());
     }
     else if (_workspaces.activeWorkspace() == &_library->layout())

@@ -65,11 +65,13 @@ void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegat
     });
     const float treeHeight = ui::Layout::getContentRegionAvailHeight() * 0.5f;
     ui::Layout::beginChild("scene_tree", 0.0f, treeHeight);
-    const auto reveal = delegate->takeViewportTreeReveal();
+    const auto reveal = delegate->takeTreeReveal();
     _sceneTree.draw(reveal.get());
     ui::Layout::endChild();
-    ui::Layout::beginChild("node_editor");
     auto target = delegate->selection()->selectedNode();
+    // Give each inspector its own scroll position, starting at the node name.
+    const bool single = target && delegate->selection()->selectedNodes().size() == 1;
+    ui::Layout::beginChild(single ? "node_editor##" + target->identifier() : "node_editor");
     if (delegate->selection()->selectedNodes().size() > 1)
     {
         ui::Text::text("<multiple_selection>");

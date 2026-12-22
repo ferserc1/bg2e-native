@@ -99,7 +99,8 @@ std::shared_ptr<bg2e::scene::Node> AppDelegate::createScene()
                 {
                     return;
                 }
-                owner->_viewportTreeReveal.reset();
+                owner->_pendingTreeReveal.reset();
+                owner->_showScenePanel = false;
                 auto node = picked.node.lock();
                 if (!node)
                 {
@@ -111,7 +112,7 @@ std::shared_ptr<bg2e::scene::Node> AppDelegate::createScene()
                     : owner->_selection->isSelected(node.get());
                 if (selected)
                 {
-                    owner->_viewportTreeReveal = node;
+                    owner->_pendingTreeReveal = node;
                 }
             });
         }

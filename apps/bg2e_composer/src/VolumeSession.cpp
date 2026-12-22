@@ -404,82 +404,82 @@ bool AppDelegate::canEditVolume(bg2e::scene::Node* node) const
 
 void AppDelegate::beginNewVolume()
 {
-    queueVolumeEntry({}, true);
+    if (!volumeEntryAvailable())
+    {
+        return;
+    }
+    NodeCreation creation;
+    creation.name = "Volume";
+    // PublishVolume uses the document root for both preview and publication.
+    creation.parent = document()->root;
+    creation.configure = [](bg2e::scene::Node& node) -> std::string
+    {
+        node.addComponent(std::make_shared<bg2e::scene::GeometryBuilderComponent>());
+        return {};
+    };
+    creation.openWorkspace = [this](NodeCreationContext context)
+    {
+        return prepareVolumeEntry(std::move(context.node), true);
+    };
+    createSceneNode(std::move(creation));
 }
 
 void AppDelegate::editVolume(std::weak_ptr<bg2e::scene::Node> target)
 {
-    queueVolumeEntry(std::move(target), false);
-}
-
-void AppDelegate::queueVolumeEntry(std::weak_ptr<bg2e::scene::Node> target, bool newNode)
-{
-    const auto selected = target.lock();
-    if (!(newNode ? volumeEntryAvailable() : canEditVolume(selected.get())))
+    if (!canEditVolume(target.lock().get()))
     {
         return;
     }
-    const auto weak = weak_from_this();
-    queueWorkspaceTransition([weak, target, newNode]() -> std::function<void()>
+    queueWorkspaceTransition([this, target]
     {
-        const auto self = weak.lock();
-        auto node = target.lock();
-        if (!self || !(newNode ? self->volumeEntryAvailable() : self->canEditVolume(node.get())))
-        {
-            return {};
-        }
-        workspaces::volume::Draft draft;
-        bg2e::draw::DrawableResourceHandle output;
-        if (newNode)
-        {
-            // Preview the same placement that will be published. Keep the node
-            // detached until the draft is applied or successfully saved.
-            node = std::make_shared<bg2e::scene::Node>("Volume");
-            node->addComponent(std::make_shared<bg2e::scene::TransformComponent>());
-            node->addComponent(std::make_shared<bg2e::scene::GeometryBuilderComponent>());
-            try
-            {
-                self->_stage->placeNewNode(*node, *self->document()->root);
-            }
-            catch (const std::invalid_argument&)
-            {
-                return {};
-            }
-            draft.activeOperand = draft.recipe.add({.label = "Cube"});
-        }
-        else
-        {
-            const auto* builder = node->getComponent<bg2e::scene::GeometryBuilderComponent>();
-            draft.destination = builder->destination();
-            draft.collision = builder->collision();
-            draft.recipe = builder->recipe();
-            draft.groups = builder->surfaceGroups();
-            if (!draft.recipe.operands().empty())
-            {
-                draft.activeOperand = draft.recipe.operands().front().id;
-            }
-            if (const auto* owner = builder->outputOwner())
-            {
-                output = owner->resourceHandle();
-            }
-        }
-        VolumeSession session{self->document()->generation, self->document()->root, node, newNode,
-            workspaces::volume::DraftHistory(std::move(draft)), output,
-            output.geometryRevision(), self->_selection->captureSelection()};
-        return [self, session = std::move(session)]() mutable
-        {
-            self->captureVolumeCamera(session);
-            self->_volume.emplace(std::move(session));
-            ++self->_workspaceInputEpoch;
-            self->_spaceNavigation = false;
-            self->_selection->deselect();
-            self->sampleNavigation(false);
-            if (self->_volumeWorkspaceChanged)
-            {
-                self->_volumeWorkspaceChanged(true);
-            }
-        };
+        return prepareVolumeEntry(target.lock(), false);
     }, command::WorkspaceHistory::Preserve);
+}
+
+std::function<void()> AppDelegate::prepareVolumeEntry(std::shared_ptr<bg2e::scene::Node> node, bool newNode)
+{
+    if (!node || !(newNode ? volumeEntryAvailable() : canEditVolume(node.get())))
+    {
+        return {};
+    }
+    workspaces::volume::Draft draft;
+    bg2e::draw::DrawableResourceHandle output;
+    if (newNode)
+    {
+        draft.activeOperand = draft.recipe.add({.label = "Cube"});
+    }
+    else
+    {
+        const auto* builder = node->getComponent<bg2e::scene::GeometryBuilderComponent>();
+        draft.destination = builder->destination();
+        draft.collision = builder->collision();
+        draft.recipe = builder->recipe();
+        draft.groups = builder->surfaceGroups();
+        if (!draft.recipe.operands().empty())
+        {
+            draft.activeOperand = draft.recipe.operands().front().id;
+        }
+        if (const auto* owner = builder->outputOwner())
+        {
+            output = owner->resourceHandle();
+        }
+    }
+    VolumeSession session{document()->generation, document()->root, node, newNode,
+        workspaces::volume::DraftHistory(std::move(draft)), output,
+        output.geometryRevision(), _selection->captureSelection()};
+    return [self = shared_from_this(), session = std::move(session)]() mutable
+    {
+        self->captureVolumeCamera(session);
+        self->_volume.emplace(std::move(session));
+        ++self->_workspaceInputEpoch;
+        self->_spaceNavigation = false;
+        self->_selection->deselect();
+        self->sampleNavigation(false);
+        if (self->_volumeWorkspaceChanged)
+        {
+            self->_volumeWorkspaceChanged(true);
+        }
+    };
 }
 
 AppDelegate::VolumeCameraPose AppDelegate::VolumeCameraPose::capture(bg2e::scene::OrbitCameraComponent& camera)

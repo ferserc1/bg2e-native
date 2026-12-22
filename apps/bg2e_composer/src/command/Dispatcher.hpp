@@ -32,6 +32,7 @@ struct Effects {
     bool sceneReferences = false;
     bool tools = false;
     bool selection = false;
+    bool revealSelection = false;
 };
 
 // Composer owns synchronization and effects. The app queue owns scheduling,

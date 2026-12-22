@@ -196,10 +196,10 @@ void AppDelegate::toggleSelectionHistory()
 }
 
 
-std::shared_ptr<bg2e::scene::Node> AppDelegate::takeViewportTreeReveal()
+std::shared_ptr<bg2e::scene::Node> AppDelegate::takeTreeReveal()
 {
-    auto node = _viewportTreeReveal.lock();
-    _viewportTreeReveal.reset();
+    auto node = _pendingTreeReveal.lock();
+    _pendingTreeReveal.reset();
     if (node && _selection && _selection->isSelected(node.get()))
     {
         return node;
