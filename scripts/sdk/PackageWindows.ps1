@@ -7,7 +7,8 @@ Build a clean Release Player, validate the staged module and scene, and publish 
 [CmdletBinding()]
 param(
     [string]$Destination = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'dist'),
-    [string]$VulkanSdk = $env:VULKAN_SDK
+    [string]$VulkanSdk = $env:VULKAN_SDK,
+    [switch]$CleanBuild
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -35,8 +36,11 @@ $sdk = (Resolve-Path -LiteralPath $VulkanSdk).ProviderPath
 $null = [IO.Directory]::CreateDirectory($output)
 $work = Join-Path $output ('.bg2e-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $work
+. (Join-Path $PSScriptRoot "WindowsBuildDrive.ps1")
+$drive = $null
 try {
-    & cmake "-Dwork:PATH=$work" "-DVULKAN_SDK:PATH=$sdk" -P $driver
+    $drive = Mount-Bg2eBuildDrive $root
+    & cmake "-Dclean_build=$($CleanBuild.IsPresent)" "-Dwork:PATH=$work" "-DVULKAN_SDK:PATH=$sdk" -P $driver
     if ($LASTEXITCODE -ne 0) { throw 'Player build or package validation failed.' }
     $name = [IO.File]::ReadAllText((Join-Path $work 'product-name.txt'))
     if ($name -cnotmatch '^[A-Za-z][A-Za-z0-9_-]*_[0-9]+\.[0-9]+\.[0-9]+_windows_x86_64$') {
@@ -61,5 +65,6 @@ try {
     [IO.File]::Move($temporary, $archive)
     Write-Host "Unsigned Windows package: $archive"
 } finally {
+    Dismount-Bg2eBuildDrive $drive
     Remove-Item -LiteralPath $work -Recurse -Force
 }

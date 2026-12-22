@@ -6,12 +6,18 @@ die() { echo "$*" >&2; exit 1; }
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 output="$root/dist"
 sdk=${VULKAN_SDK:-}
+clean_build=OFF
 while (( $# )); do
+    if [[ "$1" == --clean-build ]]; then
+        clean_build=ON
+        shift
+        continue
+    fi
     [[ $# -ge 2 && -n "$2" ]] || die "Expected a path after $1"
     case "$1" in
         --destination) output=$2 ;;
         --vulkan-sdk) sdk=$2 ;;
-        *) die "Usage: $0 [--destination PATH] [--vulkan-sdk PATH]" ;;
+        *) die "Usage: $0 [--clean-build] [--destination PATH] [--vulkan-sdk PATH]" ;;
     esac
     shift 2
 done
@@ -37,7 +43,7 @@ cleanup() {
     rm -rf -- "$work"
 }
 trap cleanup EXIT
-cmake "-Dwork:PATH=$work" "-DVULKAN_SDK:PATH=$sdk" -P "$root/cmake/sdk/BuildRelease.cmake"
+cmake "-Dclean_build=$clean_build" "-Dwork:PATH=$work" "-DVULKAN_SDK:PATH=$sdk" -P "$root/cmake/sdk/BuildRelease.cmake"
 name=$(cat "$work/product-name.txt")
 [[ "$name" =~ ^[A-Za-z][A-Za-z0-9_-]*_[0-9]+\.[0-9]+\.[0-9]+_linux_(arm64|x86_64)$ ]]
 ln -T -- "$work/$name.AppImage" "$output/$name.AppImage"

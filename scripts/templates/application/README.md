@@ -6,7 +6,7 @@ Install CMake 3.23+, a C++20 toolchain, Vulkan SDK, GLM and SDL2.
 In CLion on macOS, use Xcode or Ninja and set VULKAN_SDK in your profile
 if the IDE does not inherit it. Give each generator its own build directory.
 For Ninja, select Debug or Release in the CLion profile. Use Xcode for
-native file dialogs and distribution. No preset is required. Xcode and
+native file dialogs. Packaging scripts use Ninja. No preset is required. Xcode and
 Visual Studio expose the installed Debug and Release SDK configurations.
 Select the configuration in the IDE at build time. Reload CMake after adding
 a configuration. Ninja requires CMAKE_BUILD_TYPE set to Debug or Release.
@@ -231,9 +231,20 @@ quit with the intended graphics driver and no development SDK on PATH.
 See build-info.json inside the extracted folder for product identity, engine
 provenance, toolchain and Release configuration.
 
+## Script compilation cache
+
+Packaging reuses `build-scripts/Release` in the application project. This cache
+is ignored by Git and separate from IDE builds. Pass `--clean-build` (shell) or
+`-CleanBuild` (PowerShell) to regenerate it. Do not run multiple packaging scripts
+simultaneously for the same project. On Windows the script temporarily maps the
+project to a free drive letter with `subst` and remembers that letter for future
+builds. If the letter becomes unavailable, the build cache is recreated. In an
+existing project with an older Windows wrapper, pass `-CleanBuild` directly to
+`cmake/sdk/PackageWindows.ps1` after updating the SDK.
+
 ## macOS Release
 
-Install Xcode and the Vulkan SDK with SDL2. Include the matching native
+Install Xcode, Ninja and the Vulkan SDK with SDL2. Include the matching native
 Release unit and configure defaultSimulationScene with an enabled camera and
 local dependencies. From the project root, choose one of these commands.
 
@@ -245,8 +256,7 @@ bash scripts/package_macos.sh --identity "Developer ID Application: Example (TEA
 Use --vulkan-sdk PATH to override VULKAN_SDK and --destination PATH to
 select dist or an external directory. The default archive is
 `dist/<name>_<version>_macos_<architecture>.zip`. Existing archives are
-preserved. Packaging uses a private Xcode Release build targeting macOS 26.0
-even when the development build uses Ninja.
+preserved. Packaging uses a persistent Ninja Release build targeting macOS 26.0.
 
 The ZIP contains the Player app with its own Contents/scene, Contents/lib
 and Contents/Resources/plugins. Without --identity the distribution is

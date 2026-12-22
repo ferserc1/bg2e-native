@@ -6,17 +6,21 @@ and [Share models and prefabs](../doc/sdk_quickstart_part_3.md) for the SDK libr
 
 Run the following commands from the engine root. Use a new project outside
 the engine tree, with an existing parent directory. Close Composer and
-Player before each build or SDK change. Each invocation builds a fresh
-native engine. Omit the configuration to build both Debug and Release.
+Player before each build or SDK change. Each invocation incrementally builds the native engine using the shared
+`build-scripts/Debug`, `build-scripts/Release` and `build-scripts/shaders`
+caches in the engine checkout. Omit the configuration to build both Debug and
+Release. Pass `--clean-build` or `-CleanBuild` to rebuild the selected native
+configurations and shared shader cache from scratch. Do not run multiple build
+scripts simultaneously in the same checkout. Windows uses a dynamically
+assigned `subst` drive to shorten build paths. See [Packaging](PACKAGING.md).
 
 The trial below starts with Debug, updates Debug and adds Release on the
 same machine. To add another OS, repeat Add platform on that OS using its
 native toolchain. All three commands require CMake 3.23+, a C++20 compiler,
-Vulkan SDK, SDL2 and the normal engine build dependencies. Use Xcode on
-macOS, Ninja on Linux and Visual Studio 17 2022 x64 on Windows.
+Vulkan SDK, SDL2 and the normal engine build dependencies. The scripts use Ninja on macOS and Linux, and Visual Studio 17 2022 x64 on Windows.
 The generated macOS project also supports Ninja for development in CLion.
 Use separate build trees for Xcode and Ninja. Both use the same exported SDK.
-Use Xcode when testing native file dialogs and preparing distribution builds.
+Use Xcode when testing native file dialogs. The macOS packaging scripts use Ninja and sign staged bundles with codesign.
 
 ## macOS and Linux
 
@@ -198,7 +202,7 @@ hook from a freshly generated Player before packaging.
 
 From a generated application with a matching Release SDK, run
 `bash scripts/package_macos.sh`. Supply `--identity NAME` for signing.
-The project README describes scene preparation, Xcode, ZIP verification
+The project README describes scene preparation, Ninja packaging, ZIP verification
 and native testing. The engine distribution script remains independent.
 
 For older projects run Update with the Player refresh enabled or merge the

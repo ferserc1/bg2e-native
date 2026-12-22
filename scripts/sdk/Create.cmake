@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.23)
 set(required destination name id)
-set(allowed ${required} configuration vulkan-sdk)
+set(allowed ${required} configuration vulkan-sdk clean-build)
 include("${CMAKE_CURRENT_LIST_DIR}/Command.cmake")
 string(RANDOM LENGTH 24 token)
 set(private "${parent}/.bg2e-create-${token}")
@@ -10,7 +10,7 @@ endif()
 file(MAKE_DIRECTORY "${private}")
 file(WRITE "${status_file}" "6")
 execute_process(COMMAND "${CMAKE_COMMAND}" "-Dprivate=${private}" "-Dsdk=${sdk}"
-    "-Dconfiguration=${arg_configuration}" "-Dproduct=${arg_name}" "-Didentifier=${arg_id}"
+    "-Dclean_build=${arg_clean-build}" "-Dconfiguration=${arg_configuration}" "-Dproduct=${arg_name}" "-Didentifier=${arg_id}"
     -P "${CMAKE_CURRENT_LIST_DIR}/Prepare.cmake" RESULT_VARIABLE result)
 if(NOT result STREQUAL "0")
     file(REMOVE_RECURSE "${private}")

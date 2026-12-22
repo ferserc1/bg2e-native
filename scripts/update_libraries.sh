@@ -6,12 +6,12 @@
 # current-platform library in a standalone project previously created with
 # create_standalone_project.sh.
 #
-# The build uses a dedicated directory (build-update-libraries/) so it does
-# not interfere with the CLion build directory nor with the temporary build
-# trees used by the package_*.sh scripts.
+# The build reuses the per-configuration build-scripts/ cache shared with the
+# application SDK and packaging scripts, isolated from IDE build trees.
+#
 #
 # Usage:
-#   ./scripts/update_libraries.sh <standalone_project_path> Debug|Release
+#   ./scripts/update_libraries.sh [--clean-build] <standalone_project_path> Debug|Release
 #
 
 set -e
@@ -25,8 +25,14 @@ info() {
     echo "  $1"
 }
 
+clean_build=OFF
+if [ "${1:-}" = "--clean-build" ]; then
+    clean_build=ON
+    shift
+fi
+
 if [ "$#" -ne 2 ]; then
-    echo "Usage: $0 <standalone_project_path> Debug|Release"
+    echo "Usage: $0 [--clean-build] <standalone_project_path> Debug|Release"
     exit 1
 fi
 
@@ -52,12 +58,10 @@ case "$(uname -s)" in
     Linux*)
         CURRENT_PLATFORM="linux"
         LIBRARY_NAME="libbg2e.so"
-        CMAKE_GENERATOR="Ninja"
         ;;
     Darwin*)
         CURRENT_PLATFORM="macos"
         LIBRARY_NAME="libbg2e.dylib"
-        CMAKE_GENERATOR="Xcode"
         ;;
     *)
         die "This script only supports Linux and macOS. On Windows, use update_libraries.ps1"
@@ -69,16 +73,9 @@ VULKAN_SDK="${VULKAN_SDK:-}"
 
 command -v cmake >/dev/null 2>&1 || die "Required command not found: cmake"
 
-BUILD_DIR="${REPO_ROOT}/build-update-libraries"
-PRODUCT_DIR="${BUILD_DIR}/bin/${CURRENT_PLATFORM}"
-
-# Multi-config generators (Xcode) append the configuration name to the
-# runtime output directory; single-config generators (Ninja) do not.
-if [ "${CMAKE_GENERATOR}" = "Xcode" ]; then
-    SOURCE_LIBRARY="${PRODUCT_DIR}/${BUILD_CONFIG}/${LIBRARY_NAME}"
-else
-    SOURCE_LIBRARY="${PRODUCT_DIR}/${LIBRARY_NAME}"
-fi
+BUILD_DIR="${REPO_ROOT}/build-scripts/${BUILD_CONFIG}"
+PRODUCT_DIR="${BUILD_DIR}/products"
+SOURCE_LIBRARY="${PRODUCT_DIR}/${LIBRARY_NAME}"
 
 SOURCE_INCLUDE_DIR="${REPO_ROOT}/lib/include"
 TARGET_INCLUDE_DIR="${TARGET_PATH}/include"
@@ -103,14 +100,8 @@ info "Build dir:     ${BUILD_DIR}"
 echo ""
 
 echo "Configuring and building bg2e (${BUILD_CONFIG})..."
-cmake -S "${REPO_ROOT}" -B "${BUILD_DIR}" -G "${CMAKE_GENERATOR}" \
-    -DVULKAN_SDK="${VULKAN_SDK}" \
-    -DPRODUCT_DIR="${PRODUCT_DIR}" \
-    -DCMAKE_BUILD_TYPE="${BUILD_CONFIG}" \
-    -DBG2E_BUILD_EXAMPLES=OFF \
-    -DBG2E_BUILD_TESTS=OFF
-
-cmake --build "${BUILD_DIR}" --config "${BUILD_CONFIG}" --target bg2e --parallel
+cmake "-DVULKAN_SDK=${VULKAN_SDK}" "-Dconfiguration=${BUILD_CONFIG}" \
+    "-Dclean_build=${clean_build}" -P "${SCRIPT_DIR}/sdk/BuildEngine.cmake"
 
 [ -f "${SOURCE_LIBRARY}" ] || die "Build finished but the library was not found at ${SOURCE_LIBRARY}"
 

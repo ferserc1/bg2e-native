@@ -315,8 +315,8 @@ function(bundle_resources)
             set(RESOURCE_DST "$<TARGET_FILE_DIR:${BL_TARGET_NAME}>/${BL_SUBPATH}")
             if("${BL_SRC_PATH}" STREQUAL "${BG2E_SHADER_DIR}")
                 add_custom_target(${RESOURCE_TARGET}
-                    COMMAND ${CMAKE_COMMAND} -E copy_directory "${BL_SRC_PATH}/draw" "${RESOURCE_DST}/draw"
-                    COMMAND ${CMAKE_COMMAND} -E copy_directory "${BL_SRC_PATH}/bake" "${RESOURCE_DST}/bake"
+                    COMMAND ${CMAKE_COMMAND} "-Dsource=${BL_SRC_PATH}" "-Ddestination=${RESOURCE_DST}"
+                        -P "${CMAKE_SOURCE_DIR}/scripts/sdk/SyncShaders.cmake"
                     DEPENDS ${BG2E_LIB_TARGET}_paired_shaders
                     VERBATIM)
             else()
@@ -326,6 +326,16 @@ function(bundle_resources)
             endif()
         endif()
         add_dependencies(${BL_TARGET_NAME} ${RESOURCE_TARGET})
+        return()
+    endif()
+
+    if(APPLE AND BG2E_PACKAGE_APPS AND "${BL_SRC_PATH}" STREQUAL "${ASSETS_PATH}")
+        # Installed bundles may be reused without relinking after asset-only edits.
+        add_custom_target(${BL_TARGET_NAME}_package_assets
+            COMMAND ${CMAKE_COMMAND} "-Dsource=${BL_SRC_PATH}"
+                "-Ddestination=$<TARGET_FILE_DIR:${BL_TARGET_NAME}>/../Resources/${BL_SUBPATH}"
+                -P "${CMAKE_SOURCE_DIR}/scripts/sdk/SyncAssets.cmake" VERBATIM)
+        add_dependencies(${BL_TARGET_NAME} ${BL_TARGET_NAME}_package_assets)
         return()
     endif()
 
@@ -383,10 +393,8 @@ function(bundle_resources)
         endif()
         # TARGET_FILE_DIR does not add an app dependency under CMP0112 (NEW).
         add_custom_target(${BL_TARGET_NAME}_draw_resources
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${BL_SRC_PATH}/draw" "${PAIRED_RESOURCE_DST}/draw"
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${BL_SRC_PATH}/bake" "${PAIRED_RESOURCE_DST}/bake"
+            COMMAND ${CMAKE_COMMAND} "-Dsource=${BL_SRC_PATH}" "-Ddestination=${PAIRED_RESOURCE_DST}"
+                -P "${CMAKE_SOURCE_DIR}/scripts/sdk/SyncShaders.cmake"
             DEPENDS ${BG2E_LIB_TARGET}_paired_shaders VERBATIM)
         add_dependencies(${BL_TARGET_NAME} ${BL_TARGET_NAME}_draw_resources)
     endif()
@@ -649,14 +657,18 @@ function(compile_paired_shader_tree TARGET_NAME VULKAN_SDK_PATH SRC_PATH DST_PAT
     get_filename_component(TREE_NAME "${SRC_PATH}" NAME)
     set(TREE_TARGET "${TARGET_NAME}_${TREE_NAME}_paired_shaders")
     file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${SRC_PATH}/*.glsl" "${SRC_PATH}/*.metal")
-    # Conservatively rebuild stages on any shared-include change. Includes are
-    # native backend code and deliberately have no independent shader output.
-    set(INCLUDES "")
-    foreach(SOURCE IN LISTS SOURCES)
-        if(NOT SOURCE MATCHES "\\.(vert|frag|comp|rgen|rmiss|rchit|rahit|rint)\\.(glsl|metal)$")
-            list(APPEND INCLUDES "${SOURCE}")
-        endif()
-    endforeach()
+    # The Metal compiler consumes includes from both trees (e.g. bake -> draw).
+    # GLSL and Metal depfiles record the actual transitive includes.
+    set(GLSLANG "${VULKAN_SDK_PATH}/bin/glslang")
+    if(WIN32)
+        set(GLSLANG "${GLSLANG}.exe")
+    endif()
+    if(APPLE)
+        execute_process(COMMAND xcrun -sdk macosx --find metal
+            OUTPUT_VARIABLE METAL_COMPILER OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND xcrun -sdk macosx --find metallib
+            OUTPUT_VARIABLE METALLIB_LINKER OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    endif()
     set(OUTPUTS "")
     foreach(SOURCE IN LISTS SOURCES)
         if(NOT SOURCE MATCHES "\\.(vert|frag|comp|rgen|rmiss|rchit|rahit|rint)\\.(glsl|metal)$")
@@ -668,11 +680,14 @@ function(compile_paired_shader_tree TARGET_NAME VULKAN_SDK_PATH SRC_PATH DST_PAT
         set(OUTPUT_DIR "${DST_PATH}/${DIRECTORY}")
         if(SOURCE MATCHES "\\.glsl$")
             set(OUTPUT "${OUTPUT_DIR}/${NAME}.spv")
+            set(DEP_DIR "${CMAKE_CURRENT_BINARY_DIR}/paired_deps/${TREE_TARGET}/${DIRECTORY}")
+            set(DEP_FILE "${DEP_DIR}/${NAME}.d")
             add_custom_command(OUTPUT "${OUTPUT}"
-                COMMAND ${CMAKE_COMMAND} -E make_directory "${OUTPUT_DIR}"
-                COMMAND "${VULKAN_SDK_PATH}/bin/glslang" -V --target-env vulkan1.2
-                    "-I${SRC_PATH}" "${SOURCE}" -o "${OUTPUT}"
-                DEPENDS "${SOURCE}" ${INCLUDES}
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${OUTPUT_DIR}" "${DEP_DIR}"
+                COMMAND "${GLSLANG}" -V --target-env vulkan1.2
+                    "-I${SRC_PATH}" "${SOURCE}" -o "${OUTPUT}" --depfile "${DEP_FILE}"
+                DEPENDS "${SOURCE}" "${GLSLANG}"
+                DEPFILE "${DEP_FILE}"
                 COMMENT "Compiling paired GLSL ${RELATIVE}" VERBATIM)
             list(APPEND OUTPUTS "${OUTPUT}")
         elseif(APPLE)
@@ -682,15 +697,23 @@ function(compile_paired_shader_tree TARGET_NAME VULKAN_SDK_PATH SRC_PATH DST_PAT
             add_custom_command(OUTPUT "${AIR}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${AIR_DIR}"
                 COMMAND xcrun -sdk macosx metal "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}"
-                    -I "${SRC_PATH}" -c "${SOURCE}" -o "${AIR}"
-                DEPENDS "${SOURCE}" ${INCLUDES}
+                    -I "${SRC_PATH}" -c "${SOURCE}" -o "${AIR}" -MMD -MF "${AIR}.d" -MT "${AIR}"
+                DEPENDS "${SOURCE}" "${METAL_COMPILER}"
+                DEPFILE "${AIR}.d"
                 COMMENT "Compiling paired Metal ${RELATIVE}" VERBATIM)
             add_custom_command(OUTPUT "${OUTPUT}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${OUTPUT_DIR}"
                 COMMAND xcrun -sdk macosx metallib "${AIR}" -o "${OUTPUT}"
-                DEPENDS "${AIR}"
+                DEPENDS "${AIR}" "${METALLIB_LINKER}"
                 COMMENT "Linking paired Metal ${RELATIVE}" VERBATIM)
             list(APPEND OUTPUTS "${OUTPUT}")
+        endif()
+    endforeach()
+    # Do not publish obsolete compiled stages from an incremental build.
+    file(GLOB_RECURSE OLD_OUTPUTS "${DST_PATH}/*.spv" "${DST_PATH}/*.metallib")
+    foreach(OLD_OUTPUT IN LISTS OLD_OUTPUTS)
+        if(NOT OLD_OUTPUT IN_LIST OUTPUTS)
+            file(REMOVE "${OLD_OUTPUT}" "${OLD_OUTPUT}.d")
         endif()
     endforeach()
     add_custom_target(${TREE_TARGET} ALL DEPENDS ${OUTPUTS})

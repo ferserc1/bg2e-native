@@ -9,7 +9,7 @@
 # the same directory is created beside it.
 #
 # Usage:
-#   ./scripts/package_linux.sh [--allow-dirty] [--overwrite] Debug|Release DESTINATION [VULKAN_SDK]
+#   ./scripts/package_linux.sh [--allow-dirty] [--overwrite] [--clean-build] Debug|Release DESTINATION [VULKAN_SDK]
 #
 # Example:
 #   ./scripts/package_linux.sh Release "$HOME/packages" "$VULKAN_SDK"
@@ -31,17 +31,19 @@ require_command() {
 
 usage() {
     printf \
-        'Usage: %s [--allow-dirty] [--overwrite] Debug|Release DESTINATION [VULKAN_SDK]\n' \
+        'Usage: %s [--allow-dirty] [--overwrite] [--clean-build] Debug|Release DESTINATION [VULKAN_SDK]\n' \
         "$0" >&2
 }
 
 allow_dirty=false
 overwrite=false
+clean_build=OFF
 
 while (( $# > 0 )); do
     case "$1" in
         --allow-dirty) allow_dirty=true ;;
         --overwrite) overwrite=true ;;
+        --clean-build) clean_build=ON ;;
         --) shift; break ;;
         -*) die "Unknown option: $1" ;;
         *) break ;;
@@ -107,33 +109,16 @@ if [[ -e "$package" || -L "$package" || -e "$archive" || -L "$archive" ]]; then
     rm -f -- "$archive"
 fi
 
-# A unique build tree prevents stale binaries, caches, and shaders from entering
-# the distribution. It is retained to make a failed build easier to diagnose.
-readonly build="$(mktemp -d "${TMPDIR:-/tmp}/bg2engine-build.XXXXXXXX")"
-readonly products="$build/bin/linux"
-readonly staging_root="$build/package"
+# Persistent compilation cache, private staging for each package.
+readonly build="$repo/build-scripts/$configuration"
+readonly staging_root="$(mktemp -d "${TMPDIR:-/tmp}/bg2engine-package.XXXXXXXX")"
+trap 'rm -rf -- "$staging_root"' EXIT
 readonly staged_package="$staging_root/$package_name"
-readonly staged_archive="$build/$package_name.tar.gz"
+readonly staged_archive="$staging_root/$package_name.tar.gz"
 
 printf 'Building %s (%s) in %s\n' "$commit" "$configuration" "$build"
-
-cmake -S "$repo" -B "$build" -G 'Ninja' \
-    "-DVULKAN_SDK=$vulkan_sdk" \
-    "-DPRODUCT_DIR=$products" \
-    "-DCMAKE_BUILD_TYPE=$configuration" \
-    -DCMAKE_JOB_POOLS=bg2e_package_link=1 \
-    -DCMAKE_JOB_POOL_LINK=bg2e_package_link \
-    -DBG2E_BUILD_EXAMPLES=OFF \
-    -DBG2E_BUILD_TESTS=OFF \
-    -DBG2E_PACKAGE_APPS=ON
-
-# Each application currently copies resources into the shared product directory
-# in a post-build step. The one-slot linker pool configured above serializes
-# those post-build copies while compilation and shader generation stay parallel.
-cmake --build "$build" \
-    --config "$configuration" \
-    --target bg2e_distribution \
-    --parallel
+cmake "-DVULKAN_SDK=$vulkan_sdk" "-Dconfiguration=$configuration" \
+    "-Dclean_build=$clean_build" -Ddistribution=ON -P "$script_dir/sdk/BuildEngine.cmake"
 
 # A clean build must remain clean. For an explicitly dirty build, at least guard
 # against switching commits while binaries are being produced.

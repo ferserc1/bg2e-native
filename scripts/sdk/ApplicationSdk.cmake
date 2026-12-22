@@ -84,8 +84,8 @@ set_target_properties(bg2e PROPERTIES
     MSVC_RUNTIME_LIBRARY "${BG2E_SDK_MSVC_RUNTIME}")
 
 if(APPLE AND CMAKE_GENERATOR STREQUAL "Ninja")
-    # The exported engine is built with Xcode, which sets libc++ debug
-    # hardening. Ninja's -g alone leaves it disabled. Match the engine for
+    # The exported engine retains libc++ debug hardening for both Xcode and
+    # Ninja builds. Ninja's -g alone leaves it disabled. Match the engine for
     # every C++ consumer, including both hosts and the plugin module.
     target_compile_definitions(bg2e INTERFACE
         "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX,OBJCXX>>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG>")

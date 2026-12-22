@@ -16,3 +16,5 @@
 *.app/
 .DS_Store
 /scripts/linuxdeploy/
+
+/build-scripts/

@@ -454,3 +454,6 @@ composer_export.zip
 .obsidian
 
 /scripts/linuxdeploy/
+
+# Persistent script compilation caches
+/build-scripts/

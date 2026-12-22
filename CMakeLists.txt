@@ -90,10 +90,17 @@ if (MSVC)
     add_compile_options(/MP)
 endif()
 
+# Exported macOS Debug SDKs historically use Xcode's libc++ debug hardening.
+# Retain the same ABI when the script builds use Ninja.
+if(APPLE AND CMAKE_GENERATOR STREQUAL "Ninja" AND BG2E_EXPORT_NATIVE_SDK)
+    add_compile_definitions("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX,OBJCXX>>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG>")
+endif()
+
 add_subdirectory(lib)
 if(BG2E_EXPORT_NATIVE_SDK)
     include(scripts/sdk/NativeProducts.cmake)
-else()
+endif()
+if(NOT BG2E_EXPORT_NATIVE_SDK OR BG2E_PACKAGE_APPS)
     add_subdirectory(apps)
 endif()
 option(BG2E_BUILD_EXAMPLES "Build example applications" ON)

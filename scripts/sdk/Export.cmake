@@ -2,6 +2,7 @@
 # and a new stage path below it. Only a successful stage may be published.
 cmake_minimum_required(VERSION 3.23)
 include("${CMAKE_CURRENT_LIST_DIR}/Payload.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/BuildCache.cmake")
 file(REAL_PATH "${CMAKE_CURRENT_LIST_DIR}/../.." engine)
 
 function(source_state output)
@@ -37,11 +38,11 @@ function(export_common stage)
         file(COPY "${engine}/cmake/${helper}.cmake" DESTINATION "${stage}/cmake/sdk")
     endforeach()
     foreach(helper ApplicationSdk Product StageScene SceneConfig VulkanRoot Toolchain UnitFiles ValidateUnit
-            StageFiles stage_engine_runtime Release BuildRelease WindowsRelease MacOSRelease LinuxRelease)
+            StageFiles stage_engine_runtime Release BuildRelease BuildCache WindowsRelease MacOSRelease LinuxRelease)
         file(COPY "${engine}/scripts/sdk/${helper}.cmake" DESTINATION "${stage}/cmake/sdk")
     endforeach()
     file(COPY "${engine}/scripts/sdk/RequiredPlugin.hpp" "${engine}/scripts/sdk/PackageCheck.hpp"
-        "${engine}/scripts/sdk/PackageWindows.ps1" "${engine}/scripts/sdk/PackageMacOS.sh"
+        "${engine}/scripts/sdk/WindowsBuildDrive.ps1" "${engine}/scripts/sdk/PackageWindows.ps1" "${engine}/scripts/sdk/PackageMacOS.sh"
         "${engine}/scripts/sdk/PackageAppImage.sh" "${engine}/scripts/sdk/DeployAppImage.sh"
         DESTINATION "${stage}/cmake/sdk")
     file(COPY "${engine}/LICENSE" DESTINATION "${stage}/licenses")
@@ -65,29 +66,24 @@ endfunction()
 function(build_native)
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
         set(os linux)
-        set(generator Ninja)
     elseif(CMAKE_HOST_APPLE)
         set(os macos)
-        set(generator Xcode)
     elseif(CMAKE_HOST_WIN32)
         set(os windows)
-        set(generator "Visual Studio 17 2022")
-        set(extra -A x64)
     else()
         message(FATAL_ERROR "Unsupported native host")
     endif()
     set(ENV{VULKAN_SDK} "${SDK_ROOT}")
     source_state(before)
     export_common("${WORK}/stage")
+    script_build_root("${engine}" cache)
+    set(clean_shaders "${CLEAN_BUILD}")
     foreach(config IN LISTS configs)
-        set(build "${BUILD_ROOT}/${config}")
-        execute_process(COMMAND "${CMAKE_COMMAND}" -S "${engine}" -B "${build}" -G "${generator}" ${extra}
-            "-DPRODUCT_DIR=${build}/products" "-DVULKAN_SDK=${SDK_ROOT}"
-            "-DCMAKE_BUILD_TYPE=${config}" -DBG2E_EXPORT_NATIVE_SDK=ON
-            -DBG2E_BUILD_EXAMPLES=OFF -DBG2E_BUILD_TESTS=OFF -DBG2E_PACKAGE_APPS=OFF
-            COMMAND_ERROR_IS_FATAL ANY)
-        execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --config "${config}"
-            --target bg2e --parallel COMMAND_ERROR_IS_FATAL ANY)
+        set(build "${cache}/${config}")
+        execute_process(COMMAND "${CMAKE_COMMAND}" "-DVULKAN_SDK=${SDK_ROOT}"
+            "-Dconfiguration=${config}" "-Dclean_build=${CLEAN_BUILD}" "-Dclean_shaders=${clean_shaders}"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BuildEngine.cmake" COMMAND_ERROR_IS_FATAL ANY)
+        set(clean_shaders OFF)
         sdk_collect("${build}" "${WORK}/stage" "${os}" "${config}" "${commit}")
         source_state(after)
         if(NOT before STREQUAL after)
@@ -113,32 +109,10 @@ function(export_sdk stage sdk configuration)
     if(EXISTS "${work}" OR IS_SYMLINK "${work}")
         message(FATAL_ERROR "Scratch path already exists")
     endif()
-    set(build_root "${work}")
-    if(CMAKE_HOST_WIN32)
-        # MSBuild and the FidelityFX shader compiler create deeply nested paths.
-        # Keep their intermediates outside the per-project transaction directory.
-        set(temp "$ENV{TEMP}")
-        if(NOT IS_ABSOLUTE "${temp}" OR NOT IS_DIRECTORY "${temp}")
-            set(temp "$ENV{TMP}")
-        endif()
-        if(NOT IS_ABSOLUTE "${temp}" OR NOT IS_DIRECTORY "${temp}")
-            message(FATAL_ERROR "Set TEMP or TMP to an existing absolute Windows temporary directory")
-        endif()
-        file(REAL_PATH "${temp}" temp)
-        string(SUBSTRING "${token}" 0 12 build_id)
-        set(build_root "${temp}/bg2e-${build_id}")
-        if(EXISTS "${build_root}" OR IS_SYMLINK "${build_root}")
-            message(FATAL_ERROR "SDK build directory already exists: ${build_root}")
-        endif()
-        file(MAKE_DIRECTORY "${build_root}")
-    endif()
     file(MAKE_DIRECTORY "${work}")
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DWORK=${work}" "-DSDK_ROOT=${sdk}"
-        "-DBUILD_ROOT=${build_root}" "-DCONFIGURATION=${configuration}" -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
+        "-DCLEAN_BUILD=${clean_build}" "-DCONFIGURATION=${configuration}" -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
         RESULT_VARIABLE status)
-    if(CMAKE_HOST_WIN32)
-        file(REMOVE_RECURSE "${build_root}")
-    endif()
     # NO_REPLACE uses a hard link on some platforms and fails for directories.
     # The caller owns the scratch parent exclusively.
     if(EXISTS "${stage}" OR IS_SYMLINK "${stage}")
@@ -153,7 +127,7 @@ function(export_sdk stage sdk configuration)
 endfunction()
 
 if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
-    if(NOT IS_DIRECTORY "${WORK}" OR NOT IS_DIRECTORY "${BUILD_ROOT}" OR NOT IS_DIRECTORY "${SDK_ROOT}" OR
+    if(NOT IS_DIRECTORY "${WORK}" OR NOT IS_DIRECTORY "${SDK_ROOT}" OR
        NOT CONFIGURATION MATCHES "^(Debug|Release)?$")
         message(FATAL_ERROR "Use export_sdk from the application project tools")
     endif()

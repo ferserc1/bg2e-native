@@ -2,12 +2,14 @@
 set -euo pipefail
 usage()
 {
-    echo "Usage: bash $0 [--identity NAME] Debug|Release DESTINATION [VULKAN_SDK]" >&2
+    echo "Usage: bash $0 [--identity NAME] [--clean-build] Debug|Release DESTINATION [VULKAN_SDK]" >&2
 }
 identity=""
+clean_build=OFF
 positional=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --clean-build) clean_build=ON; shift ;;
         --identity)
             [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || {
                 echo '--identity requires a nonempty signing identity.' >&2
@@ -55,12 +57,10 @@ case "$destination/" in "$repo/"*) echo 'Destination must be outside the reposit
 package="$destination/$name"
 archive="$package.zip"
 [[ ! -e "$package" && ! -e "$archive" ]] || { echo 'Package or ZIP already exists.' >&2; exit 1; }
-build="$(mktemp -d "${TMPDIR:-/tmp}/bg2engine-build.XXXXXXXX")"
+build="$repo/build-scripts/$config"
 printf 'Building %s (%s) in %s\n' "$commit" "$config" "$build"
-cmake -S "$repo" -B "$build" -G 'Xcode' \
-    "-DVULKAN_SDK=$sdk" "-DPRODUCT_DIR=$build/bin/macos" "-DCMAKE_BUILD_TYPE=$config" \
-    -DBG2E_BUILD_EXAMPLES=OFF -DBG2E_BUILD_TESTS=OFF -DBG2E_PACKAGE_APPS=ON
-cmake --build "$build" --config "$config" --target bg2e_distribution --parallel
+cmake "-DVULKAN_SDK=$sdk" "-Dconfiguration=$config" "-Dclean_build=$clean_build" \
+    -Ddistribution=ON -P "$repo/scripts/sdk/BuildEngine.cmake"
 status="$(git -C "$repo" status --porcelain=v1 --untracked-files=all)"
 [[ -z "$status" && "$(git -C "$repo" rev-parse HEAD)" == "$commit" ]] || { echo 'Repository changed during build; package aborted.' >&2; exit 1; }
 mkdir -- "$package"

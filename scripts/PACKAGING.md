@@ -27,9 +27,9 @@ Use the CLI supported by the selected platform:
 
 | Platform | Script and generator | Archive | Optional behavior |
 |---|---|---|---|
-| Linux | package_linux.sh; Ninja | `.tar.gz` | `--allow-dirty` and `--overwrite` before positional arguments. |
-| macOS | package_macos.sh; Xcode | `.zip` | Optional `--identity NAME`; no dirty-check bypass or overwrite flag. |
-| Windows | package_windows.ps1; Visual Studio 17 2022, x64 | `.zip` | Optional `-VulkanSdk`; no dirty-check bypass or overwrite switch. |
+| Linux | package_linux.sh; Ninja | `.tar.gz` | `--allow-dirty`, `--overwrite` and `--clean-build` before positional arguments. |
+| macOS | package_macos.sh; Ninja | `.zip` | Optional `--identity NAME` and `--clean-build`; no dirty-check bypass or overwrite flag. |
+| Windows | package_windows.ps1; Visual Studio 17 2022, x64 | `.zip` | Optional `-VulkanSdk` and `-CleanBuild`; no dirty-check bypass or overwrite switch. |
 
 Clean-checkout validation
 includes staged, unstaged and untracked changes, excluding ignored files. Linux
@@ -42,9 +42,24 @@ destination directory; Windows creates its package directory under the supplied
 external destination. Existing folder/archive paths are rejected except for
 Linux's explicit --overwrite, which removes those named outputs before building.
 
-Each invocation retains a fresh temporary build tree for diagnostics and builds
-bg2e_distribution with examples/tests OFF and BG2E_PACKAGE_APPS ON. No previous
-bin/ binaries or stale shaders are package inputs. CMake recursively collects
+Engine packaging, SDK exports and standalone library updates share persistent
+`build-scripts/Debug` and `build-scripts/Release` trees, and the engine's
+GLSL/Metal shader cache in `build-scripts/shaders`. The per-stage depfiles track actual included files, including dependencies between draw and bake. The cache is ignored by Git
+and is separate from IDE build trees. Package installs use the selected cache's
+products and a new package directory. Pass `--clean-build` (shell) or
+`-CleanBuild` (PowerShell) to discard the selected configuration and shared
+shader cache before building. Do not execute multiple build scripts at the same
+time in the same checkout. Changes to toolchain identity, SDK location or
+Windows drive assignment invalidate the affected cache automatically.
+
+Windows scripts use `subst` to shorten source and build paths. They remember the
+last free drive letter in the local cache, select an available letter from Z
+through D when necessary, and release their mapping on exit. No administrative
+privileges are required. If a script is forcibly terminated, a mapping may need
+to be removed manually using `subst <letter>: /D` after verifying its target.
+
+Engine packaging builds bg2e_distribution with examples/tests OFF and
+BG2E_PACKAGE_APPS ON. CMake recursively collects
 executable targets under apps/: model_edit, bg2e_composer, bg2e_player and lightmap_generator.
 Their presence is checked after Distribution install. The camera export tool is
 an example and is not included by these default application-package scripts.
@@ -55,7 +70,7 @@ build-info.json records the full commit and configuration. Linux emits a matchin
 of the same commit. Archives contain the named folder. No fetch or remote checkout
 occurs. Dirty Linux builds do not make the commit a complete input identifier.
 
-Linux stages install/archive in the temporary tree before moving them to the
+Linux stages install/archive in a private temporary directory before moving them to the
 destination. It removes top-level external .so files copied by CMake, retaining
 only libbg2e.so variants. Target hosts must provide compatible external graphics,
 SDL/desktop and C++ runtime libraries; the executable-relative RPATH locates the
@@ -64,7 +79,7 @@ directly into the destination package; failure can leave partial output to inspe
 These procedures do not promise atomic package replacement or power-loss durability.
 
 macOS retains the existing app bundle Vulkan/MoltenVK/SDL/resource rules and
-project-disabled build-time code signing. With `--identity NAME`, the packaging
+project-disabled build-time code signing. Ninja schedules the independent shader stages in parallel. With `--identity NAME`, the packaging
 script signs all packaged Mach-O files (including embedded engine and third-party
 libraries), then nested bundles from the inside out, and verifies application
 signatures before creating the ZIP. The identity must already be installed and
