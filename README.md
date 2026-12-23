@@ -21,6 +21,8 @@ covers IDE presets, scene selection and native distribution.
 
 ### All platforms
 
+bg2 engine requires CMake 3.23 or higher.
+
 bg2 engine depends on **SDL2**, **Vulkan**, and **GLM**, but the way these dependencies are satisfied depends on the platform chosen for the build.
 
 ### macOS and Windows
@@ -38,8 +40,6 @@ You will also need:
 - On macOS: Xcode, the appropriate version for your operating system, at least version 15.
 
 - On Windows: Visual Studio 2022, installing the desktop development packages for C++.
-
-- On both: CMake v3.18 or higher.
 
 ### Linux
 
