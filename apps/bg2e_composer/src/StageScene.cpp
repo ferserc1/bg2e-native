@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include "StageScene.hpp"
 #include "ImportRequest.hpp"
 
@@ -479,6 +480,13 @@ void cleanupTree(bg2e::scene::Node& node)
         release([&]
         {
             gizmo->cleanupDrawResources();
+        });
+    }
+    if (auto* primitive = node.getComponent<bg2e::scene::PrimitiveDrawableComponent>())
+    {
+        release([&]
+        {
+            primitive->releaseResources();
         });
     }
     if (auto* text = node.getComponent<bg2e::scene::TextComponent>())
@@ -1324,6 +1332,11 @@ bool StageScene::exportModels(const std::vector<std::shared_ptr<bg2e::scene::Nod
             throw std::invalid_argument("Model export target is no longer in the document");
         }
         auto component = node->drawable();
+        if (node->getComponent<scene::PrimitiveDrawableComponent>())
+        {
+            std::fprintf(stderr, "Use Drawable > Convert to Drawable before exporting a primitive as BG2.\n");
+            return false;
+        }
         if ((component && !component->requiresBg2Export()) || node->getComponent<scene::TextComponent>())
         {
             std::fprintf(stderr, "Procedural text is editable scene content, not an exportable BG2 model.\n");
@@ -1555,6 +1568,7 @@ void StageScene::prepareTools(std::shared_ptr<bg2e::scene::Node> root)
     }
     bg2e::scene::DrawableComponent::prepareResources(root.get(), *_engine);
     bg2e::scene::DrawableInstanceComponent::prepareResources(root.get(), *_engine);
+    bg2e::scene::PrimitiveDrawableComponent::prepareResources(root.get(), *_engine);
     std::set<bg2e::draw::Drawable*> drawables;
     std::set<bg2e::geo::Mesh*> meshes;
     visitNodes(root, [&](const auto& node)

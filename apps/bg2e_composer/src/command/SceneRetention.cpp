@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include "SceneRetention.hpp"
 #include "../StageScene.hpp"
 
@@ -180,7 +181,11 @@ void SceneRetention::release(StageScene& stage)
     }
     if (component && !component->ownerNode())
     {
-        if (auto text = std::dynamic_pointer_cast<bg2e::scene::TextComponent>(component))
+        if (auto primitive = std::dynamic_pointer_cast<bg2e::scene::PrimitiveDrawableComponent>(component))
+        {
+            primitive->releaseResources();
+        }
+        else if (auto text = std::dynamic_pointer_cast<bg2e::scene::TextComponent>(component))
         {
             text->releaseResources();
         }

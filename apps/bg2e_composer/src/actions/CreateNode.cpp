@@ -137,6 +137,22 @@ void ActionRegistry::registerCreateNode()
 
     _workspaces.registerActions({
         {
+            .id = "create.primitive",
+            .menuLabel = "Procedural Primitive",
+            .toolLabel = "Create Primitive",
+            .iconPath = icons / "create-primitive.png",
+            .tooltip = "Create a node with editable procedural geometry.",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->addProceduralPrimitive();
+                }
+            },
+            .path = "Create Node",
+            .workspaceMask = workspaces::SceneSlot
+        },
+        {
             .id = "create.cube",
             .menuLabel = "Cube",
             .toolLabel = "Create Cube",

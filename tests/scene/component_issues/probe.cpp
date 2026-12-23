@@ -44,6 +44,55 @@ ComponentIssue issue(const Node& node, const std::string& code)
     throw std::runtime_error("Expected issue was not reported: " + code);
 }
 
+void proceduralPrimitives()
+{
+    auto node = std::make_shared<Node>();
+    auto primitive = std::make_shared<PrimitiveDrawableComponent>();
+    node->addComponent(primitive);
+    require(node->drawableRender() == primitive.get() && !node->drawable(), "Primitive owns independent geometry");
+    require(primitive->submeshesCount() == 6, "Cube faces");
+    const auto cube = primitive->geometry();
+    require(primitive->setRadius(0.75f) && primitive->geometry() == cube, "Inactive parameter preserves geometry");
+    require(!primitive->setHeight(0) && primitive->geometry() == cube, "Retain valid geometry during edits");
+    require(primitive->setHeight(0.15f) && primitive->geometry() != cube, "Recover after an intermediate zero");
+
+    for (const auto type : {PrimitiveType::Plane, PrimitiveType::Sphere, PrimitiveType::Torus,
+        PrimitiveType::Cylinder, PrimitiveType::Cone})
+    {
+        require(primitive->setPrimitiveType(type) && !primitive->geometry()->indices.empty(), "Generate primitive");
+    }
+    require(!primitive->setSlices(2) && primitive->setSlices(24), "Reject invalid subdivisions and recover");
+    primitive->material(1).setRoughness(0.25f);
+    require(primitive->setPrimitiveType(PrimitiveType::Cylinder) && primitive->submeshesCount() == 3 &&
+        primitive->material(2).roughness() == 0.25f, "Match body appearance by role");
+    auto data = primitive->serializeReferences({});
+    require(data && !data->objectValue().contains("path"), "Primitive has no external mesh");
+    PrimitiveDrawableComponent restored;
+    restored.deserialize(data, {});
+    require(restored.parameters() == primitive->parameters() && restored.material(2).roughness() == 0.25f,
+        "Restore primitive definition and material");
+    auto copy = std::static_pointer_cast<PrimitiveDrawableComponent>(primitive->clone());
+    require(copy->geometry() != primitive->geometry() && copy->setHeight(3) && primitive->height() == 0.15f,
+        "Primitive clone is independent");
+
+    auto owner = std::make_shared<DrawableComponent>(primitive->drawable()->clone());
+    node->addComponent(owner);
+    require(!owner->ownerNode() && node->drawableRender() == primitive.get(), "Reject second drawable");
+    node->addComponent(std::make_shared<TextComponent>());
+    node->addComponent(std::make_shared<DrawableInstanceComponent>());
+    node->addComponent(std::make_shared<GeometryBuilderComponent>());
+    require(node->orderedComponents().size() == 1, "Reject competing geometry sources");
+    auto convert = editing::editMembership(node, primitive, owner);
+    require(convert->execute().status == app::CommandStatus::Applied && node->drawable() == owner.get(),
+        "Convert procedural geometry");
+    node->addComponent(primitive);
+    require(!primitive->ownerNode(), "Reject primitive after ordinary drawable");
+    require(convert->undo().status == app::CommandStatus::Applied && node->drawableRender() == primitive.get(),
+        "Undo primitive conversion");
+    require(convert->redo().status == app::CommandStatus::Applied && node->drawable() == owner.get(),
+        "Redo primitive conversion");
+}
+
 void sunRepair(bool existingTransform)
 {
     auto node = std::make_shared<Node>();
@@ -212,6 +261,7 @@ int main()
 {
     try
     {
+        proceduralPrimitives();
         sunRepair(false);
         sunRepair(true);
         existingLight();

@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/drawable_resources.hpp>
 #include "Receiver.hpp"
 #include <bg2e/bake/IntegratedBakerContext.hpp>
@@ -205,6 +206,7 @@ IntegratedBakerContext::IntegratedBakerContext(draw::Engine& engine, BakerContex
     _state->configuration = std::move(configuration);
     _state->engine = &engine;
     scene::DrawableComponent::prepareResources(_state->configuration.sceneRoot.get(), engine);
+    scene::PrimitiveDrawableComponent::prepareResources(_state->configuration.sceneRoot.get(), engine);
     scene::DrawableInstanceComponent::prepareResources(_state->configuration.sceneRoot.get(), engine);
     auto retained = scene::retainDrawableResources(*_state->configuration.sceneRoot, draw::DrawableUse::Job, "integrated-bake-context");
     if (!retained.diagnostic.ok())

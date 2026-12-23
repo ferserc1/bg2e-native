@@ -7,12 +7,13 @@ It has no Composer, scene-tree or UI dependency. `Engine::drawableCache()` provi
 the default context; `Engine::createDrawableCache()` creates a separate shared
 context for a document or job. Producers must be stopped for resource mutations.
 
-Three sibling components derive directly from `scene::DrawableRenderComponent`:
+Four sibling components derive directly from `scene::DrawableRenderComponent`:
 
 | Component | Geometry and appearance |
 |---|---|
 | `DrawableComponent` | Exclusive authored owner of a cached Drawable identity. |
 | `DrawableInstanceComponent` | Shared geometry identity; independent appearance and placement. |
+| `PrimitiveDrawableComponent` | Private parametric geometry and per-submesh materials. |
 | `TextComponent` | Privately owned procedural text geometry/material; no model ownership. |
 
 `Node::drawable()` keeps its concrete owner meaning. Use `drawableInstance()` for

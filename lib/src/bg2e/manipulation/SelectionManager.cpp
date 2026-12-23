@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/manipulation/SelectionManager.hpp>
 
 #include <bg2e/base/Log.hpp>
@@ -83,6 +84,10 @@ std::shared_ptr<draw::Drawable> SelectionItem::lockMesh() const
     if (auto owner = std::dynamic_pointer_cast<scene::DrawableComponent>(component))
     {
         return owner->drawable();
+    }
+    if (auto primitive = std::dynamic_pointer_cast<scene::PrimitiveDrawableComponent>(component))
+    {
+        return primitive->drawable();
     }
     if (auto text = std::dynamic_pointer_cast<scene::TextComponent>(component))
     {

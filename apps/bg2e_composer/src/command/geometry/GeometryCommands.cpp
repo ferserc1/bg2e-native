@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include "GeometryCommands.hpp"
 
 #include <bg2e/base/Log.hpp>
@@ -276,6 +277,10 @@ void GeometryEdit::planSelectedNodes(const std::shared_ptr<StageScene>& stage,
         if (node->drawableInstance())
         {
             reason = "DrawableInstance geometry belongs to its owner";
+        }
+        else if (node->getComponent<PrimitiveDrawableComponent>())
+        {
+            reason = "use Drawable > Convert to Drawable before editing procedural geometry";
         }
         else if (!drawable || !drawable->mesh() || !drawable->isLoaded())
         {

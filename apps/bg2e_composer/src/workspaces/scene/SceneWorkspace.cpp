@@ -170,14 +170,14 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
             }
             if (commit)
             {
-                return (!ui->_nameEdit || ui->_nameEdit->commit()) &&
+                return (!ui->_nodeEdit || ui->_nodeEdit->commit()) &&
                     (!ui->_metadataEdit || ui->_metadataEdit->commit()) &&
                     (!ui->_textEdit || ui->_textEdit->commit()) &&
                     ui->_inspector.components.commitInteraction() && ui->_material.commitInteraction() && ui->_settings->graphics().commitInteraction();
             }
-            if (ui->_nameEdit)
+            if (ui->_nodeEdit)
             {
-                ui->_nameEdit->cancel();
+                ui->_nodeEdit->cancel();
             }
             if (ui->_metadataEdit)
             {
@@ -190,7 +190,7 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
             }
             ui->_material.cancelInteraction();
             ui->_settings->graphics().cancelInteraction();
-            return (!ui->_nameEdit || !ui->_nameEdit->active()) &&
+            return (!ui->_nodeEdit || !ui->_nodeEdit->active()) &&
                 (!ui->_metadataEdit || !ui->_metadataEdit->active()) &&
                 (!ui->_textEdit || !ui->_textEdit->active()) &&
                 !ui->_inspector.components.interactionActive() && !ui->_material.interactionActive();
@@ -201,10 +201,10 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
             {
                 ui->_lightmap.cleanup();
                 ui->_material.cleanup();
-                if (ui->_nameEdit)
+                if (ui->_nodeEdit)
                 {
-                    ui->_nameEdit->cancel();
-                    ui->_nameEdit.reset();
+                    ui->_nodeEdit->cancel();
+                    ui->_nodeEdit.reset();
                 }
                 if (ui->_metadataEdit)
                 {
@@ -338,7 +338,7 @@ void SceneWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
 {
     using bg2e::ui::ToolbarLayout;
     workspaces.configureToolbar(SceneSlot, _toolbar, {
-        .left = {"create.cube", "create.plane", "create.sphere", "create.volume",
+        .left = {"create.cube", "create.plane", "create.sphere", "create.primitive", "create.volume",
             ToolbarLayout::Separator, "create.instance-from-owner"},
         .right = {"panel.model-properties", "panel.scene", "panel.library", ToolbarLayout::Separator,
             "window.lightmap-baker", ToolbarLayout::Separator, "workspace.library"}
@@ -369,9 +369,9 @@ void SceneWorkspace::toggleLibraryPanel()
 void SceneWorkspace::draw(uint32_t width, uint32_t height)
 {
     _componentInspectorDrawn = false;
-    if (_nameEdit)
+    if (_nodeEdit)
     {
-        _nameEdit->beginFrame();
+        _nodeEdit->beginFrame();
     }
     if (_metadataEdit)
     {
@@ -385,9 +385,9 @@ void SceneWorkspace::draw(uint32_t width, uint32_t height)
         SceneWorkspace& ui;
         ~SettleMissingControls()
         {
-            if (ui._nameEdit)
+            if (ui._nodeEdit)
             {
-                ui._nameEdit->endFrame();
+                ui._nodeEdit->endFrame();
             }
             if (ui._metadataEdit)
             {

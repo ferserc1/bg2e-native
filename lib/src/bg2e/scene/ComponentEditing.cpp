@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/ComponentEditing.hpp>
 #include "EditingRegistration.hpp"
 #include "../reflection/ResolveProperty.hpp"
@@ -157,7 +158,7 @@ bool supportsComponent(const Component& component)
         return true;
     }
     return type == typeid(TransformComponent) || type == typeid(DrawableComponent) || type == typeid(DrawableInstanceComponent) ||
-        type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
+        type == typeid(PrimitiveDrawableComponent) || type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
         type == typeid(TriggerComponent) || type == typeid(ColliderComponent) || type == typeid(RigidBodyComponent) ||
         type == typeid(CharacterControllerComponent) || type == typeid(PlayerControllerComponent) ||
         type == typeid(FirstPersonControllerComponent) ||

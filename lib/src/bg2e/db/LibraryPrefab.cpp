@@ -91,13 +91,16 @@ struct Records {
                 throw std::invalid_argument("Prefab has no node ID remapping rule for " + type + "." + key);
             }
         }
-        if (type == "Drawable" || type == "DrawableInstance")
+        if (type == "Drawable" || type == "DrawableInstance" || type == "PrimitiveDrawable")
         {
             if (item.getNode("rayTracingEnabled") && !item.isBool("rayTracingEnabled"))
             {
                 throw std::invalid_argument("Invalid tracing flag");
             }
-            models.push_back(item.node());
+            if (type != "PrimitiveDrawable")
+            {
+                models.push_back(item.node());
+            }
             if (auto parts = item.getArray("submeshes"))
             {
                 for (size_t i = 0; i < parts->size(); ++i)

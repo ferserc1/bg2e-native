@@ -198,7 +198,7 @@ void writeSceneDocument(std::shared_ptr<json::JsonNode> document, const std::fil
     }
 }
 
-static int countInstanceTextures(const std::shared_ptr<json::JsonNode>& data)
+static int countSubmeshTextures(const std::shared_ptr<json::JsonNode>& data)
 {
     const json::ObjectReader node(data);
     int count = 0;
@@ -207,7 +207,8 @@ static int countInstanceTextures(const std::shared_ptr<json::JsonNode>& data)
         for (size_t i = 0; i < components->size(); ++i)
         {
             const auto component = components->getObject(i);
-            if (!component || component->getString("type").value_or("") != "DrawableInstance")
+            if (!component || (component->getString("type") != "DrawableInstance" &&
+                component->getString("type") != "PrimitiveDrawable"))
             {
                 continue;
             }
@@ -235,7 +236,7 @@ static int countInstanceTextures(const std::shared_ptr<json::JsonNode>& data)
     {
         for (size_t i = 0; i < children->size(); ++i)
         {
-            count += countInstanceTextures(children->getNode(i));
+            count += countSubmeshTextures(children->getNode(i));
         }
     }
     return count;
@@ -245,7 +246,7 @@ static int countInstanceTextures(const std::shared_ptr<json::JsonNode>& data)
 static int countDrawTextures(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
     const LibraryResolver& resolver)
 {
-    int result = countInstanceTextures(data);
+    int result = countSubmeshTextures(data);
     for (const auto& model : resolver.sceneReferences(data, basePath).models)
     {
         if (detail::lowercaseExtension(model) == ".bg2")

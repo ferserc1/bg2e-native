@@ -22,6 +22,7 @@
 #include <bg2e/ui/Text.hpp>
 #include <bg2e/ui/Layout.hpp>
 #include <bg2e/ui/Value.hpp>
+#include <bg2e/ui/Numeric.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/ui/ReflectionWidget.hpp>
 #include <bg2e/reflection/Registry.hpp>
@@ -38,6 +39,94 @@
 
 namespace bg2e_composer::workspaces::scene {
 
+namespace {
+
+struct PrimitiveDraft {
+    std::weak_ptr<bg2e::scene::PrimitiveDrawableComponent> target;
+    bg2e::scene::PrimitiveParameters parameters;
+};
+
+void drawPrimitive(bg2e::ui::EditSession& session, bg2e::scene::PrimitiveDrawableComponent& primitive)
+{
+    using namespace bg2e;
+    using Type = bg2e::scene::PrimitiveType;
+    ui::Text::separator("Procedural Primitive");
+    const auto key = "primitive:" + std::to_string(reinterpret_cast<uintptr_t>(&primitive));
+    auto draft = std::any_cast<PrimitiveDraft>(session.value(key, PrimitiveDraft{
+        std::static_pointer_cast<bg2e::scene::PrimitiveDrawableComponent>(primitive.shared_from_this()),
+        primitive.parameters()}));
+    auto& p = draft.parameters;
+    bool changed = false;
+    const auto interaction = ui::EditInteraction::draw([&]
+    {
+        auto type = static_cast<uint32_t>(p.type);
+        if (ui::Value::comboBox("Primitive type", {"Cube", "Plane", "Sphere", "Cone", "Cylinder", "Torus"}, type))
+        {
+            p.type = static_cast<Type>(type);
+            changed = true;
+        }
+        const auto dimension = [&](const char* label, float& value)
+        {
+            changed = ui::Numeric::drag(label, &value, 0.01f) || changed;
+        };
+        const auto divisions = [&](const char* label, uint32_t& value)
+        {
+            changed = ui::Numeric::drag(label, &value) || changed;
+        };
+        if (p.type == Type::Cube || p.type == Type::Plane)
+        {
+            dimension("Width", p.width);
+            dimension("Depth", p.depth);
+        }
+        if (p.type == Type::Sphere || p.type == Type::Cylinder || p.type == Type::Cone)
+        {
+            dimension("Radius", p.radius);
+        }
+        if (p.type == Type::Cube || p.type == Type::Cylinder || p.type == Type::Cone)
+        {
+            dimension("Height", p.height);
+        }
+        if (p.type == Type::Cylinder || p.type == Type::Cone)
+        {
+            divisions("Slices", p.slices);
+        }
+        if (p.type == Type::Sphere)
+        {
+            divisions("Longitudes", p.longitudes);
+            divisions("Latitudes", p.latitudes);
+        }
+        if (p.type == Type::Torus)
+        {
+            dimension("Major radius", p.majorRadius);
+            dimension("Minor radius", p.minorRadius);
+            divisions("Major segments", p.majorSegments);
+            divisions("Minor segments", p.minorSegments);
+        }
+        changed = ui::Button::checkBox("Invert faces", &p.invertFaces) || changed;
+    });
+    if (!bg2e::scene::PrimitiveDrawableComponent::valid(p))
+    {
+        ui::Text::text("Check positive dimensions, segment counts and torus radii.");
+    }
+    session.submit(key, std::move(draft), changed, interaction);
+    for (uint32_t i = 0; i < primitive.submeshesCount(); ++i)
+    {
+        if (primitive.effectiveMaterial(i).indirectTextureMode() !=
+            bg2e::base::MaterialAttributes::IndirectTextureMode::AmbientOcclusion)
+        {
+            ui::Text::text("Bake the lightmap again after changing the shape.");
+            break;
+        }
+    }
+    if (const auto mesh = primitive.geometry())
+    {
+        ui::Text::text(std::to_string(primitive.submeshesCount()) + " submeshes, " +
+            std::to_string(mesh->indices.size() / 3) + " triangles");
+    }
+}
+
+}
+
 void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegate)
 {
     _inspector.draw(delegate, [this, &delegate](auto* target)
@@ -52,15 +141,15 @@ void SceneWorkspace::drawNodeEditor(const std::shared_ptr<AppDelegate>& delegate
     const auto* document = delegate->document();
     const auto weak = _delegate;
     const auto node = std::weak_ptr<bg2e::scene::Node>(target->shared_from_this());
-    if (!_nameEdit || _nameEditNode.lock().get() != target || _nameEditGeneration != document->generation)
+    if (!_nodeEdit || _nodeEditNode.lock().get() != target || _nodeEditGeneration != document->generation)
     {
-        if (_nameEdit)
+        if (_nodeEdit)
         {
-            _nameEdit->cancel();
+            _nodeEdit->cancel();
         }
-        _nameEditNode = target->shared_from_this();
-        _nameEditGeneration = document->generation;
-        _nameEdit = std::make_unique<ui::EditSession>(
+        _nodeEditNode = target->shared_from_this();
+        _nodeEditGeneration = document->generation;
+        _nodeEdit = std::make_unique<ui::EditSession>(
             [weak, node, generation = document->generation](ui::EditPhase phase, uint64_t, const auto&, const std::any& value)
             {
                 auto owner = weak.lock();
@@ -82,6 +171,12 @@ void SceneWorkspace::drawNodeEditor(const std::shared_ptr<AppDelegate>& delegate
                 {
                     try
                     {
+                        if (const auto* draft = std::any_cast<PrimitiveDraft>(&value))
+                        {
+                            auto primitive = draft->target.lock();
+                            return primitive && primitive->ownerNode() == target.get() &&
+                                owner->editPrimitive(primitive, draft->parameters);
+                        }
                         return owner->renameNode(node, std::any_cast<const std::string&>(value)).accepted();
                     }
                     catch (...)
@@ -91,9 +186,9 @@ void SceneWorkspace::drawNodeEditor(const std::shared_ptr<AppDelegate>& delegate
                 }
                 return true;
             });
-        _nameEdit->beginFrame();
+        _nodeEdit->beginFrame();
     }
-    auto name = std::any_cast<std::string>(_nameEdit->value("name", target->name()));
+    auto name = std::any_cast<std::string>(_nodeEdit->value("name", target->name()));
     bool nameChanged = false;
     const auto nameState = ui::EditInteraction::draw([&]
     {
@@ -107,7 +202,7 @@ void SceneWorkspace::drawNodeEditor(const std::shared_ptr<AppDelegate>& delegate
             ui::Text::text("Node name is too long to edit");
         }
     });
-    _nameEdit->submit("name", std::move(name), nameChanged, nameState);
+    _nodeEdit->submit("name", std::move(name), nameChanged, nameState);
     auto enabled = target->enabled();
     if (ui::Button::checkBox("Enabled", &enabled))
     {
@@ -188,6 +283,10 @@ void SceneWorkspace::drawNodeEditor(const std::shared_ptr<AppDelegate>& delegate
     _inspector.components.onDrawComponent({});
     _componentInspectorDrawn = true;
     _inspector.components.draw();
+    if (auto* primitive = target->getComponent<bg2e::scene::PrimitiveDrawableComponent>())
+    {
+        drawPrimitive(*_nodeEdit, *primitive);
+    }
     drawTextEditors(delegate, *target);
     _projectTools.draw(delegate, *target);
 }

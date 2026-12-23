@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/draw/DefaultRenderLoopDelegate.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
@@ -553,8 +554,9 @@ void DefaultRenderLoopDelegate::prepareFrame()
 void DefaultRenderLoopDelegate::prepareTextResources()
 {
     const bool ownersChanged = scene::DrawableComponent::prepareResources(_scene.get(), *_engine);
+    const bool primitivesChanged = scene::PrimitiveDrawableComponent::prepareResources(_scene.get(), *_engine);
     const bool instancesChanged = scene::DrawableInstanceComponent::prepareResources(_scene.get(), *_engine);
-    if (scene::TextComponent::prepareResources(_scene.get(), *_engine) || instancesChanged || ownersChanged)
+    if (scene::TextComponent::prepareResources(_scene.get(), *_engine) || primitivesChanged || instancesChanged || ownersChanged)
     {
         try
         {

@@ -22,6 +22,7 @@
 // Filters only linear indirect GI using camera depth or chart-isolated UV
 // surface positions as geometric guides, without receiver albedo.
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
@@ -994,7 +995,8 @@ bool RendererDeferred::prepareFrame()
         return false;
     }
     const bool ownersChanged = scene::DrawableComponent::prepareResources(_scene.get(), *_engine);
-    bool overlayChanged = scene::DrawableInstanceComponent::prepareResources(_scene.get(), *_engine) || ownersChanged;
+    const bool primitivesChanged = scene::PrimitiveDrawableComponent::prepareResources(_scene.get(), *_engine);
+    bool overlayChanged = scene::DrawableInstanceComponent::prepareResources(_scene.get(), *_engine) || primitivesChanged || ownersChanged;
     base::CpuProfileScope overlayProfile("render.overlays");
     for (const auto& overlay : _configuration.overlays)
     {

@@ -30,6 +30,7 @@
 #include <stdexcept>
 #include <bg2e/app/CompositeCommand.hpp>
 #include <bg2e/scene/TextComponent.hpp>
+#include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/app/MessageBox.hpp>
 #include <bg2e/scene/TextFontComponent.hpp>
 
@@ -422,11 +423,22 @@ void AppDelegate::fixSceneComponent(std::weak_ptr<bg2e::scene::Node> node,
 
 void AppDelegate::addSceneComponent(std::weak_ptr<bg2e::scene::Node> node, const std::string& typeName)
 {
-    // Do not preflight compatibility or block conflicting additions here.
-    // For example, Text explains a Drawable overlap in its own inspector UI.
+    // Text overlaps remain advisory. Procedural primitives require exclusive scene geometry.
     queueSceneCommand([this, node, typeName]() -> std::unique_ptr<bg2e::app::Command>
     {
         auto component = bg2e::scene::editing::createComponent(typeName);
+        if (auto target = node.lock())
+        {
+            auto* existing = target->getComponent<bg2e::scene::PrimitiveDrawableComponent>();
+            auto* added = dynamic_cast<bg2e::scene::PrimitiveDrawableComponent*>(component.get());
+            if ((existing && existing->checkCompatibility(*component)) ||
+                (added && (target->drawableRender() || target->getComponent<bg2e::scene::GeometryBuilderComponent>())))
+            {
+                _status = "A procedural primitive requires a separate node from other geometry.";
+                bg2e::app::MessageBox::showError("Incompatible components", _status);
+                return {};
+            }
+        }
         if (auto instance = std::dynamic_pointer_cast<bg2e::scene::DrawableInstanceComponent>(component);
             instance && !instance->resourceHandle().valid())
         {

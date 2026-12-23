@@ -16,7 +16,9 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/ComponentEditing.hpp>
+#include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/scene/CharacterControllerComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
@@ -185,7 +187,9 @@ private:
                 const auto& current = *item;
                 if (item == _old)
                 {
-                    if (typeid(current) != typeid(next) || current.typeName() != name)
+                    const bool conversion = typeid(current) == typeid(PrimitiveDrawableComponent) &&
+                        typeid(next) == typeid(DrawableComponent);
+                    if (!conversion && (typeid(current) != typeid(next) || current.typeName() != name))
                     {
                         throw std::invalid_argument("Replacement type changed: " + name);
                     }
@@ -208,6 +212,17 @@ private:
         if (_old && _next)
         {
             *old = _next;
+            if (dynamic_cast<PrimitiveDrawableComponent*>(_old.get()))
+            {
+                // Keep the original pick IDs alive for earlier material and selection commands.
+                for (auto& item : _after)
+                {
+                    if (dynamic_cast<manipulation::SelectableComponent*>(item.get()))
+                    {
+                        item = item->clone();
+                    }
+                }
+            }
         }
         else if (_old)
         {
@@ -250,6 +265,19 @@ private:
             if (initial)
             {
                 prepare(*node);
+            }
+            for (const auto& member : desired)
+            {
+                if (auto* primitive = dynamic_cast<PrimitiveDrawableComponent*>(member.get()))
+                {
+                    for (const auto& other : desired)
+                    {
+                        if (primitive->checkCompatibility(*other))
+                        {
+                            return {CommandStatus::Rejected, "A procedural primitive requires exclusive scene geometry"};
+                        }
+                    }
+                }
             }
             if (node->orderedComponents() != previous)
             {

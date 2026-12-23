@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include "EvaluatedSceneSnapshot.hpp"
 #include "AppDelegate.hpp"
 #include "command/material/MaterialCommands.hpp"
@@ -250,6 +251,14 @@ std::shared_ptr<bg2e::app::SafeUpdateToken> AppDelegate::regenerateUv2(std::weak
     const std::weak_ptr<bg2e::app::SafeUpdateToken> cancelled = token;
     const auto expected = document()->commands->history().documentState();
     auto node = target.lock();
+    if (node && node->getComponent<bg2e::scene::PrimitiveDrawableComponent>())
+    {
+        if (completion)
+        {
+            completion({false, "Use Drawable > Convert to Drawable before generating UV2"});
+        }
+        return {};
+    }
     if (node && node->drawableInstance())
     {
         if (completion)
@@ -363,7 +372,8 @@ void AppDelegate::startLightmapBatch(bool wholeScene, const bg2e::bake::Lightmap
         {
             return;
         }
-        if (auto component = node->drawableRender(); component && (node->drawable() || node->drawableInstance()) &&
+        if (auto component = node->drawableRender(); component && (node->drawable() || node->drawableInstance() ||
+            node->template getComponent<bg2e::scene::PrimitiveDrawableComponent>()) &&
             component->isSceneGeometry() && component->geometry())
         {
             targets.push_back(node);
@@ -434,7 +444,8 @@ void AppDelegate::startLightmapTargets(std::vector<std::weak_ptr<bg2e::scene::No
                     auto target = weakTarget.lock();
                     auto component = target ? target->drawableRender() : nullptr;
                     auto drawable = component ? bakeResource(*component) : nullptr;
-                    if (!target || !owner->_stage->contains(target.get()) || !drawable || (!target->drawable() && !target->drawableInstance()) ||
+                    if (!target || !owner->_stage->contains(target.get()) || !drawable || (!target->drawable() &&
+                        !target->drawableInstance() && !target->getComponent<bg2e::scene::PrimitiveDrawableComponent>()) ||
                         !component->isSceneGeometry() || !component->resourcesLoaded())
                     {
                         throw std::logic_error("A batch target is no longer loaded in this document");

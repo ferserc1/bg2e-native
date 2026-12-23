@@ -51,6 +51,28 @@ void ActionRegistry::registerDrawable()
         };
     };
     _workspaces.registerActions({
+        {
+            .id = "drawable.convert-primitive",
+            .menuLabel = "Convert to Drawable",
+            .toolLabel = "Convert to Drawable",
+            .tooltip = "Turn the selected procedural primitive into an editable mesh.",
+            .execute = [weak = _editor._delegate]
+            {
+                if (auto owner = weak.lock())
+                {
+                    owner->convertPrimitive();
+                }
+            },
+            .enabled = [weak = _editor._delegate]
+            {
+                const auto owner = weak.lock();
+                return owner && owner->canConvertPrimitive();
+            },
+            .path = "Drawable",
+            .workspaceMask = workspaces::SceneSlot
+        }
+    }, bg2e::ui::Toolbar::MenuSeparator::AfterAction);
+    _workspaces.registerActions({
         action("geometry.z-up-to-y-up", "Z Up to Y Up", "Convert Z Up to Y Up",
             "Convert the selected geometry from Z-up to Y-up.", Operation::ZUpToYUp),
         action("geometry.center", "Center Geometry", "Center Geometry",

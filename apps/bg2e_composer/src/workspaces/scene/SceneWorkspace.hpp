@@ -88,14 +88,14 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     std::shared_ptr<command::library::LibraryBrowserState> _library;
     bg2e::ui::DrawMaterialEditor _material;
     common::SceneInspectorPanel _inspector;
-    std::unique_ptr<bg2e::ui::EditSession> _nameEdit;
+    std::unique_ptr<bg2e::ui::EditSession> _nodeEdit;
     std::unique_ptr<bg2e::ui::EditSession> _metadataEdit;
     std::unique_ptr<bg2e::ui::EditSession> _textEdit;
     uint64_t _textEditGeneration = UINT64_MAX;
     bool _textUiWarning = false;
     bool _componentInspectorDrawn = false;
-    std::weak_ptr<bg2e::scene::Node> _nameEditNode;
-    uint64_t _nameEditGeneration = 0;
+    std::weak_ptr<bg2e::scene::Node> _nodeEditNode;
+    uint64_t _nodeEditGeneration = 0;
     bg2e::ui::Window _debugWindow;
     bg2e::draw::RendererDebugOptions _debugOptions;
     uint64_t _debugRendererGeneration = UINT64_MAX;

@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/Node.hpp>
 #include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/LibraryPrefab.hpp>
@@ -282,6 +283,27 @@ void Node::despawn(std::function<void(Node*)> callback)
 
 
 namespace {
+
+bool primitiveConflict(const std::vector<std::shared_ptr<Component>>& members)
+{
+    const PrimitiveDrawableComponent* primitive = nullptr;
+    for (const auto& member : members)
+    {
+        if (auto* candidate = dynamic_cast<PrimitiveDrawableComponent*>(member.get()))
+        {
+            if (primitive)
+            {
+                return true;
+            }
+            primitive = candidate;
+        }
+    }
+    return primitive && std::ranges::any_of(members, [primitive](const auto& member)
+    {
+        return member && primitive->checkCompatibility(*member).has_value();
+    });
+}
+
 std::string nodeUuid()
 {
     static thread_local std::random_device random;
@@ -432,6 +454,11 @@ void Node::setChildLists(std::vector<ChildList> lists)
 
 void Node::setComponentsOrdered(const std::vector<std::shared_ptr<Component>>& components)
 {
+    if (primitiveConflict(components))
+    {
+        bg2e_log_warning << "Conflicting procedural primitive placement on " << name() << bg2e_log_end;
+        return;
+    }
     std::unordered_map<std::string, std::shared_ptr<Component>> next;
     auto order = components;
     for (const auto& component : components)
@@ -590,6 +617,20 @@ void Node::addComponentImpl(std::shared_ptr<Component> comp, bool restoring)
         return;
     }
     const auto* instance = comp.get();
+    if (dynamic_cast<const PrimitiveDrawableComponent*>(instance) ||
+        _components.contains(typeid(PrimitiveDrawableComponent).name()))
+    {
+        auto placement = orderedComponents();
+        if (std::ranges::find(placement, comp) == placement.end())
+        {
+            placement.push_back(comp);
+            if (primitiveConflict(placement))
+            {
+                bg2e_log_warning << "Procedural primitives require exclusive scene geometry on " << name() << bg2e_log_end;
+                return;
+            }
+        }
+    }
     auto* prevOwner = comp->_owner;
     if (prevOwner && prevOwner != this && prevOwner->_components.contains(typeid(GeometryBuilderComponent).name()))
     {
@@ -942,9 +983,9 @@ std::shared_ptr<json::JsonNode> Node::serializeReferences(const std::filesystem:
         auto compData = comp.second->serializeReferences(basePath);
         if (!compData || !json::ObjectReader(compData).isValid())
         {
-            if (comp.second->typeName() == "DrawableInstance")
+            if (comp.second->typeName() == "DrawableInstance" || comp.second->typeName() == "PrimitiveDrawable")
             {
-                bg2e_log_warning << "Cannot preserve drawable instance data in node " << _name << bg2e_log_end;
+                bg2e_log_warning << "Cannot preserve drawable data in node " << _name << bg2e_log_end;
                 return nullptr;
             }
             if (comp.second->typeName() == "Text" || comp.second->typeName() == "TextFonts")

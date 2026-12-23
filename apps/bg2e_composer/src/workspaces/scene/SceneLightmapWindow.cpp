@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include "SceneLightmapWindow.hpp"
 
 #include "../../AppDelegate.hpp"
@@ -40,7 +41,8 @@ std::shared_ptr<bg2e::scene::Node> findFirstDrawable(const std::shared_ptr<bg2e:
         return nullptr;
     }
     if (auto component = root->drawableRender();
-        component && (root->drawable() || root->drawableInstance()) && component->isSceneGeometry() && component->resourcesLoaded())
+        component && (root->drawable() || root->drawableInstance() ||
+            root->getComponent<bg2e::scene::PrimitiveDrawableComponent>()) && component->isSceneGeometry() && component->resourcesLoaded())
     {
         return root;
     }
@@ -206,7 +208,8 @@ void SceneLightmapWindow::drawContents()
 
     auto selected = delegate->selection() ? delegate->selection()->selectedNode() : nullptr;
     auto target = selected ? selected->shared_from_this() : nullptr;
-    if (!target || (!target->drawable() && !target->drawableInstance()) || !target->drawableRender() ||
+    if (!target || (!target->drawable() && !target->drawableInstance() &&
+        !target->getComponent<bg2e::scene::PrimitiveDrawableComponent>()) || !target->drawableRender() ||
         !target->drawableRender()->isSceneGeometry() || !target->drawableRender()->resourcesLoaded())
     {
         target = findFirstDrawable(delegate->document()->root);
@@ -235,7 +238,12 @@ void SceneLightmapWindow::drawContents()
     {
         bg2e::ui::Text::text("Shared geometry: generate UV2 on the owner. Baked lightmaps apply independently to each instance.");
     }
-    if (bg2e::ui::Button::button("Generate UV2", false, _uv2Generating || instance))
+    const bool procedural = target->getComponent<bg2e::scene::PrimitiveDrawableComponent>() != nullptr;
+    if (procedural)
+    {
+        bg2e::ui::Text::text("Use Drawable > Convert to Drawable before generating a custom UV2 atlas.");
+    }
+    if (bg2e::ui::Button::button("Generate UV2", false, _uv2Generating || instance || procedural))
     {
         bg2e::geo::Uv2AtlasOptions options;
         options.resolution = 128u << _resolutionIndex;

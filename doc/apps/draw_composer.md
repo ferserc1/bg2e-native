@@ -218,6 +218,18 @@ selects the inserted node and reveals it in the hierarchy. Undo restores the
 previous selection and redo selects the new node again. To make siblings,
 select their parent again before creating each one.
 
+**Create Node > Procedural Primitive** and the **Create Primitive** toolbar
+button create a cube. Choose a shape and edit its dimensions in the Scene
+inspector. Releasing a drag or confirming a value commits one geometry edit.
+Model Properties edits materials for individual faces. Scenes and prefabs
+store [primitive parameters](../api/scene/PrimitiveDrawableComponent.md)
+and material references without generating a model file.
+
+Use **Drawable > Convert to Drawable** for mesh edits, UV2 generation,
+instances or BG2 export. Undo restores the original parametric component
+and its submesh appearance. The individual Cube, Plane, Sphere, Cone,
+Cylinder and Torus actions still create conventional drawables.
+
 Most new nodes appear in front of the active camera. **Physics Domain** and
 **Player** keep their preset local transforms. **Volume** opens a private
 draft in the Volume workspace. Applying a new volume publishes it under the

@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include <string_view>
 
@@ -231,6 +232,11 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
         bg2e::ui::EditPhase phase, uint64_t interaction, const std::any& value);
     void reloadTextFonts();
     void addPrimitive(unsigned kind);
+    void addProceduralPrimitive();
+    bool editPrimitive(std::shared_ptr<bg2e::scene::PrimitiveDrawableComponent> primitive,
+        const bg2e::scene::PrimitiveParameters& parameters);
+    bool canConvertPrimitive() const;
+    void convertPrimitive();
     void fixSceneComponent(std::weak_ptr<bg2e::scene::Node> node,
         std::unique_ptr<bg2e::app::Command> command);
     void addSceneComponent(std::weak_ptr<bg2e::scene::Node> node, const std::string& typeName);

@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/EnvironmentCaptureComponent.hpp>
 #include "ComponentCommands.hpp"
 #include <bg2e/scene/ComponentEditing.hpp>
@@ -74,6 +75,11 @@ EditMembership::EditMembership(std::shared_ptr<StageScene> stage,
     std::weak_ptr<bg2e::scene::Node> node, std::shared_ptr<Component> original, std::shared_ptr<Component> replacement)
     : _stage(stage), _selection(selection), _node(std::move(node))
 {
+    if (replacement && std::dynamic_pointer_cast<bg2e::scene::PrimitiveDrawableComponent>(original))
+    {
+        _info.name = std::dynamic_pointer_cast<bg2e::scene::DrawableComponent>(replacement) ?
+            "Convert to Drawable" : "Change primitive type";
+    }
     _membership = bg2e::scene::editing::editMembership(_node, original, replacement);
     if (original)
     {
@@ -131,7 +137,25 @@ CommandResult EditMembership::execute() noexcept
         stage->validateEditingGraph(false);
         stage->refreshCamera(true);
         _afterState = stage->editingState();
-        selection->restoreSelection(_beforeSelection, [stage](auto* item)
+        auto nextSelection = _beforeSelection;
+        if (_original && _replacement &&
+            std::dynamic_pointer_cast<bg2e::scene::PrimitiveDrawableComponent>(_original->component))
+        {
+            auto* next = node->drawableRender();
+            for (auto& item : nextSelection.items)
+            {
+                if (item.node.lock() == node && item.drawable.lock() == _original->component &&
+                    next && item.submesh < next->submeshesCount())
+                {
+                    item = bg2e::manipulation::SelectionItem::forRenderable(*node, *next, item.submesh);
+                }
+            }
+            std::erase_if(nextSelection.items, [&](const auto& item)
+            {
+                return item.node.lock() == node && item.drawable.lock() == _original->component;
+            });
+        }
+        selection->restoreSelection(nextSelection, [stage](auto* item)
         {
             return stage->contains(item) || item == stage->fillLightNode().get();
         });

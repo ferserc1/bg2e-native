@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/db/scene.hpp>
 #include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/db/detail/EditableScene.hpp>
@@ -446,6 +447,7 @@ class Publication {
 };
 
 struct ReferenceRestore {
+    bool primitiveFailed = false;
     std::vector<std::pair<base::MaterialAttributes*, base::MaterialAttributes>> materials;
 
     ~ReferenceRestore()
@@ -1216,7 +1218,20 @@ void stageGraph(scene::Node& node, draw::Engine& engine, Publication& publicatio
     {
         try
         {
-            if (auto* text = dynamic_cast<scene::TextComponent*>(component))
+            if (auto* primitive = dynamic_cast<scene::PrimitiveDrawableComponent*>(component))
+            {
+                for (uint32_t sub = 0; sub < primitive->submeshesCount(); ++sub)
+                {
+                    auto& authored = primitive->drawable()->material(sub);
+                    auto packaged = packageMaterial(authored, engine, publication,
+                        primitive->resourcesLoaded() ? primitive->drawMaterial(sub) : nullptr,
+                        detached ? MaterialPaths::Staging : MaterialPaths::Published);
+                    restore.materials.emplace_back(&authored, std::move(packaged));
+                    using std::swap;
+                    swap(authored, restore.materials.back().second);
+                }
+            }
+            else if (auto* text = dynamic_cast<scene::TextComponent*>(component))
             {
                 auto attributes = text->material();
                 // Albedo is never inspected, cloned, evaluated or exported here.
@@ -1273,10 +1288,12 @@ void stageGraph(scene::Node& node, draw::Engine& engine, Publication& publicatio
         }
         catch (const std::exception& error)
         {
+            restore.primitiveFailed |= dynamic_cast<scene::PrimitiveDrawableComponent*>(component) != nullptr;
             warn(report, node.name() + ": resource snapshot failed; retaining authored references: " + error.what());
         }
         catch (...)
         {
+            restore.primitiveFailed |= dynamic_cast<scene::PrimitiveDrawableComponent*>(component) != nullptr;
             warn(report, node.name() + ": resource snapshot failed; retaining authored references");
         }
     }
@@ -1731,9 +1748,15 @@ try
     engine.device()->waitIdle();
     scene::DrawableComponent::prepareResources(root, engine);
     scene::DrawableInstanceComponent::prepareResources(root, engine);
+    scene::PrimitiveDrawableComponent::prepareResources(root, engine);
     ResourceExports exports(*root, engine, publication, report, std::move(catalog));
     exports.stage();
     stageGraph(*root, engine, publication, restore, report);
+    if (restore.primitiveFailed)
+    {
+        report.error = "Unable to package procedural primitive material images. Previous scene preserved.";
+        return false;
+    }
     if (exports.blocked)
     {
         throw std::runtime_error("Export has unavailable model/image references; prior document and files preserved");

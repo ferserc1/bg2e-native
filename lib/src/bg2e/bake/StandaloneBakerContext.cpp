@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/PrimitiveDrawableComponent.hpp>
 #include <bg2e/scene/drawable_resources.hpp>
 #include "Receiver.hpp"
 #include <bg2e/bake/StandaloneBakerContext.hpp>
@@ -330,6 +331,7 @@ void StandaloneBakerContext::prepareScene(std::shared_ptr<scene::Node> root,
     configuration.sceneRoot = std::move(root);
     configuration.validate();
     scene::DrawableComponent::prepareResources(configuration.sceneRoot.get(), *_state->engine);
+    scene::PrimitiveDrawableComponent::prepareResources(configuration.sceneRoot.get(), *_state->engine);
     scene::DrawableInstanceComponent::prepareResources(configuration.sceneRoot.get(), *_state->engine);
     auto retained = scene::retainDrawableResources(*configuration.sceneRoot, draw::DrawableUse::Job, "standalone-bake-context");
     if (!retained.diagnostic.ok())

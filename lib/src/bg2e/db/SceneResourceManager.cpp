@@ -196,38 +196,42 @@ void collect(std::shared_ptr<json::JsonNode> node, const fs::path& base, SceneFi
                 {
                     result.warnings.push_back(type + " without a model reference.");
                 }
-                if (type == "DrawableInstance")
+                if (type == "Drawable")
                 {
-                    if (auto submeshes = component->getArray("submeshes"))
+                    continue;
+                }
+            }
+            if (type == "DrawableInstance" || type == "PrimitiveDrawable")
+            {
+                if (auto submeshes = component->getArray("submeshes"))
+                {
+                    for (size_t sub = 0; sub < submeshes->size(); ++sub)
                     {
-                        for (size_t sub = 0; sub < submeshes->size(); ++sub)
+                        const auto item = submeshes->getObject(sub);
+                        const auto material = item ? item->getObject("material") : std::nullopt;
+                        if (!item)
                         {
-                            const auto item = submeshes->getObject(sub);
-                            const auto material = item ? item->getObject("material") : std::nullopt;
-                            if (!item)
+                            result.warnings.push_back("Invalid drawable submesh; dependencies may be incomplete.");
+                            continue;
+                        }
+                        if (!material)
+                        {
+                            if (!item->isUndefined("material"))
                             {
-                                result.warnings.push_back("Invalid instance submesh; dependencies may be incomplete.");
-                                continue;
+                                result.warnings.push_back("Invalid drawable material; dependencies may be incomplete.");
                             }
-                            if (!material)
-                            {
-                                if (!item->isUndefined("material"))
-                                {
-                                    result.warnings.push_back("Invalid instance material; dependencies may be incomplete.");
-                                }
-                                continue;
-                            }
-                            for (const auto* key : {"albedoTexture", "metalnessTexture", "roughnessTexture",
-                                "normalTexture", "ambientOcclussion", "lightEmissionTexture"})
-                            {
-                                add(*material, key);
-                            }
+                            continue;
+                        }
+                        for (const auto* key : {"albedoTexture", "metalnessTexture", "roughnessTexture",
+                            "normalTexture", "ambientOcclussion", "lightEmissionTexture"})
+                        {
+                            add(*material, key);
                         }
                     }
-                    else if (!component->isUndefined("submeshes"))
-                    {
-                        result.warnings.push_back("Invalid instance submeshes; dependencies may be incomplete.");
-                    }
+                }
+                else if (!component->isUndefined("submeshes"))
+                {
+                    result.warnings.push_back("Invalid drawable submeshes; dependencies may be incomplete.");
                 }
             }
             else if (type == "Environment")

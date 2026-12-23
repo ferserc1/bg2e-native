@@ -3,7 +3,7 @@
 Header: `<bg2e/scene/DrawableRenderComponent.hpp>`; namespace `bg2e::scene`.
 
 The common rendering contract is the direct base of DrawableComponent,
-DrawableInstanceComponent and TextComponent. It supplies geometry identity/read
+DrawableInstanceComponent, [PrimitiveDrawableComponent](PrimitiveDrawableComponent.md) and TextComponent. It supplies geometry identity/read
 access, readiness, draw engine, drawable/submesh transforms, names/groups,
 visibility, effective material/native material inspection and tracing eligibility.
 Rendering, bounds, selection and overlays consume this contract. For
@@ -16,7 +16,7 @@ its concrete owner meaning and `Node::drawableInstance()` finds an instance.
 One renderable per node remains the editor contract. Text owns generated geometry
 and is not a model owner; instances cannot mutate shared meshes.
 
-The legacy `drawable()` view returns a const Drawable for owner/text components
+The legacy `drawable()` view returns a const Drawable for owners, primitives and text
 and no Drawable for an instance. Internal retained geometry and frame-use hooks
 are protected rendering bridges. Applications must not obtain mutable instance
 geometry through the cache's internal resolve bridge.
