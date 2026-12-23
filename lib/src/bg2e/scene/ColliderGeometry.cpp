@@ -19,6 +19,7 @@
 #include <bg2e/scene/CharacterControllerComponent.hpp>
 #include <bg2e/scene/FirstPersonControllerComponent.hpp>
 #include "ColliderTransform.hpp"
+#include "RigidBodyFrame.hpp"
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/TriggerComponent.hpp>
@@ -237,13 +238,12 @@ bool hasPiece(Node& node)
 
 RigidBodyComponent::Frame RigidBodyComponent::frame() const
 {
-    auto* node = ownerNode();
-    if (!node || !node->parent() || !node->parent()->getComponent<PhysicsDomainComponent>() ||
-        node->getComponent<PhysicsDomainComponent>())
+    Frame result;
+    if (const auto* error = detail::rigidBodyFrame(ownerNode(), result))
     {
-        throw std::invalid_argument("A rigid body must be a direct child of a physics domain and cannot itself be a domain");
+        throw std::invalid_argument(error);
     }
-    return split(local(*node));
+    return result;
 }
 
 PhysicsDomainComponent* ColliderComponent::domain() const
@@ -443,6 +443,16 @@ physics::ShapePart ColliderComponent::buildPart(const physics::Runtime& runtime)
 void ColliderComponent::collectDependencyIssues(const ComponentValidationContext&,
     std::vector<ComponentIssue>& issues) const
 {
+    if (auto* body = bodyOwner())
+    {
+        RigidBodyComponent::Frame frame;
+        if (const auto* error = detail::rigidBodyFrame(body->ownerNode(), frame))
+        {
+            issues.push_back({"physics.collider", ComponentIssueSeverity::Error, error,
+                "Correct the owning rigid body's transform and placement."});
+            return;
+        }
+    }
     try
     {
         auto matrix = relativeMatrix();
@@ -473,18 +483,16 @@ void ColliderComponent::collectDependencyIssues(const ComponentValidationContext
 void RigidBodyComponent::collectDependencyIssues(const ComponentValidationContext&,
     std::vector<ComponentIssue>& issues) const
 {
-    try
+    Frame result;
+    const auto* error = detail::rigidBodyFrame(ownerNode(), result);
+    if (!error && !hasPiece(*ownerNode()))
     {
-        frame();
-        if (!hasPiece(*ownerNode()))
-        {
-            throw std::invalid_argument("The rigid body has no enabled collider");
-        }
+        error = "The rigid body has no enabled collider";
     }
-    catch (const std::invalid_argument& error)
+    if (error)
     {
-        issues.push_back({"physics.body", ComponentIssueSeverity::Error, error.what(),
-            "Place the body directly inside a domain and add colliders here or on descendants."});
+        issues.push_back({"physics.body", ComponentIssueSeverity::Error, error,
+            "Place the body within a domain, avoid ancestor scaling and add colliders here or on descendants."});
     }
 }
 

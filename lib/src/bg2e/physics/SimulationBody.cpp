@@ -17,10 +17,12 @@
  */
 
 #include "SimulationBody.hpp"
+#include "../scene/RigidBodyFrame.hpp"
 #include <bg2e/physics/DomainTransfer.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <stdexcept>
 
 namespace bg2e::physics {
@@ -213,8 +215,24 @@ void SimulationBody::prepare(const bg2e::physics::Runtime& runtime)
     {
         return;
     }
+    RigidBody::Frame frame;
     if (rigid)
     {
+        if (const auto* error = scene::detail::rigidBodyFrame(_owner.get(), frame))
+        {
+            if (live)
+            {
+                if (!_invalidFrame)
+                {
+                    std::cerr << "Rigid body '" << _owner->name() << "': " << error << '\n';
+                }
+                _invalidFrame = true;
+                return;
+            }
+            // Initial registration uses the existing public validation contract.
+            rigid->frame();
+        }
+        _invalidFrame = false;
         // Layer edits affect trigger delivery only, including for sleeping bodies.
         _settings.triggerMask = rigid->settings().triggerMask;
     }
@@ -240,7 +258,6 @@ void SimulationBody::prepare(const bg2e::physics::Runtime& runtime)
         glm::vec3 scale(1);
         if (rigid)
         {
-            const auto frame = rigid->frame();
             scale = frame.scale;
             settings = rigid->bodySettings();
             settings.pose = frame.pose;
@@ -287,7 +304,7 @@ void SimulationBody::prepare(const bg2e::physics::Runtime& runtime)
     }
     if (rigid && _settings.mode == RigidBody::Mode::Kinematic)
     {
-        _world->setKinematicTarget(_handle, rigid->frame().pose);
+        _world->setKinematicTarget(_handle, frame.pose);
     }
 }
 
@@ -305,7 +322,7 @@ void SimulationBody::transfer(bg2e::physics::World& destination, std::shared_ptr
     {
         throw std::invalid_argument("Missing simulated body transform");
     }
-    DomainTransfer frame(*source, *parent);
+    DomainTransfer frame(*_owner->physicsDomainNode(), *parent);
     const auto state = _world->state(_handle);
     auto settings = rigid->bodySettings();
     settings.shape = _world->shape(_handle);
@@ -373,7 +390,14 @@ void SimulationBody::advancePlatform()
     const auto next = std::max(0.0, _travelSeconds - _world->stepSeconds());
     auto* transform = _owner->transform();
     auto matrix = transform->matrix();
-    matrix[3] += glm::vec4(_travel * float(progress(next) - progress(_travelSeconds)), 0);
+    auto* domain = _owner->physicsDomain();
+    const auto parentMatrix = domain->relativeMatrix(_owner->parent());
+    if (!scene::detail::invertibleAffine(parentMatrix))
+    {
+        return;
+    }
+    const auto movement = glm::inverse(glm::mat3(parentMatrix)) * _travel;
+    matrix[3] += glm::vec4(movement * float(progress(next) - progress(_travelSeconds)), 0);
     transform->setMatrix(matrix);
     _travelSeconds = next;
 }
@@ -381,11 +405,25 @@ void SimulationBody::advancePlatform()
 void SimulationBody::publish()
 {
     auto* body = _owner->getComponent<RigidBody>();
-    if (body && _settings.mode == RigidBody::Mode::Dynamic)
+    if (body && !_invalidFrame && _settings.mode == RigidBody::Mode::Dynamic)
     {
         const auto pose = _world->state(_handle).pose;
-        _owner->transform()->setMatrix(bg2e::scene::TransformComponent::recompose(
-            glm::mat3_cast(pose.orientation), _scale, glm::vec3(pose.position)));
+        auto* domain = _owner->physicsDomain();
+        if (!domain || !_owner->parent())
+        {
+            return;
+        }
+        const auto parentMatrix = domain->relativeMatrix(_owner->parent());
+        if (!scene::detail::invertibleAffine(parentMatrix))
+        {
+            return;
+        }
+        const auto matrix = glm::affineInverse(parentMatrix) * bg2e::scene::TransformComponent::recompose(
+            glm::mat3_cast(pose.orientation), _scale, glm::vec3(pose.position));
+        if (scene::detail::invertibleAffine(matrix))
+        {
+            _owner->transform()->setMatrix(matrix);
+        }
     }
 }
 

@@ -9,7 +9,7 @@ One enabled domain establishes an independent [World](../physics/World.md) in Co
 - `UpdateFrequency updateFrequency() const` and `void setUpdateFrequency(UpdateFrequency frequency)` configure the domain's fixed physics rate. The inspector offers 30, 60, 120 and 240 Hz (`Hz30`, `Hz60`, `Hz120`, `Hz240`). The default is 60 Hz, including for older scenes. The rate is applied when the simulation world is created.
 - `std::string frameError() const` returns an empty string on success. Use translation and rotation throughout the ancestry. Scale, reflection or shear invalidates the frame. Put size adjustments on the objects inside it.
 
-Place [bodies](RigidBodyComponent.md) and [characters](CharacterControllerComponent.md) directly below the domain. A [collider](ColliderComponent.md) without a moving owner can supply a floor. See the [implementation](../../../lib/src/bg2e/scene/PhysicsDomainComponent.cpp).
+Place [bodies](RigidBodyComponent.md) at any descendant level within their nearest domain. Prefer translation and rotation on intervening nodes. Place [characters](CharacterControllerComponent.md) directly below the domain. A [collider](ColliderComponent.md) without a moving owner can supply a floor. See the [implementation](../../../lib/src/bg2e/scene/PhysicsDomainComponent.cpp).
 
 ## Finding a domain and converting coordinates
 

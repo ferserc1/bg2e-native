@@ -58,7 +58,7 @@ public:
     }
     void setSettings(const Settings& settings);
 
-    // The local transform is already domain-relative for a direct child.
+    // The frame includes all transforms below the nearest physics domain.
     Frame frame() const;
     physics::BodySettings bodySettings() const;
 

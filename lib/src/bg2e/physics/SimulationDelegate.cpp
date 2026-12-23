@@ -28,6 +28,7 @@
 #include <set>
 #include <utility>
 #include <cmath>
+#include <iostream>
 #include <stdexcept>
 
 namespace bg2e::physics {
@@ -736,11 +737,29 @@ void SimulationDelegate::transfer(const Node& owner, size_t destination)
     auto& target = _domains.at(destination);
     auto source = std::ranges::find_if(_domains, [&](const Domain& domain)
     {
-        return domain.node.get() == entry->owner().parent();
+        return domain.node.get() == entry->owner().physicsDomainNode();
     });
     if (source == _domains.end() || source->node == target.node || !entry->owner().getComponent<RigidBody>())
     {
         throw std::invalid_argument("Choose a rigid body and a different domain");
+    }
+    // Independent bodies in the same world cannot follow this single-body
+    // transfer. Nested domains retain their own worlds and can move with it.
+    for (auto* body : source->bodies)
+    {
+        if (body == entry)
+        {
+            continue;
+        }
+        for (auto* ancestor = body->owner().parent(); ancestor; ancestor = ancestor->parent())
+        {
+            if (ancestor == &owner)
+            {
+                std::cerr << "Transfer independent descendant rigid bodies before transferring '"
+                    << owner.name() << "'\n";
+                return;
+            }
+        }
     }
     // Reserve the index before staging the native body. After publication all
     // remaining index changes are allocation-free.

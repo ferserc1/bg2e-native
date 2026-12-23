@@ -19,7 +19,7 @@ The last group in **Create Node** contains three physics presets. You can also a
 | **Player** | **Create Player** | Creates a first-person character with a capsule collider and a child camera. See [Walk and jump](#walk-and-jump) for the dimensions and offsets. |
 | **Box Collider** | **Create Box Collider** | Places a node in front of the editor camera with a 1 × 1 × 1 m box collider and no visible geometry. Use it as a static obstacle and adjust its transform and collider in the inspector. |
 
-New nodes go under the selected node, or under the scene root when nothing is selected. Select a physics domain before creating a player or a standalone collider so they belong to that domain. Each preset can be undone in one step.
+New nodes go under the selected node, or under the scene root when nothing is selected. Select a physics domain before creating a player or a standalone collider so they belong to that domain. Each preset can be undone in one step. Rigid bodies can be placed at any depth beneath their nearest Physics Domain. Prefer translation and rotation on intermediate grouping nodes to avoid shear from inherited scaling.
 
 ## Configure physics timing and contact quality
 

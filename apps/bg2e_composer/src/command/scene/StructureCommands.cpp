@@ -20,6 +20,7 @@
 #include "StructureCommands.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <stdexcept>
 
@@ -164,11 +165,20 @@ CommandResult EditNodes::execute() noexcept
             }
             if (_operation == NodeEdit::Reparent)
             {
-                if (node->parent() != destination.get() && node->getComponent<bg2e::scene::RigidBodyComponent>() &&
-                    node->parent()->getComponent<bg2e::scene::PhysicsDomainComponent>() &&
-                    destination->getComponent<bg2e::scene::PhysicsDomainComponent>())
+                if (node->parent() != destination.get() && node->getComponent<bg2e::scene::RigidBodyComponent>())
                 {
-                    _transfers.emplace_back(node, *destination);
+                    auto* sourceDomain = node->physicsDomain();
+                    auto* targetDomain = destination->physicsDomain();
+                    if (sourceDomain && targetDomain && sourceDomain != targetDomain)
+                    {
+                        const auto matrix = targetDomain->relativeMatrix(destination.get());
+                        const auto determinant = glm::determinant(glm::mat3(matrix));
+                        if (!std::isfinite(determinant) || determinant == 0)
+                        {
+                            return {CommandStatus::Rejected, "The destination parent has a singular transform"};
+                        }
+                        _transfers.emplace_back(node, *destination);
+                    }
                 }
             }
         }

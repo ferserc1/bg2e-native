@@ -38,7 +38,8 @@ public:
         : _owner(std::move(owner))
     {
         auto* body = _owner->getComponent<bg2e::scene::RigidBodyComponent>();
-        const DomainTransfer frames(*_owner->parent(), destination);
+        auto* targetDomain = destination.physicsDomain();
+        const DomainTransfer frames(*_owner->physicsDomainNode(), *targetDomain->ownerNode());
         const auto local = body->frame();
         if (auto* transform = _owner->transform())
         {
@@ -48,7 +49,8 @@ public:
         {
             _implicit = std::make_shared<bg2e::scene::TransformComponent>();
         }
-        _after = DomainTransfer::matrix(frames.convert(local.pose), local.scale);
+        _after = glm::affineInverse(targetDomain->relativeMatrix(&destination)) *
+            DomainTransfer::matrix(frames.convert(local.pose), local.scale);
         _original = body->settings();
         _converted = _original;
         _converted.linearVelocity = frames.rotation * _original.linearVelocity;

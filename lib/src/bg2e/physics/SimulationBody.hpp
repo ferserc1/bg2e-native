@@ -79,6 +79,7 @@ private:
     RigidBody::Settings _settings;
     bg2e::physics::BodyHandle _handle;
     bool _piecesChanged = false;
+    bool _invalidFrame = false;
     glm::vec3 _scale{1};
 };
 

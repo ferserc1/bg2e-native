@@ -127,7 +127,7 @@ Participants in a domain use that domain's [configured update frequency](Physics
 
 ### Spawning and retiring subtrees during playback
 
-Build a detached subtree completely before calling `spawn(child)`. The caller prepares components, descendants, asset references and required resources. The operation retains the subtree and appends it as the last child of the receiving Node at the next available main-loop safe update. From a Component, the receiving node is its owner. All ordinary physics placement rules still apply. Use `physicsDomainNode()->spawn(child)` after checking the domain when the child needs to be a direct child of that domain.
+Build a detached subtree completely before calling `spawn(child)`. The caller prepares components, descendants, asset references and required resources. The operation retains the subtree and appends it as the last child of the receiving Node at the next available main-loop safe update. From a Component, the receiving node is its owner. All ordinary physics placement rules still apply. Rigid bodies may be spawned at any descendant level of their nearest domain. Use `physicsDomainNode()->spawn(child)` after checking the domain when direct placement is desired (or required for a character controller).
 
 Both Node and Component accept an optional completion function taking a borrowed `Node*`. For example, an effect emitter can record the identifier of an effect once the scene has accepted it.
 

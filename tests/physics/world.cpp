@@ -609,6 +609,96 @@ std::shared_ptr<Node> movingBox(Node& domain, const char* name, glm::vec3 veloci
     return node;
 }
 
+void descendantRigidBodies()
+{
+    Fixture fixture;
+    fixture.root->getComponent<Domain>()->setGravity(glm::vec3(0));
+    auto group = childOf(*fixture.root, "Group", {3, 2, 1});
+    group->transform()->rotate(glm::radians(90.0f), 0, 1, 0);
+    auto pivot = childOf(*group, "Pivot", {2, 0, 0});
+    auto body = movingBox(*pivot, "Body", {1, 0, 0});
+    body->transform()->setTranslation(0, 2, 0);
+    auto child = movingBox(*body, "Independent body", {0, 0, 1});
+    child->transform()->setTranslation(0, 5, 0);
+    auto platform = movingBox(*pivot, "Platform", glm::vec3(0));
+    platform->transform()->setTranslation(10, 0, 0);
+    auto motion = platform->rigidBody()->settings();
+    motion.mode = RigidBody::Mode::Kinematic;
+    platform->rigidBody()->setSettings(motion);
+    auto target = childOf(*fixture.root, "Destination", {20, 0, 0});
+    target->addComponent(new Domain());
+    target->getComponent<Domain>()->setGravity(glm::vec3(0));
+    check(validateNodeComponents(*body).empty() && validateNodeComponents(*child).empty(),
+        "Descendant rigid bodies failed scene validation");
+    const auto initial = fixture.root->physicsDomain()->relativePosition(body.get());
+    check(glm::distance(glm::vec3(body->rigidBody()->frame().pose.position), initial) < 1e-5f,
+        "Rigid body frame omitted intermediate transforms");
+    bg2e_composer::SimulationSession session(fixture.root);
+    auto& world = session.world(0);
+    auto* copy = session.rigidOwners().at(0);
+    auto* independent = session.rigidOwners().at(1);
+    auto* driven = session.rigidOwners().at(2);
+    auto* groupCopy = copy->parent()->parent();
+    const auto handle = session.body(*copy);
+    const auto childHandle = session.body(*independent);
+    const auto platformHandle = session.body(*driven);
+    check(glm::distance(glm::vec3(world.state(handle).pose.position), initial) < 1e-5f,
+        "Solver initialized the body in its parent's frame");
+    check(glm::distance(glm::vec3(world.state(childHandle).pose.position), child->worldPosition()) < 1e-5f &&
+        std::get<Compound>(world.shape(handle)->geometry()).size() == 1,
+        "Independent descendant was merged into its ancestor body");
+    const auto platformStart = glm::vec3(world.state(platformHandle).pose.position);
+    groupCopy->transform()->translate({2, 0, 0});
+    const auto platformTarget = driven->worldPosition();
+    session.advance(world.stepSeconds());
+    check(glm::distance(copy->worldPosition(), glm::vec3(world.state(handle).pose.position)) < 1e-4f &&
+        glm::distance(independent->worldPosition(), glm::vec3(world.state(childHandle).pose.position)) < 1e-4f,
+        "Dynamic writeback inherited the movement of an ancestor");
+    check(glm::distance(glm::vec3(world.state(platformHandle).pose.position), platformTarget) < 1e-4f,
+        "Kinematic target omitted its ancestor movement");
+    session.drivePlatform(*driven, {2, 0, 0});
+    for (int tick = 0; tick < 120; ++tick)
+    {
+        session.advance(world.stepSeconds());
+    }
+    check(glm::distance(glm::vec3(world.state(platformHandle).pose.position),
+        platformTarget + glm::vec3(2, 0, 0)) < 1e-3f && platformStart != platformTarget,
+        "Driven platform did not move along the domain axis");
+    const auto original = groupCopy->transform()->matrix();
+    const auto local = copy->transform()->matrix();
+    groupCopy->transform()->setScale(0);
+    session.advance(world.stepSeconds());
+    check(world.contains(handle) && copy->transform()->matrix() == local,
+        "Singular ancestor replaced the live body or changed its local matrix");
+    groupCopy->transform()->setMatrix(original);
+    session.advance(world.stepSeconds());
+    check(glm::distance(copy->worldPosition(), glm::vec3(world.state(handle).pose.position)) < 1e-4f,
+        "Body did not recover after restoring an ancestor transform");
+    const auto beforeTransfer = independent->worldPosition();
+    session.transfer(*independent, 1);
+    check(independent->parent() == &session.domainNode(1) && !world.contains(childHandle) &&
+        glm::distance(independent->worldPosition(), beforeTransfer) < 1e-4f,
+        "Transfer of a nested body changed its world position or ownership");
+    check(body->parent() == pivot.get() && child->parent() == body.get(),
+        "Simulation changed the authored hierarchy");
+
+    auto destinationGroup = childOf(*target, "Destination group", {1, 2, 3});
+    destinationGroup->transform()->rotate(glm::radians(45.0f), 0, 1, 0);
+    const auto authoredPosition = child->worldPosition();
+    const auto authoredMatrix = child->transform()->matrix();
+    bg2e_composer::AuthoredTransfer change(child, *destinationGroup);
+    body->removeChild(child);
+    destinationGroup->addChild(child);
+    change.apply(true);
+    check(glm::distance(child->worldPosition(), authoredPosition) < 1e-4f,
+        "Authored transfer between grouped bodies changed world position");
+    destinationGroup->removeChild(child);
+    body->addChild(child);
+    change.apply(false);
+    check(child->transform()->matrix() == authoredMatrix,
+        "Authored transfer did not restore the nested local matrix");
+}
+
 void domainFrequencies()
 {
     using Frequency = Domain::UpdateFrequency;
@@ -1669,6 +1759,7 @@ int main()
         domainCoordinates();
         ownershipAndPersistence();
         sceneMotion();
+        descendantRigidBodies();
         meshAndScale(runtime);
         builderCollision(runtime);
         colliderOutlines();
