@@ -32,8 +32,7 @@
 #include <bg2e/ui/DrawMaterialEditor.hpp>
 #include <bg2e/ui/StatusBar.hpp>
 #include <bg2e/ui/Workspace.hpp>
-#include <bg2e/ui/SceneTree.hpp>
-#include <bg2e/ui/ComponentInspector.hpp>
+#include "../common/SceneInspectorPanel.hpp"
 #include "SceneLightmapWindow.hpp"
 #include "ProjectSettingsWindow.hpp"
 
@@ -80,6 +79,7 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     void chooseImport(const std::shared_ptr<AppDelegate>& delegate);
 
     void drawSceneEditor(const std::shared_ptr<AppDelegate>& delegate);
+    void drawNodeEditor(const std::shared_ptr<AppDelegate>& delegate, bg2e::scene::Node* target);
     void drawTextEditors(const std::shared_ptr<AppDelegate>& delegate, bg2e::scene::Node& node);
     void drawTools(const std::shared_ptr<AppDelegate>& delegate);
     void bindDocument(const std::shared_ptr<AppDelegate>& delegate);
@@ -87,8 +87,7 @@ class SceneWorkspace final : public std::enable_shared_from_this<SceneWorkspace>
     bg2e::ui::UserInterface* _ui = nullptr;
     std::shared_ptr<command::library::LibraryBrowserState> _library;
     bg2e::ui::DrawMaterialEditor _material;
-    bg2e::ui::SceneTree _sceneTree;
-    bg2e::ui::ComponentInspector _componentInspector;
+    common::SceneInspectorPanel _inspector;
     std::unique_ptr<bg2e::ui::EditSession> _nameEdit;
     std::unique_ptr<bg2e::ui::EditSession> _metadataEdit;
     std::unique_ptr<bg2e::ui::EditSession> _textEdit;

@@ -83,6 +83,11 @@ returns `NotSupported` for opening, including during simulation.
 
 ## Agent guidance and local documentation
 
+For tutorials and API references, start with the [engine documentation](../doc/index.md)
+in the engine checkout matching your SDK version. The copy in `sdk/doc/`
+primarily gives coding agents local context when working in the application
+project. Some examples and source links refer to files in the engine checkout.
+
 Create and Update install the complete engine `doc/` tree in `sdk/doc/`
 and the same component skill under `.agents/skills/bg2e-sdk-component/`
 and `.claude/skills/bg2e-sdk-component/`. Update replaces these three

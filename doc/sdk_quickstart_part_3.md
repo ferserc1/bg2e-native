@@ -147,9 +147,15 @@ redeploy `deploy_plugins` and reopen the original scene before saving.
 ## 5. Capture a variation for another scene
 
 This optional exercise writes to the project catalog. Save the original
-scene first. Rename the edited cube **Quiet display**, select that root
-and switch to **Window → Workspace → Library**. In the catalog's **Edit**
-menu, choose **Add From Scene → As Prefab**. The new entry captures the
+scene first. Rename the edited cube **Quiet display** and switch to
+**Window → Workspace → Library**. In the **Scene** tab on the right, expand
+the hierarchy and click **Quiet display**. Check the branch path and
+descendant count on the left. Click the sphere and expand **Axis Rotate** to inspect its settings,
+then select **Quiet display** again.
+Both export options require a single selected node.
+
+In the catalog's **Edit** menu, choose **Add From Scene → As Prefab**.
+The new entry captures the
 branch, including the sphere's edited amplitude. Existing library models
 can be reused. When a branch needs new originals the SDK can register them
 in a hidden `drawables` group. Use **Show Hidden** to inspect it.
@@ -467,6 +473,10 @@ A packaged Player uses the bundled catalog and its resource directory.
 The release includes the full library, even entries used only at runtime.
 Keep both when transferring the project. Copying a linked scene folder
 alone leaves its shared dependencies behind.
+
+Continue with [part 4 — Walk between scenes](sdk_quickstart_part_4.md).
+Keep this scene as the destination. You will build a new starting room,
+walk through a trigger in Player and reuse the same prefab to come back.
 
 ### Technical references
 

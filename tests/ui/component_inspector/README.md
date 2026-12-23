@@ -14,3 +14,40 @@
 2. Drag the translation, rotation and scale handles in separate gestures. After each drag, verify that one Undo restores the previous local transform and one Redo restores the result.
 3. Start another drag and switch focus away from Composer before releasing the mouse. Verify that the transform returns to its pre-drag value and the next Undo reverses the last completed gesture.
 4. Verify that both components remain attached and their settings are unchanged.
+
+## Library scene inspection and export
+
+Use a disposable SDK project with a saved scene. Include two groups with
+identically named children, one drawable with several submeshes, a camera,
+an application component and a component with a dependency warning.
+
+1. Enable selection history in Scene. Select a child, record its ID and
+   the next Undo action, then enter Library. Verify that the right-hand
+   **Scene** tree reveals the same node. Expand the other group using its
+   arrow. The selected ID and export root must stay unchanged.
+2. Select each same-named child in turn. Verify the ancestor path, root
+   name and descendant count in Library Properties. A leaf has zero
+   descendants. Click a drawable in the viewport and check the tree reveals
+   it. Click its row and check the first submesh highlight with outlines on.
+3. Expand nested camera properties, application properties and warnings.
+   Copy the node ID. Try typing, dragging values, pressing Delete, dragging
+   a node onto another, adding or removing components and applying issue
+   fixes. No scene value or hierarchy change should occur. Custom action
+   buttons and the component picker must be absent.
+4. Clear the selection, Shift-click two nodes, then select two submeshes of
+   the same node in the viewport. In each case **Edit > Add From Scene**
+   must be disabled. Click one drawable owner row and export **As Model**.
+   Select its parent and export **As Prefab**. Keep the current document
+   open until the history check in step 6.
+5. Select one catalog material. Check that **Material** opens, change a draft
+   value, switch to **Scene**, select a different node and return to **Material**.
+   Check the draft and catalog selection survived. Select a model in the
+   catalog and confirm that only **Scene** remains. Verify an icon capture
+   excludes the inspector panel.
+6. Before editing the scene again, return to Scene and verify the selected
+   node, saved state and original Undo action. Check that editing, dragging
+   nodes and undo work there. Rename the selected branch, re-enter Library
+   and check that its path refreshes. Insert the saved prefab in a scratch
+   scene and verify the original branch and its children.
+7. In standalone Composer repeat the single and multiple selection checks
+   with the single **Add From Scene** model command.

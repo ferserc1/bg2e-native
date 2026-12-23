@@ -18,6 +18,9 @@
 
 #pragma once
 
+#include "../common/SceneInspectorPanel.hpp"
+
+#include <bg2e/app/CommandHistory.hpp>
 #include <bg2e/ui/LibraryWidgets.hpp>
 #include <bg2e/ui/StatusBar.hpp>
 #include <bg2e/ui/Workspace.hpp>
@@ -49,6 +52,7 @@ class LibraryWorkspace final : public std::enable_shared_from_this<LibraryWorksp
 
   private:
     void openLibrary(const std::filesystem::path& file);
+    void drawBranchSummary();
     void exportSelectedModel();
     void exportSelection(bool prefab, std::optional<bg2e::lib::NodeHandle> parent);
 
@@ -57,7 +61,12 @@ class LibraryWorkspace final : public std::enable_shared_from_this<LibraryWorksp
     bg2e::ui::LibraryEditor _editor;
     bg2e::ui::Toolbar _toolbar;
     bg2e::ui::Window _properties;
-    bg2e::ui::Window _material;
+    bg2e::ui::Window _inspectorWindow;
+    common::SceneInspectorPanel _sceneInspector;
+    std::weak_ptr<bg2e::scene::Node> _branch;
+    bg2e::app::CommandDocumentState _branchState;
+    std::string _branchPath;
+    size_t _descendants = 0;
     bg2e::ui::Window _catalog;
     bg2e::ui::StatusBar _statusBar;
     std::shared_ptr<bg2e::ui::StatusItem> _catalogStatus;

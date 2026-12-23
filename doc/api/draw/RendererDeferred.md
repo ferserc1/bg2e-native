@@ -46,6 +46,21 @@ color attachments and preserved opaque depth support subsequent operations. Debu
 inspect the last processed layer; `setInspectOpaqueLayer(true)` isolates opaque
 work. Debug output is not a whole-scene transparency composite.
 
+### Invalid transforms during editing
+
+During extraction, the draw queue skips a submesh if its world matrix is
+nonfinite or non-affine, or if its determinant is nonfinite or has an
+absolute value below `1e-12`. The check happens before object ID assignment
+and submission to raster and ray passes. The visitor also skips a light if
+its transformed +Z axis has a nonfinite length or a length below `1e-12`.
+
+These checks apply to the composed world transform, so a zero scale on an
+ancestor can affect several descendants. Extraction continues without
+throwing for these conditions. Eligible objects return on the next extraction
+after a valid transform is restored. [Composer](../../apps/draw_composer.md#scene-editing)
+keeps intermediate zero scale edits in the inspector to preserve the last
+valid matrix while typing.
+
 ### Editor drawable exclusion
 
 `excludeEditorDrawable(std::weak_ptr<const scene::DrawableRenderComponent>)`

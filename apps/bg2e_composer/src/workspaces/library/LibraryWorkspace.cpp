@@ -26,15 +26,42 @@
 #include <bg2e/draw/DrawableCache.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/ui/Group.hpp>
+#include <bg2e/ui/Text.hpp>
 #include <bg2e/utils/utils.hpp>
 
 #include <filesystem>
-#include <stdexcept>
+#include <exception>
 #include <utility>
 
 namespace bg2e_composer::workspaces::library {
 namespace {
 namespace fs = std::filesystem;
+
+std::shared_ptr<bg2e::scene::Node> selectedBranch(const std::shared_ptr<AppDelegate>& delegate)
+{
+    const auto selection = delegate ? delegate->selection() : nullptr;
+    if (!selection || selection->selectedNodes().size() != 1 || selection->selectedItems().size() > 1)
+    {
+        return {};
+    }
+    const auto node = selection->selectedNodes().front().lock();
+    const auto stage = delegate->stage();
+    if (!stage || !node || selection->selectedNode() != node.get() || !stage->contains(node.get()))
+    {
+        return {};
+    }
+    return node;
+}
+
+size_t countDescendants(const bg2e::scene::Node& node)
+{
+    size_t count = node.children().size();
+    for (const auto& child : node.children())
+    {
+        count += countDescendants(*child);
+    }
+    return count;
+}
 
 struct ExportDirectory {
     ExportDirectory()
@@ -139,7 +166,7 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
 
     _toolbar.setTitle("Library tools");
     _properties.setTitle("Library Properties");
-    _material.setTitle("Material Modifier");
+    _inspectorWindow.setTitle("Library Inspector");
     _catalogStatus = std::make_shared<bg2e::ui::StatusItem>();
     _operationStatus = std::make_shared<bg2e::ui::StatusItem>();
     _statusBar.addItem(_catalogStatus);
@@ -150,6 +177,7 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
         if (const auto owner = weak.lock())
         {
             bg2e::ui::Group::beginDisabled(owner->_exportPending);
+            owner->_editor.setAddFromSceneEnabled(bool(selectedBranch(owner->_delegate.lock())));
             owner->_editor.drawBrowser(ui);
             bg2e::ui::Group::endDisabled();
         }
@@ -159,16 +187,23 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
         if (const auto owner = weak.lock())
         {
             bg2e::ui::Group::beginDisabled(owner->_exportPending);
+            owner->drawBranchSummary();
             owner->_editor.drawProperties();
             bg2e::ui::Group::endDisabled();
         }
     });
-    _material.setDrawFunction([weak]
+    _inspectorWindow.setDrawFunction([weak]
     {
         if (const auto owner = weak.lock())
         {
             bg2e::ui::Group::beginDisabled(owner->_exportPending);
-            owner->_editor.drawMaterial();
+            owner->_editor.drawInspectorTabs([&]
+            {
+                if (const auto delegate = owner->_delegate.lock())
+                {
+                    owner->_sceneInspector.draw(delegate);
+                }
+            });
             bg2e::ui::Group::endDisabled();
         }
     });
@@ -177,8 +212,8 @@ void LibraryWorkspace::init(bg2e::ui::UserInterface& ui, uint32_t width, uint32_
     _workspace.leftPanelSize().min = 300;
     _workspace.rightPanelSize().min = 330;
     _workspace.bottomPanelSize().relative = 0.30f;
-    _workspace.hideRightPanel();
-    _workspace.setup(width, height, &_toolbar, &_properties, &_material, &_catalog, &_statusBar);
+    _workspace.showRightPanel();
+    _workspace.setup(width, height, &_toolbar, &_properties, &_inspectorWindow, &_catalog, &_statusBar);
 }
 
 void LibraryWorkspace::configureToolbar(bg2e::ui::WorkspaceCollection& workspaces)
@@ -217,8 +252,6 @@ void LibraryWorkspace::draw(uint32_t width, uint32_t height)
         catalogTitle.append(reinterpret_cast<const char*>(path.data()), path.size());
     }
     _catalog.setTitle(catalogTitle + "###Library Catalog");
-    const auto selection = _editor.browser().selection();
-    _workspace.setRightPanelVisible(selection.size() == 1 && selection.front()->type() == bg2e::lib::NodeType::Material);
     _workspace.resize(width, height);
     delegate->setLogicalExtent(width, height);
     _catalogStatus->setText(session ? session->path().filename().string() : "No library open");
@@ -226,7 +259,7 @@ void LibraryWorkspace::draw(uint32_t width, uint32_t height)
     _workspace.draw();
     _editor.drawViewportCapture(_properties.positionX() + _properties.width(),
         _toolbar.positionY() + _toolbar.height(),
-        _workspace.rightPanelVisible() ? _material.positionX() : float(width), _catalog.positionY());
+        _inspectorWindow.positionX(), _catalog.positionY());
     _editor.drawDialogs();
 }
 
@@ -295,6 +328,41 @@ void LibraryWorkspace::openResources()
     }
 }
 
+void LibraryWorkspace::drawBranchSummary()
+{
+    using bg2e::ui::Text;
+    const auto delegate = _delegate.lock();
+    const auto node = selectedBranch(delegate);
+    Text::separator("Selected scene branch");
+    if (!node || !delegate->document()->commands)
+    {
+        Text::text("Click one tree row to export its branch.");
+        return;
+    }
+    // A large subtree only needs recounting after a selection or document change.
+    const auto state = delegate->document()->commands->history().documentState();
+    if (_branch.lock() != node || _branchState != state)
+    {
+        _branch = node;
+        _branchState = state;
+        _branchPath.clear();
+        for (auto* current = node.get(); current; current = current->parent())
+        {
+            const auto name = current->name().empty() ? "(unnamed)" : current->name();
+            _branchPath = _branchPath.empty() ? name : name + " / " + _branchPath;
+            if (current == delegate->document()->root.get())
+            {
+                break;
+            }
+        }
+        _descendants = countDescendants(*node);
+    }
+    Text::text(_branchPath);
+    Text::tooltip(_branchPath);
+    Text::text("Root: " + (node->name().empty() ? std::string("(unnamed)") : node->name()));
+    Text::text("Descendants: " + std::to_string(_descendants));
+}
+
 void LibraryWorkspace::exportSelectedModel()
 {
     exportSelection(false, std::nullopt);
@@ -304,16 +372,14 @@ void LibraryWorkspace::exportSelection(bool prefab, std::optional<bg2e::lib::Nod
 {
     auto delegate = _delegate.lock();
     const auto stage = delegate ? delegate->stage() : nullptr;
-    const auto selection = delegate ? delegate->selection() : nullptr;
-    auto* node = selection ? selection->selectedNode() : nullptr;
+    const auto node = selectedBranch(delegate);
     if (!available() || !libraryOpen() || !stage || !stage->document().root || !stage->document().commands)
     {
         return;
     }
-    if (!node || !stage->contains(node))
+    if (!node)
     {
-        _status = prefab ? "Select a scene branch to export as a prefab." :
-            "Select a drawable in the scene to add it to the library.";
+        _status = "Select exactly one scene node to export.";
         return;
     }
     if (!prefab && node->drawableInstance())
@@ -350,28 +416,37 @@ void LibraryWorkspace::exportSelection(bool prefab, std::optional<bg2e::lib::Nod
                 {
                     if (owner->_state->session() != catalog || catalog->snapshot() != snapshot)
                     {
-                        throw std::runtime_error("The active library changed before export.");
+                        owner->_status = "The active library changed before export.";
+                        return;
                     }
                     const auto activeStage = stage.lock();
                     const auto model = target.lock();
                     if (!activeStage || activeStage->document().generation != generation || !model ||
+                        selectedBranch(owner->_delegate.lock()) != model ||
                         !activeStage->contains(model.get()) || !activeStage->document().commands ||
                         activeStage->document().commands->history().documentState() != state ||
                         (!prefab && (!model->drawable() || !model->drawable()->drawable())))
                     {
-                        throw std::runtime_error("The selected drawable is no longer available.");
+                        owner->_status = "The scene or selected branch changed before export.";
+                        return;
                     }
                     if (prefab)
                     {
                         const auto cache = model->drawableCacheContext();
                         if (!cache || !cache->active())
                         {
-                            throw std::runtime_error("Scene cache is unavailable for prefab export");
+                            owner->_status = "Scene cache is unavailable for prefab export.";
+                            return;
                         }
                         const auto result = bg2e::db::LibraryPrefab::importSubtree(*catalog, parent, *model,
                             cache->engine(), model->name().empty() ? "Prefab" : model->name());
+                        if (result.added.empty() || !result.added.front().get())
+                        {
+                            owner->_status = "The exported prefab is unavailable in the catalog.";
+                            return;
+                        }
                         owner->_editor.browser().setSearch({});
-                        owner->_editor.browser().select(*result.added.at(0).get());
+                        owner->_editor.browser().select(*result.added.front().get());
                         owner->_status = result.warnings.empty() ? "" : result.warnings.front().message;
                         return;
                     }
@@ -381,7 +456,8 @@ void LibraryWorkspace::exportSelection(bool prefab, std::optional<bg2e::lib::Nod
                     const auto file = staging->path / "model.bg2";
                     if (!activeStage->exportModels({model}, file, false))
                     {
-                        throw std::runtime_error("The selected drawable could not be exported.");
+                        owner->_status = "The selected drawable could not be exported.";
+                        return;
                     }
                     owner->_editor.importModels({{file, name}}, staging);
                     owner->_status.clear();

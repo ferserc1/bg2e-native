@@ -20,10 +20,36 @@ missing or invalid. **Load defaults** restores Dark.
 Composer creates a new document and requests a normal open when
 `defaultEditScene` selects a scene in [scene-config.json](../api/scene/Scene.md#startup-scenes).
 If the key is empty or absent, the new document stays open. Configuration
-or load errors leave it available for editing. In a generated SDK project,
-edit `content/scene/scene-config.json` and build `stage_scene` before restarting.
-Player uses `defaultSimulationScene` independently. Starting Simulation in
-Composer always uses a copy of the current document.
+or load errors leave it available for editing. Player uses
+`defaultSimulationScene` independently. Starting Simulation in Composer
+always uses a copy of the open document, including unsaved edits.
+
+### Project scenes in SDK Composer
+
+In the **Scene** workspace of a generated application, choose **Window >
+Project Settings**. These project controls are specific to SDK Composer.
+
+1. Under **New scene**, enter an unused **Scene name** such as `World_02`.
+   Use ASCII letters, digits and underscores. Windows device names are reserved.
+2. Click **Add new scene**. Composer saves `World_02/World_02.json` with
+   an orbit camera, sun and environment before asking to switch documents.
+   Cancelling the switch leaves the new scene on disk.
+3. Use **File > Open Project Scene** to switch between existing scenes.
+   The submenu refreshes whenever you open it. In Project Settings, click
+   **Refresh** to pick up scenes created elsewhere. Only direct subfolders
+   with a matching JSON file appear in the [scene list](../api/scene/Scene.md#project-scenes).
+4. To change what opens on the next launch, select both **Editor scene**
+   and **Player scene** and click **Apply**. You can choose the same scene
+   twice. Creating or opening a scene leaves these choices unchanged.
+
+**Apply** updates `content/scene/scene-config.json` and the current development
+configuration, preserving each file's `searchPath`. Build `stage_scene` in
+other configurations to refresh them. To clear a startup role, edit the
+source JSON manually and build `stage_scene`. If Composer reports mismatched
+directories, check the source `searchPath`, rebuild that target and click **Retry**.
+
+During playback, an application component can [request a scene change](../tutorials/bg2e_player/README.md#switch-scenes-in-the-sdk-player)
+in SDK or packaged Player. Composer simulation returns `NotSupported`.
 
 ### Selection highlight
 
@@ -82,10 +108,35 @@ saved path under **Identity**. The [Click Launcher tutorial](../sdk_quickstart_p
 uses this ID path to launch independent projectiles in an SDK application.
 
 Use **Window > Workspace > Library** to edit a catalog while keeping the current
-scene. Standalone users can switch catalogs with **File > Open Library…**. The catalog is below the
-viewport, common properties are on the left, and the modifier editor appears on
-the right when a material is selected. Its properties follow the same order and
-grouping as the Scene material editor. Check a property to include it in the
+scene. Standalone users can switch catalogs with **File > Open Library…**.
+The catalog sits below the viewport. Library Properties on the left shows
+the selected scene branch above the catalog entry properties.
+
+### Choose a branch in Library
+
+1. Open **Scene** in the right-hand **Library Inspector**. Expand branches
+   with the arrows and click a node name to select it. A viewport pick also
+   reveals the node in the tree. Scene and Library share the selection.
+2. Check the branch path, root name and descendant count on the left.
+   Hover over a long path to see it in full. Below the tree, inspect the
+   node's enabled state, copy its ID and expand its reflected component
+   properties and warnings. Switch to the Scene workspace to edit values,
+   apply fixes, add or remove components, delete nodes or move branches.
+3. Choose **Edit > Add From Scene** in the catalog. This requires exactly
+   one scene node. Selecting several nodes or submeshes disables both model
+   and prefab export. Click one tree row without Shift to restore export.
+4. In SDK Composer choose **As Prefab** to capture the whole branch or
+   **As Model** to export a drawable owner. In standalone Composer the
+   command exports the model directly. Selecting nodes in Library leaves
+   Scene's undo and redo history intact.
+
+### Edit a material modifier
+
+Selecting a single catalog material opens the **Material** tab beside
+**Scene**. Switch between them to inspect the scene without changing the
+catalog selection or discarding a material draft. The Material tab disappears
+when the catalog selection no longer identifies one material.
+Its properties follow the same order and grouping as the Scene material editor. Check a property to include it in the
 modifier applied to a scene material. Confirm changes with the corresponding
 **Apply** button or with **Save** inside the metadata dialog. Enter metadata
 keys and string values as literal text. String values can span multiple lines,
@@ -94,13 +145,12 @@ and Composer adds JSON escapes when saving.
 **Get Material** uses the first selected scene submesh, including the effective
 material of an instance. The Library material editor omits the AO texture and
 its UV, scale, and channel settings, which belong to the mesh. This also applies
-when capturing a material from Scene. In the catalog's **Edit** menu,
-**Add From Scene** in standalone or **Add From Scene > As Model** in the
-SDK exports a selected drawable owner. **Import BG2** accepts multiple files.
-SDK Composer also offers **Import Prefab** for external scene documents and
-**Add From Scene > As Prefab** for a selected branch, including linked
-instances without an owner node. Catalog edits persist separately from
-the open scene.
+when capturing a material from Scene.
+
+The catalog's **Edit > Import BG2** accepts multiple files. SDK Composer
+also offers **Import Prefab** for external scene documents. Prefabs captured
+from the scene can include linked instances without an owner node. Catalog
+edits persist separately from the open scene.
 
 Use **Window > Library Resources** to review missing and unused files,
 recover BG2 entries, or confirm deletion of selected files. Catalog edits take
@@ -160,7 +210,25 @@ Project components opt into reversible changes with
 [`registerEditableComponent`](../api/scene/ComponentEditing.md#register-a-setting).
 Close both hosts before deploying an updated plugin and restart to load it.
 
-Model Properties on the left edits selected drawable submeshes/materials. Scene on the right contains the hierarchy and node inspector. There is no separate Environment Options panel. Select authored camera, light and Environment nodes to edit them. Chain controls edit model joints. Create Node and Create Primitive add children below the selected node or document root; cube, sphere and plane carry editable transforms.
+Model Properties on the left edits selected drawable submeshes/materials. Scene on the right contains the hierarchy and node inspector. There is no separate Environment Options panel. Select authored camera, light and Environment nodes to edit them. Chain controls edit model joints.
+
+**Create Node** and **Create Primitive** use the selected parent at the time
+you invoke the command, or the document root if nothing is selected. Composer
+selects the inserted node and reveals it in the hierarchy. Undo restores the
+previous selection and redo selects the new node again. To make siblings,
+select their parent again before creating each one.
+
+Most new nodes appear in front of the active camera. **Physics Domain** and
+**Player** keep their preset local transforms. **Volume** opens a private
+draft in the Volume workspace. Applying a new volume publishes it under the
+document root. Drag it under the desired parent afterward.
+
+When typing a scale such as `0.15`, the intermediate `0` stays in the input
+field while the preview keeps the last valid transform and orientation.
+Complete the decimal to apply it. If an existing parent has a non-invertible
+world transform, Composer reports the problem and skips viewport placement.
+Correct the parent transform or select another parent and retry.
+See [draw queue handling](../api/draw/RendererDeferred.md#invalid-transforms-during-editing).
 
 Choose **Add Component** and start typing to filter the list. Use the arrow
 keys and Enter or select a row and click **Add**. The editor allows incompatible

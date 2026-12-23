@@ -40,50 +40,17 @@ namespace bg2e_composer::workspaces::scene {
 
 void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegate)
 {
+    _inspector.draw(delegate, [this, &delegate](auto* target)
+    {
+        drawNodeEditor(delegate, target);
+    });
+}
+
+void SceneWorkspace::drawNodeEditor(const std::shared_ptr<AppDelegate>& delegate, bg2e::scene::Node* target)
+{
     using namespace bg2e;
-    auto document = delegate->document();
-    if (!document || !document->root || !delegate->selection())
-    {
-        return;
-    }
+    const auto* document = delegate->document();
     const auto weak = _delegate;
-    _sceneTree.setRootNode(document->root.get());
-    _sceneTree.setSelectionManager(delegate->selection().get());
-    _sceneTree.onSelect([weak](auto node, bool additive)
-    {
-        if (auto owner = weak.lock())
-        {
-            owner->selectTreeNode(node->shared_from_this(), additive);
-        }
-    });
-    _sceneTree.onReparent([weak](auto node, auto parent)
-    {
-        if (auto owner = weak.lock())
-        {
-            owner->reparentNode(node->shared_from_this(), parent->shared_from_this());
-        }
-    });
-    const float treeHeight = ui::Layout::getContentRegionAvailHeight() * 0.5f;
-    ui::Layout::beginChild("scene_tree", 0.0f, treeHeight);
-    const auto reveal = delegate->takeTreeReveal();
-    _sceneTree.draw(reveal.get());
-    ui::Layout::endChild();
-    auto target = delegate->selection()->selectedNode();
-    // Give each inspector its own scroll position, starting at the node name.
-    const bool single = target && delegate->selection()->selectedNodes().size() == 1;
-    ui::Layout::beginChild(single ? "node_editor##" + target->identifier() : "node_editor");
-    if (delegate->selection()->selectedNodes().size() > 1)
-    {
-        ui::Text::text("<multiple_selection>");
-        ui::Layout::endChild();
-        return;
-    }
-    if (!target)
-    {
-        ui::Text::text("No selection");
-        ui::Layout::endChild();
-        return;
-    }
     const auto node = std::weak_ptr<bg2e::scene::Node>(target->shared_from_this());
     if (!_nameEdit || _nameEditNode.lock().get() != target || _nameEditGeneration != document->generation)
     {
@@ -146,10 +113,10 @@ void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegat
     {
         delegate->setNodeEnabled(target->shared_from_this(), enabled);
     }
-    _componentInspector.setNode(target);
+    _inspector.components.setNode(target);
     if (delegate->stage()->contains(target))
     {
-        _componentInspector.setValidationRoot(document->root);
+        _inspector.components.setValidationRoot(document->root);
         auto* scene = target->scene();
         if (scene && target->camera())
         {
@@ -195,35 +162,34 @@ void SceneWorkspace::drawSceneEditor(const std::shared_ptr<AppDelegate>& delegat
     }
     else
     {
-        _componentInspector.setValidationRoot({});
+        _inspector.components.setValidationRoot({});
     }
-    _componentInspector.onAddRequested([weak, node](const std::string& typeName)
+    _inspector.components.onAddRequested([weak, node](const std::string& typeName)
     {
         if (auto owner = weak.lock())
         {
             owner->addSceneComponent(node, typeName);
         }
     });
-    _componentInspector.onRemoveRequested([weak, node](auto component)
+    _inspector.components.onRemoveRequested([weak, node](auto component)
     {
         if (auto owner = weak.lock())
         {
             owner->editComponent(node, component, {});
         }
     });
-    _componentInspector.onIssueFixRequested([weak, node](auto command)
+    _inspector.components.onIssueFixRequested([weak, node](auto command)
     {
         if (auto owner = weak.lock())
         {
             owner->fixSceneComponent(node, std::move(command));
         }
     });
-    _componentInspector.onDrawComponent({});
+    _inspector.components.onDrawComponent({});
     _componentInspectorDrawn = true;
-    _componentInspector.draw();
+    _inspector.components.draw();
     drawTextEditors(delegate, *target);
     _projectTools.draw(delegate, *target);
-    ui::Layout::endChild();
 }
 
 

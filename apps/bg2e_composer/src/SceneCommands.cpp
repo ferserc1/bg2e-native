@@ -237,6 +237,40 @@ void AppDelegate::selectPickedItem(bg2e::manipulation::SelectionItem item, bool 
 
 void AppDelegate::selectTreeNode(std::weak_ptr<bg2e::scene::Node> node, bool additive)
 {
+    if (_libraryWorkspaceActive)
+    {
+        // Tree clicks originate in the UI. Apply them at the renderer boundary
+        // without recording selection history, just like Library viewport picks.
+        enqueueRendererUpdate(rendererGeneration(), [weak = weak_from_this(), node, additive](auto&)
+        {
+            const auto owner = weak.lock();
+            const auto target = node.lock();
+            if (!owner || !owner->_libraryWorkspaceActive || !owner->_selection || !target ||
+                !owner->_stage || !owner->_stage->contains(target.get()))
+            {
+                return;
+            }
+            // Match SceneTree's submesh-zero highlight. Shift on an already
+            // selected row removes the entire node, including any viewport picks.
+            const auto* drawable = target->drawableRender();
+            if (drawable && drawable->geometry() && drawable->submeshesCount() &&
+                target->getComponent<bg2e::manipulation::SelectableComponent>() &&
+                !(additive && owner->_selection->isSelected(target.get())))
+            {
+                owner->selectNode(target, 0, additive);
+                return;
+            }
+            command::scene::SetSelection action(owner->_stage, owner->_selection, node, additive);
+            const auto result = action.execute();
+            if (!result.accepted())
+            {
+                owner->_status = result.message;
+            }
+            owner->requestSceneFrame();
+        });
+        requestSceneFrame();
+        return;
+    }
     submitSceneCommand(std::make_unique<command::scene::SetSelection>(_stage, _selection, std::move(node), additive));
 }
 

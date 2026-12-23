@@ -47,6 +47,17 @@ call `drawDialogs()` once per frame outside them. `hasOpenDialog()` reports
 whether an editor dialog is active. Property and material changes persist
 when confirmed.
 
+For a shared right panel, call `drawInspectorTabs(drawScene)` in place of
+`drawMaterial()`. The callback draws the **Scene** tab. Selecting a single
+catalog material opens **Material**. Users can return to **Scene** while
+that same material stays selected. The host owns the scene widgets and
+their read-only settings.
+
+Call `setAddFromSceneEnabled(false)` before `drawBrowser(ui)` to disable
+the standalone action or SDK submenu. The default is enabled. Composer
+requires one selected document node and at most one selected submesh.
+It checks again at export.
+
 Use `onAddFromScene` to connect scene export. Pass the exported BG2 files to
 `importModels`. Its optional shared `stagingOwner` keeps temporary exports
 alive through collision review. `openResources()` opens resource review for

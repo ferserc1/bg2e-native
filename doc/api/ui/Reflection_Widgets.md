@@ -20,6 +20,7 @@ public:
         scene::Component*, const std::string& propertyName,
         const std::filesystem::path& previousPath,
         const std::filesystem::path& selectedPath)>;
+    void setReadOnly(bool readOnly);
     void setNode(scene::Node* node);
     scene::Node* node() const;
     void draw();
@@ -90,6 +91,16 @@ without unsafe casts. The normal depth limit and read-only behavior also apply.
 `drawActions()` renders one button per `ActionInfo` and invokes it on click.
 
 ## `ComponentInspector`
+
+### Read-only inspection
+
+Call `setReadOnly(true)` to keep **Copy ID**, collapsible sections, nested
+objects, reflected values and issue descriptions available. The inspector
+reads values through getters and skips custom drawers, actions, setters,
+issue fixes and component add/remove controls. Components without metadata
+show their type name. Entering this mode cancels an active interaction and
+closes the picker. Use a separate inspector for a simultaneous editing view.
+The default is `false`.
 
 ### Inspecting node identity
 

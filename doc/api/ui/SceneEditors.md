@@ -18,6 +18,7 @@ the same shape — *set component → `draw()` per frame → `onChanged(cb)` →
 ```cpp
 class BG2E_API SceneTree {
 public:
+    void setReadOnly(bool readOnly);
     void setRootNode(scene::Node* root);        scene::Node* rootNode() const;
     void setSelectionManager(manipulation::SelectionManager*);
     manipulation::SelectionManager* selectionManager() const;
@@ -25,21 +26,24 @@ public:
 };
 ```
 
-Draws the children of `rootNode()` recursively as tree nodes (named by
-`Node::name()`, `(unnamed)` when empty). It is **stateless**: expansion state
-lives in ImGui, selection lives in the `SelectionManager`.
+Draws `rootNode()` and its descendants recursively, using `Node::name()`
+or `(unnamed)`. Expansion state lives in ImGui and selection lives in the
+`SelectionManager`. Call `setReadOnly(true)` to disable hierarchy drag
+sources and drop targets. The arrows still expand or collapse branches
+without selecting them. Row clicks still use the manager or `onSelect`.
+The default is `false`.
 
 | Manager | Behavior |
 |---------|----------|
-| `nullptr` (or never set) | Read-only hierarchy preview: no highlight, clicks do nothing. |
+| `nullptr` (or never set) | No selection or highlight. Set read-only mode separately to prevent reparenting. |
 | set | Row highlight follows `SelectionManager::isSelected(node)`; click replaces the selection (`deselect()` + `addToSelectedItems(node)`). |
-| set + `multiSelection()` + Ctrl held | Click **toggles** the node in the selection. |
+| set + `multiSelection()` + Shift held | Click **toggles** the node in the selection. |
 
 Notes:
 
 - Selection made elsewhere (3D pick) appears in the tree automatically — the
   widget queries the manager each row, every frame.
-- The root node itself is not shown (its children are the top-level rows).
+- Pass a node to `draw(node)` to open its ancestors and scroll its row into view.
 - Pair it with a `SelectionManager` shared by the 3D view, the status bar and
   the property panels so all stay in sync (that is the intended "single source
   of truth" design).

@@ -56,6 +56,10 @@ void AppDelegate::setLibraryWorkspaceActive(bool active)
             _sceneTransformManipulation = _selection->transformManipulationEnabled();
         }
         _selection->setTransformManipulationEnabled(!active && _sceneTransformManipulation);
+        if (auto* node = _selection->selectedNode())
+        {
+            _pendingTreeReveal = node->weak_from_this();
+        }
     }
     if (auto* controller = _stage ? _stage->orbitCamera() : nullptr)
     {

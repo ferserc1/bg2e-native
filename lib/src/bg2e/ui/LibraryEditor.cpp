@@ -251,6 +251,8 @@ struct LibraryEditor::Impl {
     std::optional<db::LibraryRemovalReview> pendingRemoval;
     std::optional<lib::NodeHandle> importParent;
     std::shared_ptr<void> stagingOwner;
+    bool addFromSceneEnabled = true;
+    lib::NodeHandle tabMaterial;
     std::function<void()> addFromScene;
     std::function<void(std::optional<lib::NodeHandle>)> addPrefabFromScene;
     std::string status;
@@ -625,6 +627,7 @@ void LibraryEditor::setSession(std::shared_ptr<db::LibraryEditSession> session)
         _impl->confirmation.close();
         _impl->clearConfirmation();
         _impl->material.setTarget({}, {});
+        _impl->tabMaterial = {};
         _impl->propertyTarget = {};
         _impl->propertyDraft = {};
         _impl->automaticPropertyId = false;
@@ -668,6 +671,11 @@ void LibraryEditor::onAddFromScene(std::function<void()> callback)
 void LibraryEditor::onAddPrefabFromScene(std::function<void(std::optional<lib::NodeHandle>)> callback)
 {
     _impl->addPrefabFromScene = std::move(callback);
+}
+
+void LibraryEditor::setAddFromSceneEnabled(bool enabled)
+{
+    _impl->addFromSceneEnabled = enabled;
 }
 
 void LibraryEditor::setCaptureContext(CaptureContext context)
@@ -781,7 +789,7 @@ void LibraryEditor::drawBrowser(UserInterface& ui)
                             db::LibraryResolver::forDocument(file), file.stem().string()));
                     }
                 }
-                if (ImGui::BeginMenu("Add From Scene"))
+                if (ImGui::BeginMenu("Add From Scene", _impl->addFromSceneEnabled))
                 {
                     const bool model = ImGui::MenuItem("As Model", nullptr, false, bool(_impl->addFromScene));
                     const bool prefab = ImGui::MenuItem("As Prefab", nullptr, false, bool(_impl->addPrefabFromScene));
@@ -798,7 +806,7 @@ void LibraryEditor::drawBrowser(UserInterface& ui)
             }
             else if (_impl->addFromScene)
             {
-                if (ImGui::MenuItem("Add From Scene"))
+                if (ImGui::MenuItem("Add From Scene", nullptr, false, _impl->addFromSceneEnabled))
                 {
                     const auto callback = _impl->addFromScene;
                     callback();
@@ -1066,6 +1074,37 @@ void LibraryEditor::drawMaterial()
     ImGui::BeginDisabled(_impl->resources.isOpen());
     _impl->material.draw();
     ImGui::EndDisabled();
+}
+
+void LibraryEditor::drawInspectorTabs(const std::function<void()>& drawScene)
+{
+    const auto selected = _impl->browser.selection();
+    const auto* material = selected.size() == 1 && _impl->session
+        ? dynamic_cast<const lib::MaterialNode*>(selected.front()) : nullptr;
+    const bool changed = material != _impl->tabMaterial.get();
+    ImGui::PushID(this);
+    if (ImGui::BeginTabBar("##library-inspector"))
+    {
+        if (ImGui::BeginTabItem("Scene", nullptr, material ? 0 : ImGuiTabItemFlags_SetSelected))
+        {
+            if (drawScene)
+            {
+                drawScene();
+            }
+            ImGui::EndTabItem();
+        }
+        if (material && ImGui::BeginTabItem("Material", nullptr, changed ? ImGuiTabItemFlags_SetSelected : 0))
+        {
+            drawMaterial();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+        if (changed)
+        {
+            _impl->tabMaterial = material ? _impl->session->handle(*material) : lib::NodeHandle{};
+        }
+    }
+    ImGui::PopID();
 }
 
 bool LibraryEditor::captureInProgress() const

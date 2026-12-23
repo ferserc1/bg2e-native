@@ -66,8 +66,9 @@ component field. Save and test both hosts.
 [CLAUDE.md](CLAUDE.md) imports the same instructions. Both files are yours
 to customize. Update adds missing files and leaves existing ones untouched.
 
-Browse the [local engine documentation](sdk/doc/index.md) and the component
-skill in `.agents/skills/bg2e-sdk-component/` or `.claude/skills/bg2e-sdk-component/`.
+For tutorials and API references, open `doc/index.md` in the engine checkout
+matching this project's SDK. Coding agents can use the [local reference](sdk/doc/index.md)
+and the component skill in `.agents/skills/bg2e-sdk-component/` or `.claude/skills/bg2e-sdk-component/`.
 Update replaces those two skill directories and `sdk/doc/`. Store your
 own skills alongside them and project documentation outside `sdk/`.
 

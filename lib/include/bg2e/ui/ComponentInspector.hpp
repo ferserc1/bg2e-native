@@ -53,6 +53,9 @@ class BG2E_API ComponentInspector {
         const std::filesystem::path& previousPath,
         const std::filesystem::path& selectedPath)>;
 
+    // Read reflected values without invoking custom editors, actions or setters.
+    // Entering read-only mode cancels an outstanding interaction.
+    void setReadOnly(bool readOnly);
     void setNode(scene::Node* node);
     scene::Node* node() const
     {
@@ -127,6 +130,7 @@ class BG2E_API ComponentInspector {
     scene::Node* _node = nullptr;
     std::weak_ptr<scene::Node> _validationRoot;
     uint32_t _selectedComponentIndex = 0;
+    bool _readOnly = false;
     uint64_t _registryRevision = 0;
     std::function<void()> _onChanged;
     ResourceChangedCallback _onResourceChanged;

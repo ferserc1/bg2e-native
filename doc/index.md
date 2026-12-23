@@ -11,6 +11,7 @@ Draw is the production scene renderer over Vulkan or Metal. Start with the
   1. [Build Workshop](sdk_quickstart_part_1.md). Create the project, write a light trigger and animate a sign with Axis Rotate.
   2. [Launch and remove a ball](sdk_quickstart_part_2.md). Add two trigger components to the shared plugin.
   3. [Share models and prefabs](sdk_quickstart_part_3.md). Compare SDK and standalone behavior and [fire projectiles from the camera](sdk_quickstart_part_3.md#6-fire-a-library-sphere-on-each-click).
+  4. [Walk between scenes](sdk_quickstart_part_4.md). Choose startup scenes, write a trigger component and reuse a labeled tile prefab for the return trip.
 - [Build and customize bg2e_player](tutorials/bg2e_player/README.md) to play a Composer scene directly.
 - [CPU physics](api/physics/index.md), [simulation architecture](architecture/physics.md) and [Composer walkthrough](apps/composer/simulation.md)
 

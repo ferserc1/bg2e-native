@@ -65,11 +65,91 @@ void drawNodeIdentifier(const scene::Node& node)
     ImGui::PopID();
 }
 
-void issueText(const std::string& message)
+void wrappedText(const std::string& message)
 {
     ImGui::PushTextWrapPos(0.0f);
     Text::text(message);
     ImGui::PopTextWrapPos();
+}
+
+// Inspect nested values through const accessors only. Scalar widgets get
+// independent copies, so even a custom setter cannot reach the live component.
+void drawReadOnlyProperties(const void* instance, const reflection::TypeInfo& info, uint32_t depth = 0)
+{
+    using reflection::PropertyType;
+    const auto& registry = reflection::TypeRegistry::get();
+    Group::pushId(info.typeName);
+    for (const auto& property : info.properties)
+    {
+        Group::pushId(property.name);
+        const auto& label = property.metadata.displayName.empty() ? property.name : property.metadata.displayName;
+        if (property.type != PropertyType::Object && property.type != PropertyType::PolymorphicObject)
+        {
+            if (property.getter)
+            {
+                auto value = property.getter(instance);
+                if (const auto* text = std::any_cast<std::string>(&value))
+                {
+                    wrappedText(label + ": " + *text);
+                }
+                else if (const auto* path = std::any_cast<std::filesystem::path>(&value))
+                {
+                    const auto utf8 = path->u8string();
+                    wrappedText(label + ": " + std::string(utf8.begin(), utf8.end()));
+                }
+                else
+                {
+                    ReflectionWidget::editValue(value, property, false);
+                }
+            }
+        }
+        else if (Group::beginTree(label))
+        {
+            if (depth >= reflection::maxObjectDepth)
+            {
+                Text::text("Maximum inspection depth reached");
+            }
+            else if (property.type == PropertyType::Object)
+            {
+                const auto* child = property.objectGetter ? property.objectGetter(instance) : nullptr;
+                const auto* type = registry.type(property.objectTypeName);
+                if (child && type)
+                {
+                    drawReadOnlyProperties(child, *type, depth + 1);
+                }
+                else
+                {
+                    Text::text("Object unavailable");
+                }
+            }
+            else
+            {
+                const auto* child = property.polymorphicObjectGetter ? property.polymorphicObjectGetter(instance) : nullptr;
+                const auto& base = property.polymorphicBaseTypeName;
+                const auto key = child && property.polymorphicTypeKey ? property.polymorphicTypeKey(instance) : std::string{};
+                const auto* subtype = registry.subtype(base, key);
+                const std::string typeLabel = subtype ? subtype->displayName : (child ? "Unknown" : "None");
+                Text::text("Type: " + typeLabel);
+                if (child && subtype)
+                {
+                    const auto* baseInfo = registry.type(base);
+                    if (baseInfo && base != subtype->typeName)
+                    {
+                        drawReadOnlyProperties(child, *baseInfo, depth + 1);
+                    }
+                    const auto* derived = registry.subtypeObject(base, key, child);
+                    const auto* type = registry.type(subtype->typeName);
+                    if (derived && type)
+                    {
+                        drawReadOnlyProperties(derived, *type, depth + 1);
+                    }
+                }
+            }
+            Group::endTree();
+        }
+        Group::popId();
+    }
+    Group::popId();
 }
 
 struct ResourceSnapshot {
@@ -173,9 +253,11 @@ ComponentInspector& ComponentInspector::operator=(const ComponentInspector& othe
         cancelInteraction();
         if (_editSession && _editSession->active())
         {
-            throw std::logic_error("Settle the component interaction before assigning the inspector");
+            *_issueFixFeedback = "Settle the component interaction before assigning the inspector";
+            return *this;
         }
         _addComponentDialog.close();
+        _readOnly = other._readOnly;
         _node = other._node;
         _validationRoot = other._validationRoot;
         _selectedComponentIndex = 0;
@@ -192,6 +274,16 @@ ComponentInspector& ComponentInspector::operator=(const ComponentInspector& othe
     return *this;
 }
 
+
+void ComponentInspector::setReadOnly(bool readOnly)
+{
+    if (readOnly && !_readOnly)
+    {
+        cancelInteraction();
+        _addComponentDialog.close();
+    }
+    _readOnly = readOnly;
+}
 
 void ComponentInspector::setNode(scene::Node* node)
 {
@@ -401,7 +493,7 @@ void ComponentInspector::draw()
     Text::text(_node->name());
     drawNodeIdentifier(*_node);
 
-    const auto typeToAdd = drawComponentPicker();
+    const auto typeToAdd = _readOnly ? std::string{} : drawComponentPicker();
     if (!typeToAdd.empty())
     {
         cancelInteraction();
@@ -438,6 +530,10 @@ void ComponentInspector::draw()
         const auto* typeInfo = reflection::TypeRegistry::get().type(comp->typeName());
         if (!typeInfo)
         {
+            if (_readOnly)
+            {
+                Text::text(comp->typeName() + " (no reflected properties)");
+            }
             continue;
         }
         Group::pushId(id++);
@@ -470,16 +566,17 @@ void ComponentInspector::draw()
 
         // allowOverlap: the Remove button is drawn on top of the header row
         // (sameLine), so the header must not steal its mouse clicks.
-        if (Group::collapsingHeader(headerTitle, true, true))
+        if (Group::collapsingHeader(headerTitle, true, !_readOnly))
         {
-            // Right-aligned remove button on the header row
-            auto removeWidth = static_cast<int32_t>(
-                Layout::calcButtonWidth("Remove") + Layout::getItemHorizontalSpacing());
-            Layout::sameLine(-removeWidth);
-            if (Button::button("Remove"))
+            if (!_readOnly)
             {
-                // Defer the removal until the iteration is finished
-                pendingRemove = comp;
+                const auto removeWidth = static_cast<int32_t>(
+                    Layout::calcButtonWidth("Remove") + Layout::getItemHorizontalSpacing());
+                Layout::sameLine(-removeWidth);
+                if (Button::button("Remove"))
+                {
+                    pendingRemove = comp;
+                }
             }
 
             int issueId = 0;
@@ -493,11 +590,16 @@ void ComponentInspector::draw()
                 const auto& issue = entry.issue;
                 const bool error = issue.severity == scene::ComponentIssueSeverity::Error;
                 ImGui::PushStyleColor(ImGuiCol_Text, error ? ImVec4(1.0f, 0.35f, 0.3f, 1.0f) : ImVec4(1.0f, 0.8f, 0.25f, 1.0f));
-                issueText(std::string(error ? "Error: " : "Warning: ") + issue.message);
+                wrappedText(std::string(error ? "Error: " : "Warning: ") + issue.message);
                 ImGui::PopStyleColor();
                 if (!issue.help.empty())
                 {
-                    issueText(issue.help);
+                    wrappedText(issue.help);
+                }
+                if (_readOnly)
+                {
+                    Group::popId();
+                    continue;
                 }
                 int fixId = 0;
                 for (const auto& fix : issue.fixes)
@@ -513,7 +615,7 @@ void ComponentInspector::draw()
                 Group::popId();
             }
 
-            if (_onDrawComponent)
+            if (!_readOnly && _onDrawComponent)
             {
                 _onDrawComponent(comp);
                 Group::popId();
@@ -532,6 +634,13 @@ void ComponentInspector::draw()
                     continue;
                 }
                 instance = dynamic_cast<void*>(comp.get());
+            }
+
+            if (_readOnly)
+            {
+                drawReadOnlyProperties(instance, *typeInfo);
+                Group::popId();
+                continue;
             }
 
             if (_editSession)

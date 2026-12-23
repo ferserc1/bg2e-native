@@ -29,6 +29,19 @@ configuration-specific output. Preserve shader/asset relative paths and macOS
 bundled Vulkan libraries, ICD and layer resources. Code signing is disabled by
 the project, so a build is not a signed distribution.
 
+### Script build caches
+
+SDK exports, engine packaging and standalone library updates reuse
+`build-scripts/Debug` and `build-scripts/Release` in the engine checkout.
+Both use `build-scripts/shaders`. Independent shader stages can compile in
+parallel within one build. Dependency files track includes across draw and
+bake. Run only one build script at a time per checkout.
+
+Pass `--clean-build` or `-CleanBuild` to rebuild the selected configurations
+and shared shader cache. IDE build trees are separate. Windows scripts use
+a temporary `subst` drive for shorter paths. See [packaging](../../scripts/PACKAGING.md)
+for cache invalidation and drive recovery.
+
 ## Geometry builder dependency
 
 The engine privately links a vendored serial Manifold 3.5.5 static target.
@@ -105,11 +118,24 @@ a public function or changing incompatible behavior yields 5.0.0.
 - **engine** covers the library, compiled dependencies and shaders. Any change
   to released code requires a fresh number. Documentation, example and host
   changes alone do not. Engine 4.0.0 replaces the 3.0.0 version API and layout.
-- **sdk** covers project creation, maintenance and packaging. The 1.0.0
-  validation baseline remains unpublished pending native workflow acceptance.
-- **plugins** covers the engine plugin API. The 1.1.0 validation baseline
-  includes editable component registration and retains bootstrap contract 1.
-  Application and plugin authors maintain their own product versions.
+- **sdk** covers project creation, maintenance and packaging.
+- **plugins** covers the engine plugin API. Application and plugin authors
+  maintain their own product versions.
+
+### Changes from v4.0.0 through v4.3.0
+
+| Engine | SDK | Plugin API | Changes |
+|---|---|---|---|
+| 4.0.0 | 1.0.0 | 1.1.0 | Starting versions for the application SDK and editable plugin components. |
+| 4.1.0–4.1.1 | 1.1.0 | 1.2.0 | [Shared catalogs and prefabs](../api/db/Library.md), [plugin file dependency declarations](../api/plugin/ComponentRegistrar.md#components-without-file-references) and [recovery from invalid transforms](../api/draw/RendererDeferred.md#invalid-transforms-during-editing). |
+| 4.2.0–4.2.2 | 1.1.0–1.1.1 | 1.2.0 | [Physics frequency and continuous collision detection](../apps/composer/simulation.md), camera gizmo correction, [script build caches](#script-build-caches) and [node selection after creation](../apps/draw_composer.md#scene-editing). |
+| 4.3.0 | 1.2.0 | 1.2.0 | [Project settings in Composer](../apps/draw_composer.md#project-scenes-in-sdk-composer) and [scene switching in Player](../api/scene/Scene.md#project-scenes). |
+
+For an older application, follow the [shared library migration](../../scripts/APPLICATION_SDK.md#shared-library-migration)
+and merge changes into any hosts retained during Update. Check the three
+versions in the project's `sdk/version.json` against the engine checkout.
+Use the release checklist below to verify native builds and packages for
+each target platform.
 
 ### Release checklist
 

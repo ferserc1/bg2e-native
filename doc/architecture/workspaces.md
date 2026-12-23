@@ -96,9 +96,13 @@ scene changes triggered by model insertion or material application use Scene
 history. Confirmed catalog file edits publish independently of Scene history.
 
 Switching between Scene and Library settles active interactions and preserves
-the Scene undo and redo stacks. Library can pick a scene submesh in the shared
-viewport for material capture. Those picks stay outside history and viewport
-transform editing is disabled in Library.
+the Scene undo and redo stacks. Each workspace owns a separate
+`common::SceneInspectorPanel` with its own UI state. They share the document
+and selection manager. Scene supplies the node editor. Library uses the
+read-only tree and component inspector, and keeps viewport transforms disabled.
+Library tree clicks and viewport picks apply selection outside history.
+The catalog selection remains independent. Model and prefab export recheck
+the unique selected node, document state and catalog at the renderer boundary.
 
 ## Coordinate transitions at the application boundary
 

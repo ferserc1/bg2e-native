@@ -3,10 +3,11 @@
 For an independent project, follow [Create](../../../scripts/APPLICATION_SDK.md)
 and build `bg2e_player` using the [native presets](../../../scripts/templates/application/README.md).
 Launch the product named in `application.json` from
-`bin/<os>_<architecture>_<configuration>/`. Run the `stage_scene` target after
-changing startup configuration. A saved scene edit needs only a restart.
-Run packaging from the application root to collect the simulation scene,
-module and runtime into `dist/`.
+`bin/<os>_<architecture>_<configuration>/`. Choose the startup scenes in
+[Composer's Project Settings](../../apps/draw_composer.md#project-scenes-in-sdk-composer).
+Run `stage_scene` after manual configuration edits. Reload a saved scene
+or restart Player to see content changes. Packaging from the application
+root collects the scene tree, shared library, module and runtime into `dist/`.
 
 By the end of this tutorial you will have a maximized desktop window that opens
 a saved scene, starts its simulation immediately and lets you pause and resume
@@ -115,15 +116,16 @@ to step 4.
 2. Choose **Create Node > Physics Domain**. Name the node **Room**. A domain
    defines a physics world for its descendants. Leave its transform at the
    identity and its gravity at (0, −9.8, 0). Y points up.
-3. Select Room. Choose **Create Node > Volume**. Use the initial cube to
+3. Choose **Create Node > Volume**. Use the initial cube to
    make a floor 10 units wide, 1 unit tall and 10 units deep. Use **Center
    All**, select **Drawable + Collider** and **Triangle mesh (static)**,
    then **Apply**. The drawable provides the visible surface. The collider
    provides the shape that other objects can touch.
-4. In the Scene tree check that the floor is under Room. Drag it there if
-   necessary. Set its position to (0, −0.5, 0). Its top now lies at Y = 0.
-5. Make a second volume under Room. Use a centered unit cube, **Drawable +
-   Collider** and **Convex hull**. Apply it, set its position to (0, 3, 0)
+4. Composer publishes new volumes under the document root. Drag the floor
+   onto Room. Set its position to (0, −0.5, 0). Its top now lies at Y = 0.
+5. Make a second volume. Use a centered unit cube, **Drawable +
+   Collider** and **Convex hull**. Apply it, drag the cube onto Room,
+   set its position to (0, 3, 0)
    and add a **Rigid Body** component in **Dynamic** mode. A moving body
    needs a supported moving shape. The static triangle mesh used for the
    floor would fail here.
@@ -254,11 +256,15 @@ preferences and the shortcut dispatcher. Use the same ID as your bundle.
 The application object lives until `run` finishes. The default engine
 configuration chooses Metal on macOS and Vulkan on Windows and Linux.
 
-The outer exception handlers distinguish two cases. Cancelling the folder
-picker returns success without starting playback. A startup or simulation
-exception unwinds the loop, reports its message on standard error and in an
-error box, and returns a failure code. Keeping this boundary in main also
-covers errors raised after the first frame.
+This one-argument constructor selects `ApplicationMode::Standalone`.
+The generated SDK project supplies `APPLICATION_ID` and selects `SdkPlayer`
+for development or `PackagedPlayer` for distribution. Both open a read-only
+catalog and support switching project scenes during playback. Keep the
+generated mode selection and package verification when customizing those hosts.
+
+The loader handles cancellation and recoverable scene errors inside the loop.
+If an exception reaches `main`, the outer handler reports it on standard
+error and in a message box, then returns a failure code.
 
 ## 7. Connect rendering, simulation and input
 
@@ -342,8 +348,8 @@ drawing and shutdown. Its constructor takes exclusive ownership of a
 each update, including when nobody is touching the keyboard.
 
 Override `initScene()` and call the inherited initialization first. The
-engine has assigned `_engine` and initialized the window UI. Schedule
-`MainLoop::runExclusiveOperation` with an opening message, a step callback
+engine has assigned `_engine` and initialized the window UI. Call
+`beginLoad({})` to schedule `MainLoop::runExclusiveOperation` with an opening message, a step callback
 and a completion handler. The main loop presents a loader frame before
 executing the first step. It continues processing window events and pauses
 scene rendering while the operation owns the UI.
@@ -352,7 +358,11 @@ The step captures a shared `SceneLoad` object that survives between frames.
 On its first step it obtains the configured folder once.
 
 ```cpp
-load->folder = bg2e::scene::Scene::defaultSimulationScenePath();
+const auto folder = bg2e::scene::Scene::defaultSimulationScenePath();
+if (!folder.empty())
+{
+    load->documentPath = bg2e::db::resolveSceneLoadPath(folder);
+}
 ```
 
 Composer uses `Scene::defaultEditScenePath()` to open its startup document.
@@ -360,26 +370,28 @@ Composer uses `Scene::defaultEditScenePath()` to open its startup document.
 roles name different scenes. To compare playback against the editor, set
 both roles to the same folder and save your changes before restarting Player.
 
-When that path is empty, the first step calls `FileDialog().pickFolder()`.
-An empty selection throws the application's `SceneSelectionCancelled`
-marker. The completion callback rethrows it after the loop removes the
-loader, and main returns zero.
+If `documentPath` is empty, the loader calls `FileDialog().pickFolder()`.
+It resolves the selected folder to a JSON file. On cancellation it calls
+`MainLoop::current()->exit()` and returns `OperationStep::PollGpu` so the
+loop can shut down cleanly.
 
 ## 9. Load in stages and preserve the camera
 
 A synchronous call to `db::loadScene(file, engine)` would keep the main
 thread busy until all resources were ready. To let the progress bar repaint,
-follow the same stages explicitly in `SceneLoad::advance`.
+split the work between `SceneLoad::read` and `SceneLoad::advance`.
 
-1. Resolve the file using [resolveSceneLoadPath](../../../lib/include/bg2e/db/scene_path.hpp).
-   Start `std::async(std::launch::async, ...)` with a copy of the file path.
+1. Once [resolveSceneLoadPath](../../../lib/include/bg2e/db/scene_path.hpp)
+   supplies the document path, `read` starts `std::async(std::launch::async, ...)` with a copy of it.
    The worker only calls [readSceneDocument](../../../lib/include/bg2e/db/scene.hpp).
    Its future owns the result and joins the worker on shutdown.
 2. Poll the future with a zero timeout. Return control to the main loop
    while waiting. The step returns `OperationStep::Present` so the window
    can redraw between checks.
-3. On the main thread, pass the parsed JSON and the file's parent directory
-   to `Scene::deserialize`. The directory anchors relative resources.
+3. When the future is ready, `read` stores the parsed JSON in `schema`.
+   On the main thread, `advance` calls `Scene::deserialize` with the schema,
+   `documentPath.parent_path()` for relative resources and
+   `bg2e::db::LibraryResolver::forDocument(documentPath)` for linked models.
    `configuredMainCamera()` finds the saved enabled camera or falls back to
    the first enabled camera. It throws if none exists. Also check that the
    camera has a projection for mapping the world onto the screen.
@@ -391,11 +403,13 @@ follow the same stages explicitly in `SceneLoad::advance`.
    This groups cheap work without introducing one frame of delay per node.
    The bar measures completed components. A single upload can take longer
    than the budget, so this fraction cannot predict time remaining.
-6. On a load or camera error, show the diagnostic, release the candidate,
+6. On a startup load or camera error, show the diagnostic, release the candidate,
    clear the path and reset the counter. The next step offers a new folder.
    On success, present the startup message before starting physics.
 
-The step callback then connects physics and drawing.
+The step callback records the document identity with `ProjectSceneHost::setDocument`
+and binds a scene request callback using weak references to the delegate
+and scene. These are host integration details. It then connects physics and drawing.
 
 ```cpp
 _playback->start(load->scene);
@@ -403,7 +417,7 @@ setScene(load->scene->rootNode()->shared_from_this());
 ```
 
 The first call keeps the full scene alive, initializes the physics domains
-and activates the selected player. A physics setup failure reaches main.
+and activates the selected player.
 The second call queues the existing root for the renderer. Sharing the
 existing node preserves ownership and its connection to the runtime camera.
 
@@ -420,6 +434,44 @@ stores `mainCamera` and `mainPlayer` by node ID. If the file omits
 An explicit null means start without a player. A first-person player can
 supply an eye camera. Without a usable player camera the configured view
 remains available.
+
+### Switch scenes in the SDK Player
+
+Create a second project scene called `Workshop_02` in SDK Composer.
+Keep the original scene as **Player scene**. In a component on that scene,
+handle a one-time event such as entering a doorway on the main thread.
+Use a folder name from `bg2e::scene::Scene::projectScenes()`. For example,
+this helper returns the request status to the event handler.
+
+```cpp
+bg2e::scene::SceneOpenResult enterWorkshop(bg2e::scene::Scene& current)
+{
+    return current.openProjectScene("Workshop_02");
+}
+```
+
+Check the [request result](../../api/scene/Scene.md#project-scenes).
+`Accepted` means the request is queued. A second request while it is
+pending returns `Busy`. Avoid repeating the request on every update.
+Requesting the current name reloads it from disk. Standalone Player and
+Composer simulation return `NotSupported`.
+
+1. `requestScene` schedules a safe update between frames. It rechecks the
+   originating scene and target file before calling `beginLoad(file)`.
+2. The loader reads the new document and runs `validateSceneForPlayback`
+   while the old scene is still attached. A read or validation failure
+   leaves the current simulation intact.
+3. After validation, `unloadScene` stops playback, replaces the deferred
+   renderer with its settings preserved, detaches the old graph and releases
+   its GPU resources and drawable cache. Release component-owned references
+   in stop callbacks. Resolve targets again in the new scene.
+4. The loader prepares the new graph as above. If loading fails after
+   detachment, Player tries the previous document once if it differs from
+   the target. That restores saved content and loses runtime changes.
+   Without a successful recovery, Player offers the folder picker.
+
+Verify that `projectSceneName()` returns `Workshop_02` in the new scene.
+Restart Player and check that the original startup scene still opens.
 
 ### Node targets during playback
 
@@ -459,10 +511,11 @@ Try these changes one at a time so you can see which one changed playback.
 
 ### Give the application its own scene
 
-Change defaultSimulationScene in scene-config.json and supply the
-matching Name/Name.json folder. Set defaultEditScene independently to
-open a different document in Composer. In an SDK project edit the file
-under content/scene and build stage_scene before restarting.
+Set `defaultSimulationScene` in `scene-config.json` and supply the
+matching `Name/Name.json` folder. Set `defaultEditScene` independently to
+open a different document in Composer. In SDK Composer, choose both scenes
+in **Window > Project Settings** and click **Apply**. If you edit the file
+under `content/scene` manually, build `stage_scene` before restarting.
 
 ### Choose a fixed window size
 

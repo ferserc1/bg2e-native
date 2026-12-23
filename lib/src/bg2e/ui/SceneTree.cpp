@@ -105,13 +105,17 @@ void SceneTree::drawNode(scene::Node* node, std::span<scene::Node* const> reveal
         }
     }
 
-    if (ImGui::IsItemClicked())
+    // Browsing another branch should not change the pending export root.
+    if (ImGui::IsItemClicked() && (!_readOnly || !ImGui::IsItemToggledOpen()))
     {
         handleClick(node);
     }
 
-    handleDragSource(node);
-    handleDropTarget(node);
+    if (!_readOnly)
+    {
+        handleDragSource(node);
+        handleDropTarget(node);
+    }
 
     if (open)
     {

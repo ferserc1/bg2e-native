@@ -70,7 +70,12 @@ The variables above last for this shell session. Set them again on each machine.
 
 **CLion.** Open the engine root and use its **Terminal**. Run the command for your OS below. The destination's parent directory must exist. Choose a new or empty physical directory outside the engine checkout.
 
-**Terminal.** Run the same command from the engine root. The front ends call CMake in script mode and manage the temporary build and installation. Use the wrappers directly. A normal `cmake --build` of the engine does not create an application project.
+**Terminal.** Run the same command from the engine root. The wrappers call CMake in script mode to build and install the SDK. A normal `cmake --build` of the engine does not create an application project.
+
+Create, Update and Add platform reuse `build-scripts/Debug` and
+`build-scripts/Release` in the engine checkout. Both configurations share
+`build-scripts/shaders`. Run only one build script at a time in that checkout.
+These caches are separate from your IDE build directories.
 
 ```bash
 cd "$engine"
@@ -97,6 +102,7 @@ Use a space between each option and its value. Quote paths containing spaces. Wr
 | `--name NAME` | `-Name NAME` | Required for Create only. Player executable basename, 1–64 characters. Begin with an ASCII letter, then use letters, digits, underscores or hyphens. Reserved names such as `bg2e_player`, `Composer` and `plugins` are rejected. |
 | `--id ID` | `-Id ID` | Required for Create only. Lowercase reverse DNS, at least two labels, up to 240 characters. Each label starts with a letter, contains letters, digits or hyphens, ends with a letter or digit and has at most 63 characters. |
 | `--configuration Debug` or `--configuration Release` | `-Configuration Debug` or `-Configuration Release` | Optional for every operation. Omit for both configurations. The scope of replacement depends on the operation. |
+| `--clean-build` | `-CleanBuild` | Rebuild the selected native configurations and shared shader cache from scratch. Takes no value. |
 | `--vulkan-sdk PATH` | `-VulkanSdk PATH` | Optional override for `VULKAN_SDK` for this invocation. macOS accepts the SDK version directory or its `macOS` child. Configure the application separately. |
 | `--mode add-platform` | `-Mode add-platform` | Use with the update script to build or replace just the requested native configurations on this machine. |
 | `--mode update` | `-Mode update` | Use with the update script to refresh the common SDK and replace **all** installed native configurations. One mode is mandatory for maintenance. |
@@ -126,6 +132,7 @@ cmake --list-presets
 | `shared/`, `editor/` | Interfaces shared by Composer and the module, and Composer-only tools, respectively. |
 | `apps/composer/`, `apps/player/` | Host sources. Update checks selected hosts for local changes before replacing them. |
 | `sdk/baseline/` | Pristine copies of the hosts for conflict detection. Keep them with the project. |
+| `sdk/doc/` | Local reference for coding agents. Update replaces this directory. Read the guides in the matching engine checkout under `doc/`. |
 | `sdk/include/`, `sdk/assets/`, `sdk/version.json`, `cmake/sdk/`, `licenses/` | Common SDK files managed by Update. |
 | `sdk/platforms/<os>_<architecture>_<configuration>/` | One native engine installation with generated headers, libraries, shaders and build records. |
 | `build/`, `bin/`, `dist/` | Local CMake trees, runnable development files and distribution artifacts, respectively. |
@@ -213,16 +220,31 @@ Create. Section 7 explains this same component and uses it on a sign. See the [s
 
 ## 4. Choose the startup scene
 
-Keep the starter intact. Make a separate scene called `lamp`.
+Keep the starter intact. Copy it to a scene called `lamp` so you retain its
+player, floor and physics domain for section 6. **Add new scene** creates
+a fresh camera, sun and environment and would leave those objects out.
 
-**CLion.** In the Project view copy `content/scene/default` to `content/scene/lamp` and rename the copied `default.json` to `lamp.json`. Keep its models beside it. Edit `content/scene/scene-config.json` as shown below. Build the **stage_scene** target.
+**CLion.** In the Project view copy `content/scene/default` to `content/scene/lamp` and rename the copied `default.json` to `lamp.json`. Keep its models beside it.
 
-**Terminal.** Run the copy once in a new project. If `lamp/` already exists, inspect it before copying. Use a text editor to save the JSON below.
+**Terminal.** Run the copy once in a new project. If `lamp/` already exists, inspect it before copying.
 
 ```sh
 cmake -E copy_directory content/scene/default content/scene/lamp
 cmake -E rename content/scene/lamp/default.json content/scene/lamp/lamp.json
 ```
+
+Choose one way to set the startup scenes.
+
+**In Composer**, open **Window → Project Settings** in the Scene workspace.
+Click **Refresh** if needed, select `lamp` for both **Editor scene** and
+**Player scene**, then click **Apply**. This updates the source file and
+the current development configuration. Use **File → Open Project Scene →
+lamp** to open the copy immediately. See [project scenes](apps/draw_composer.md#project-scenes-in-sdk-composer).
+
+**With a text editor**, save the following JSON in
+`content/scene/scene-config.json`. Build **stage_scene** in CLion or run
+the command below. Also build this target when switching to another
+configuration that still has the old settings.
 
 ```json
 {
@@ -235,7 +257,7 @@ cmake -E rename content/scene/lamp/default.json content/scene/lamp/lamp.json
 cmake --build --preset "$preset" --target stage_scene
 ```
 
-Restart the hosts. Composer opens `lamp/lamp.json`. Player reads the saved simulation scene. To work on `lamp` while launching the starter in Player, set only `defaultSimulationScene` back to `default` and stage again. Composer's **Simulation** always uses the current document, including unsaved edits.
+Restart the hosts. Composer opens `lamp/lamp.json`. Player reads the saved simulation scene. To work on `lamp` while launching the starter in Player, choose `default` for **Player scene** and click **Apply**. Restore `lamp` for both roles before continuing. Composer's **Simulation** always uses the current document, including unsaved edits.
 
 - A role selects a folder and a JSON file with the same stem. An optional `"searchPath": "levels"` would select `content/scene/levels/lamp/lamp.json`.
 - With a missing or empty role, Composer keeps its new document or Player offers the folder picker. An invalid configured path produces an error. See [startup lookup order](api/scene/Scene.md#startup-scenes).
@@ -543,7 +565,7 @@ Close the affected processes first. In CLion select each listed build target in 
 | Change | CLion | Terminal |
 |---|---|---|
 | Saved scene data | Restart Player or reopen the document | Relaunch the [executable](#run). No CMake step. |
-| Startup configuration | Build **stage_scene** | `cmake --build --preset "$preset" --target stage_scene` |
+| Manual startup configuration edits or another build configuration | Build **stage_scene** | `cmake --build --preset "$preset" --target stage_scene` |
 | Plugin behavior or reflection | Build **deploy_plugins** | `cmake --build --preset "$preset" --target deploy_plugins` |
 | Editor-only tool | Build **bg2e_composer** | `cmake --build --preset "$preset" --target bg2e_composer` |
 | Player code | Build **bg2e_player** | `cmake --build --preset "$preset" --target bg2e_player` |
@@ -821,7 +843,7 @@ The distribution contains Player, its plugin, runtime libraries and physical con
 | Compiler, runtime or ABI mismatch | Select the original toolchain or regenerate the SDK and rebuild every consumer. Never mix generated headers from one unit with libraries from another. |
 | Component missing from Add Component | Check the plugin ID, registration, startup log and active configuration. Redeploy `deploy_plugins` with both hosts closed. |
 | Missing library or locator | Restore `content/library/library.json` and its sibling `library/` directory, then rebuild `stage_scene`. Check the [migration steps](../scripts/APPLICATION_SDK.md#shared-library-migration) for older projects. |
-| Player asks for a folder | Inspect the deployed `scene-config.json`, role name, relative path and matching JSON. Build `stage_scene` after configuration changes. |
+| Player asks for a folder | Check **Player scene**, the deployed `scene-config.json`, relative path and matching JSON. Build `stage_scene` after manual configuration changes. |
 | Scene import succeeds but the lamp does not respond | Copy the imported lamp's current UUID into the trigger. Check the character's First Person Controller and the overlap between Trigger layers and Detected layers. |
 | Host conflict | Review the reported paths, then merge your changes or use the matching keep switch. |
 | Interrupted SDK installation | Stop writers. Preserve the reported staging directory, backups and transaction journal. Follow [recovery instructions](../scripts/APPLICATION_SDK.md#interrupted-maintenance) before retrying. |

@@ -35,8 +35,8 @@ namespace ui {
 
 // SceneTree renders the node hierarchy. Selection is fully delegated to a
 // SelectionManager (the single source of truth). When no SelectionManager is
-// set, the tree is read-only: it displays the hierarchy but clicks do not
-// change any selection and no row is highlighted.
+// set, clicks do not change selection and no row is highlighted.
+// Hierarchy editing is controlled independently by setReadOnly().
 class BG2E_API SceneTree {
   public:
     void setRootNode(scene::Node* root)
@@ -55,6 +55,12 @@ class BG2E_API SceneTree {
     manipulation::SelectionManager* selectionManager() const
     {
         return _selectionManager;
+    }
+
+    // Keep selection and disclosure available, but suppress hierarchy drag and drop.
+    void setReadOnly(bool readOnly)
+    {
+        _readOnly = readOnly;
     }
 
     // Optional intent callbacks let applications queue edits at a stopped boundary.
@@ -99,6 +105,8 @@ class BG2E_API SceneTree {
     static bool isAncestor(scene::Node* ancestor, scene::Node* node);
 
   private:
+    bool _readOnly = false;
+
     void drawNode(scene::Node* node, std::span<scene::Node* const> revealPath);
 };
 

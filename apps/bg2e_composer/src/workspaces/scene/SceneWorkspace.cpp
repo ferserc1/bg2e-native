@@ -173,7 +173,7 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
                 return (!ui->_nameEdit || ui->_nameEdit->commit()) &&
                     (!ui->_metadataEdit || ui->_metadataEdit->commit()) &&
                     (!ui->_textEdit || ui->_textEdit->commit()) &&
-                    ui->_componentInspector.commitInteraction() && ui->_material.commitInteraction() && ui->_settings->graphics().commitInteraction();
+                    ui->_inspector.components.commitInteraction() && ui->_material.commitInteraction() && ui->_settings->graphics().commitInteraction();
             }
             if (ui->_nameEdit)
             {
@@ -183,7 +183,7 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
             {
                 ui->_metadataEdit->cancel();
             }
-            ui->_componentInspector.cancelInteraction();
+            ui->_inspector.components.cancelInteraction();
             if (ui->_textEdit)
             {
                 ui->_textEdit->cancel();
@@ -193,7 +193,7 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
             return (!ui->_nameEdit || !ui->_nameEdit->active()) &&
                 (!ui->_metadataEdit || !ui->_metadataEdit->active()) &&
                 (!ui->_textEdit || !ui->_textEdit->active()) &&
-                !ui->_componentInspector.interactionActive() && !ui->_material.interactionActive();
+                !ui->_inspector.components.interactionActive() && !ui->_material.interactionActive();
         });
         delegate->onToolsCleanup([weak]
         {
@@ -211,27 +211,27 @@ void SceneWorkspace::init(bg2e::draw::Engine* engine, bg2e::ui::UserInterface* s
                     ui->_metadataEdit->cancel();
                     ui->_metadataEdit.reset();
                 }
-                ui->_componentInspector.cancelInteraction();
+                ui->_inspector.components.cancelInteraction();
                 if (ui->_textEdit)
                 {
                     ui->_textEdit->cancel();
                 }
-                ui->_componentInspector.onEditRequested({});
-                ui->_componentInspector.onActionRequested({});
+                ui->_inspector.components.onEditRequested({});
+                ui->_inspector.components.onActionRequested({});
                 ui->_settings->graphics().clear();
                 ui->_debugOptions = {};
                 ui->_debugRendererGeneration = UINT64_MAX;
                 ui->_performance.close();
-                ui->_sceneTree.setRootNode(nullptr);
-                ui->_sceneTree.setSelectionManager(nullptr);
-                ui->_sceneTree.onSelect({});
-                ui->_sceneTree.onReparent({});
-                ui->_componentInspector.setNode(nullptr);
-                ui->_componentInspector.setValidationRoot({});
-                ui->_componentInspector.onAddRequested({});
-                ui->_componentInspector.onRemoveRequested({});
-                ui->_componentInspector.onIssueFixRequested({});
-                ui->_componentInspector.onDrawComponent({});
+                ui->_inspector.tree.setRootNode(nullptr);
+                ui->_inspector.tree.setSelectionManager(nullptr);
+                ui->_inspector.tree.onSelect({});
+                ui->_inspector.tree.onReparent({});
+                ui->_inspector.components.setNode(nullptr);
+                ui->_inspector.components.setValidationRoot({});
+                ui->_inspector.components.onAddRequested({});
+                ui->_inspector.components.onRemoveRequested({});
+                ui->_inspector.components.onIssueFixRequested({});
+                ui->_inspector.components.onDrawComponent({});
                 ui->_ui = nullptr;
             }
         });
@@ -399,7 +399,7 @@ void SceneWorkspace::draw(uint32_t width, uint32_t height)
             }
             if (!ui._componentInspectorDrawn)
             {
-                ui._componentInspector.cancelInteraction();
+                ui._inspector.components.cancelInteraction();
             }
         }
     } settleMissing{*this};

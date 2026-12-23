@@ -108,6 +108,9 @@ class BG2E_API LibraryEditor {
     LibraryMaterialEditor& materialEditor();
     void onAddFromScene(std::function<void()> callback);
     void onAddPrefabFromScene(std::function<void(std::optional<lib::NodeHandle>)> callback);
+    // By default both Add From Scene commands follow their registered callbacks.
+    void setAddFromSceneEnabled(bool enabled);
+
     using CaptureOperation = std::function<void(draw::Renderer&, manipulation::SelectionManager*, scene::CameraComponent*)>;
     using CaptureContext = std::function<void(CaptureOperation, std::function<void()>)>;
     // The host schedules operations at the synchronized renderer update boundary.
@@ -128,6 +131,9 @@ class BG2E_API LibraryEditor {
     // Apply confirms a property or material draft and persists it immediately.
     void drawProperties();
     void drawMaterial();
+    // Alternative to drawMaterial for a shared inspector. The scene callback
+    // runs only while its tab is visible. Selecting a material opens its tab.
+    void drawInspectorTabs(const std::function<void()>& drawScene);
     // Call once per frame outside the individual editor surfaces.
     void drawDialogs();
 

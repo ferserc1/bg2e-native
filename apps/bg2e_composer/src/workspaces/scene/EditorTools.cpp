@@ -43,7 +43,7 @@ void SceneWorkspace::bindDocument(const std::shared_ptr<AppDelegate>& delegate)
     _boundGeneration = document->generation;
     const auto generation = _boundGeneration;
     const auto weak = _delegate;
-    _componentInspector.onEditRequested([weak, generation](const auto& component, auto phase, uint64_t interaction, const auto& intent)
+    _inspector.components.onEditRequested([weak, generation](const auto& component, auto phase, uint64_t interaction, const auto& intent)
     {
         try
         {
@@ -56,7 +56,7 @@ void SceneWorkspace::bindDocument(const std::shared_ptr<AppDelegate>& delegate)
             return false;
         }
     });
-    _componentInspector.onActionRequested([weak, generation](const auto& component, const auto& intent)
+    _inspector.components.onActionRequested([weak, generation](const auto& component, const auto& intent)
     {
         if (auto owner = weak.lock(); owner && owner->document() && owner->document()->generation == generation)
         {

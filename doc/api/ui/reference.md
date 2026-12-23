@@ -520,8 +520,9 @@ All scene editors share the same shape: `setXxxComponent(...)` /
 | Method | Description |
 |--------|-------------|
 | `void setRootNode(scene::Node* root)` / `scene::Node* rootNode() const` | Hierarchy to display. |
-| `void setSelectionManager(manipulation::SelectionManager*)` / getter | Selection source of truth. `nullptr` ⇒ read-only tree. |
-| `void draw()` | Draws the tree; clicks drive the selection manager (Ctrl = additive when multi-selection is enabled). |
+| `void setSelectionManager(manipulation::SelectionManager*)` / getter | Selection and highlighting. A null manager disables both. |
+| `void setReadOnly(bool)` | Prevents hierarchy drag and drop while preserving selection and expansion. Defaults to false. |
+| `void draw()` / `void draw(scene::Node* reveal)` | Draws the tree and optionally reveals a node. Shift-click toggles selection when multiple selection is enabled. |
 
 ### `NodeEditor`
 
@@ -636,6 +637,7 @@ a visible label. Object and polymorphic object properties recurse safely.
 | Method | Description |
 |--------|-------------|
 | `void setNode(scene::Node*)` / `scene::Node* node() const` | Node to inspect (`nullptr` ⇒ "No selection"). |
+| `void setReadOnly(bool)` | Shows reflected values and issues without mutation controls or custom editors. Defaults to false. |
 | `void draw()` | Searchable **Add Component** dialog and collapsible sections with issues, properties, actions and **Remove**. |
 | `void onAddRequested(std::function<void(const std::string&)>)` | Receives the selected type name for application-managed attachment. Keep compatibility checks out of this callback. |
 | `void onChanged(std::function<void()>)` | Fired on property change or component removal. |

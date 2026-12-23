@@ -584,14 +584,14 @@ Click rules:
 
 | Click | Without SelectionManager | With SelectionManager |
 |-------|--------------------------|-----------------------|
-| Left click | nothing (read-only tree) | replaces the selection with the node |
-| Ctrl + left click (multi-selection enabled) | nothing | toggles the node in the selection |
+| Left click | no selection | replaces the selection with the node |
+| Shift + left click (multi-selection enabled) | nothing | toggles the node in the selection |
 
 **Key points:**
-- Without a manager the widget is **display only** — no rows highlighted, no
-  side effects. This is useful for read-only hierarchy previews.
-- Additive mode requires `SelectionManager::multiSelection()` to be enabled;
-  otherwise Ctrl+click behaves as a plain select.
+- Call `sceneTree.setReadOnly(true)` to prevent reparenting. Keep the manager
+  for selection and highlighting, or omit it for a display-only preview.
+- Additive mode requires `SelectionManager::multiSelection()` to be enabled.
+  Otherwise Shift-click behaves as a plain select.
 - The tree reads `SelectionManager::isSelected(node)` per row every frame —
   selection made in the 3D view (pick) reflects in the tree automatically,
   no signals needed.
