@@ -30,6 +30,9 @@ editing sessions, and resource inventory and cleanup.
 For SDK import and the on-disk schema, see the
 [drawable scene format](DrawableSceneFormat.md).
 
+[Portable prefab format 1.0.0](PortablePrefabFormat.md) defines the self-contained
+`Name/Name.bg2prefab` package and its reference documents.
+
 [Scene references and draw resource loading](SceneReferences.md) explains raw
 document preservation, graphics-free typed graphs and synchronous realization.
 

@@ -50,4 +50,5 @@ an application component and a component with a dependency warning.
    and check that its path refreshes. Insert the saved prefab in a scratch
    scene and verify the original branch and its children.
 7. In standalone Composer repeat the single and multiple selection checks
-   with the single **Add From Scene** model command.
+   with both **Add From Scene** options. Check that **As Prefab** creates
+   a portable package.

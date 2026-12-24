@@ -23,6 +23,10 @@
 
 #include <functional>
 
+namespace bg2e::db::detail {
+struct PrefabRoot;
+}
+
 namespace bg2e::db {
 class LibraryResolver;
 }
@@ -109,6 +113,7 @@ class BG2E_API DrawableInstanceComponent final : public DrawableRenderComponent 
 
   private:
     friend class GeometryBuilderComponent;
+    friend struct db::detail::PrefabRoot;
     void adoptBuilderReplacement(DrawableInstanceComponent& prepared) noexcept;
 
     struct State;

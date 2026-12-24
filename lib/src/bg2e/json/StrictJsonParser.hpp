@@ -45,9 +45,17 @@ class StrictJsonParser {
         return result;
     }
 
+    // Callers that require unique names can reject an ambiguous document.
+    // Existing persistence readers keep the last value for each name.
+    bool hasDuplicateKeys() const
+    {
+        return _duplicateKeys;
+    }
+
   private:
     std::string_view _text;
     std::size_t _pos = 0;
+    bool _duplicateKeys = false;
 
     [[noreturn]] static void fail()
     {
@@ -240,7 +248,10 @@ class StrictJsonParser {
             {
                 auto key = string();
                 expect(':');
-                object[key] = value(depth + 1);
+                if (!object.insert_or_assign(key, value(depth + 1)).second)
+                {
+                    _duplicateKeys = true;
+                }
                 if (consume('}'))
                 {
                     return json::JSON(object);

@@ -155,10 +155,9 @@ then select **Quiet display** again.
 Both export options require a single selected node.
 
 In the catalog's **Edit** menu, choose **Add From Scene → As Prefab**.
-The new entry captures the
-branch, including the sphere's edited amplitude. Existing library models
-can be reused. When a branch needs new originals the SDK can register them
-in a hidden `drawables` group. Use **Show Hidden** to inspect it.
+The new entry captures the branch, including the sphere's edited amplitude.
+Its `.bg2prefab` package embeds the geometry and contains its own resources.
+It needs no hidden model entries.
 
 Return to **Scene** and insert **Quiet display** in another working scene.
 Check the children and the sphere's amplitude. The original **Axis rotation

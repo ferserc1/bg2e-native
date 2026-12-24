@@ -676,6 +676,17 @@ void testPrefabConversion(const fs::path& fixture)
     require(!unused(analysis, (prefab.parent_path() / "assets/1.png").lexically_relative(catalogPath.parent_path() / "destination")),
         "Prefab sidecar was offered for cleanup");
     fs::rename(source, scratch.directory / "removed-source");
+    auto mixed = db::LibraryPrefab::readDocument(prefab);
+    auto& assembly = mixed->objectValue().at("scene")->listValue().at(0)->objectValue();
+    assembly["type"] = json::JSON("FutureGroup");
+    auto& parts = assembly.at("children")->listValue().at(0)->objectValue().at("components")->listValue();
+    parts.insert(parts.begin(), json::JSON(json::JsonObject{{"type", json::JSON("UnavailablePlugin")},
+        {"nodeId", json::JSON("external")}}));
+    const auto recovered = db::LibraryPrefab::instantiate(catalog, "ASSEMBLY", {}, {}, mixed);
+    require(recovered && recovered->children().size() == 5 && recovered->children()[0]->transform() &&
+        recovered->children()[0]->drawableInstance() && recovered->children()[4]->drawableInstance(),
+        "An unsupported prefab record discarded valid siblings or descendants");
+
     auto first = db::LibraryPrefab::instantiate(catalog, "ASSEMBLY", {}, {}, saved);
     auto second = db::LibraryPrefab::instantiate(catalog, "ASSEMBLY", {}, {}, saved);
     require(saved->serialize() == bytes && first->children().size() == 5 && first->identifier() != second->identifier() &&

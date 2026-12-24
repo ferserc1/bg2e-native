@@ -28,6 +28,7 @@ namespace bg2e::draw {
 
 namespace detail {
 struct DrawableCacheEntry;
+struct DrawableCaptureState;
 struct DrawableUsageRecord;
 }
 
@@ -47,6 +48,7 @@ class BG2E_API DrawableResourceHandle {
 
   private:
     friend class DrawableCache;
+    friend struct detail::DrawableCaptureState;
     std::string _identifier;
     std::weak_ptr<detail::DrawableCacheEntry> _entry;
 };

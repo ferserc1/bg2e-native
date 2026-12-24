@@ -1466,6 +1466,12 @@ catch (...)
 }
 
 
+std::shared_ptr<json::JsonNode> detail::fullInstanceMaterial(const base::MaterialAttributes& material,
+    const std::filesystem::path& base)
+{
+    return materialJson(material, base);
+}
+
 std::shared_ptr<json::JsonNode> detail::instanceMaterialPatch(const base::MaterialAttributes& authored,
     const base::MaterialAttributes& original, const std::filesystem::path& base, uint32_t sub,
     const DrawableInstanceComponent::PackageImage& packageImage)
@@ -1580,7 +1586,7 @@ try
         return serializeLibraryReferences(basePath, {});
     }
     const auto path = resourcePath();
-    if (path.empty() && !_pendingAppearance)
+    if (path.empty() && (!_pendingAppearance || json::ObjectReader(_pendingAppearance).getNode("drawableId")))
     {
         warn("Instance needs a model export destination; use a complete scene save.");
         return nullptr;

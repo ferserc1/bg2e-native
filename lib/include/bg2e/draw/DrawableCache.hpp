@@ -199,13 +199,15 @@ class BG2E_API DrawableCache : public std::enable_shared_from_this<DrawableCache
 
   private:
     friend class Engine;
+    friend struct detail::DrawableCaptureState;
     explicit DrawableCache(Engine& engine);
 
     struct Impl;
     std::unique_ptr<Impl> _impl;
 
     DrawableCacheResult publish(std::shared_ptr<Drawable> resource, DrawableResourceKind kind,
-        const std::string& identifier, const std::string& displayName, const std::filesystem::path& sourcePath);
+        const std::string& identifier, const std::string& displayName, const std::filesystem::path& sourcePath,
+        const std::function<void(Drawable&)>& prepareOwner = {});
     std::shared_ptr<detail::DrawableCacheEntry> ownedEntry(const DrawableResourceHandle& handle) const noexcept;
     DrawableResourceHandle handleFor(const std::shared_ptr<detail::DrawableCacheEntry>& entry) const;
     static void releaseRealization(Drawable& resource) noexcept;

@@ -21,6 +21,7 @@
 #include "ImportRequest.hpp"
 #include <bg2e/app/CommandHistory.hpp>
 
+#include <bg2e/db/detail/PrefabOperation.hpp>
 #include <bg2e/db/scene_gltf.hpp>
 #include <bg2e/db/mesh_bg2.hpp>
 #include <bg2e/db/mesh_obj.hpp>
@@ -57,17 +58,28 @@ class SceneImporter {
         std::string key;
         bg2e::ui::Loader loader;
         std::atomic<bool> cancelled{false};
+        // Retain factories across the handoff from the loader to ApplyImport.
+        std::shared_ptr<void> registryLease;
+        std::shared_ptr<bg2e::db::detail::LibraryPrefabTarget> libraryTarget;
+        std::function<void(const bg2e::db::LibraryEditResult&, const std::string&)> libraryCompletion;
+        std::shared_ptr<bg2e::db::detail::PrefabOperation> prefab;
+        std::atomic<bool> workerDone{true};
         std::atomic<bool> done{false};
         std::shared_ptr<bg2e::db::GltfDocument> gltf;
         std::shared_ptr<bg2e::db::Bg2Mesh> bg2;
         std::shared_ptr<bg2e::db::ObjMesh> obj;
         std::shared_ptr<bg2e::json::JsonNode> schema;
         std::string error;
+        std::vector<std::string> importWarnings;
     };
 
     ~SceneImporter();
 
     bool enqueue(std::shared_ptr<Job> job);
+    std::shared_ptr<Job> beginPrefab(bg2e::app::CommandDocumentState state);
+    void dispatchPrefab(const std::shared_ptr<Job>& job);
+    void joinPrefab();
+
     void startNext(bg2e::app::MainLoop* loop, bg2e::app::CommandDocumentState sourceState);
     std::shared_ptr<Job> takeCompleted();
     std::vector<std::shared_ptr<Job>> cancel(bool remoteOnly = false);
@@ -83,7 +95,7 @@ class SceneImporter {
     }
     bool busy() const
     {
-        return (_active && !_active->cancelled.load()) || !_queue.empty();
+        return (_active && (_active->request.portablePrefab || !_active->cancelled.load())) || !_queue.empty();
     }
 
   private:

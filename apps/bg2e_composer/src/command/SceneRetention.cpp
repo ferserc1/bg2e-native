@@ -21,6 +21,8 @@
 #include "../StageScene.hpp"
 
 #include <bg2e/scene/ComponentEditing.hpp>
+#include <bg2e/db/detail/PrefabOperation.hpp>
+#include <bg2e/base/Log.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
@@ -48,26 +50,34 @@ void validateDrawable(const std::shared_ptr<const bg2e::draw::Drawable>& drawabl
     }
 }
 
+bool needsEnvironmentAdapter(const std::shared_ptr<bg2e::scene::Component>& component)
+{
+    const auto environment = std::dynamic_pointer_cast<bg2e::scene::EnvironmentComponent>(component);
+    return environment && !environment->environmentImage().empty();
+}
+
+bool needsProjectionAdapter(const std::shared_ptr<bg2e::scene::Component>& component)
+{
+    const auto camera = std::dynamic_pointer_cast<bg2e::scene::CameraComponent>(component);
+    const auto* projection = camera ? camera->projection() : nullptr;
+    return projection && typeid(*projection) != typeid(bg2e::math::PerspectiveProjection) &&
+        typeid(*projection) != typeid(bg2e::math::OpticalProjection) &&
+        typeid(*projection) != typeid(bg2e::math::OrthographicProjection);
+}
+
 void validateComponent(const std::shared_ptr<bg2e::scene::Component>& component, bool preparedEnvironment)
 {
     if (!bg2e::scene::editing::supportsComponent(*component))
     {
         throw std::invalid_argument("Unsupported component in retained scene: " + component->typeName());
     }
-    if (auto environment = std::dynamic_pointer_cast<bg2e::scene::EnvironmentComponent>(component);
-        environment && !environment->environmentImage().empty() && !preparedEnvironment)
+    if (!preparedEnvironment && needsEnvironmentAdapter(component))
     {
         throw std::invalid_argument("Environment images require the retained environment resource adapter");
     }
-    if (auto camera = std::dynamic_pointer_cast<bg2e::scene::CameraComponent>(component))
+    if (needsProjectionAdapter(component))
     {
-        const auto* projection = camera->projection();
-        if (projection && typeid(*projection) != typeid(bg2e::math::PerspectiveProjection) &&
-            typeid(*projection) != typeid(bg2e::math::OpticalProjection) &&
-            typeid(*projection) != typeid(bg2e::math::OrthographicProjection))
-        {
-            throw std::invalid_argument("Custom projections require a lifetime/restoration adapter");
-        }
+        throw std::invalid_argument("Custom projections require a lifetime/restoration adapter");
     }
     if (auto drawable = std::dynamic_pointer_cast<bg2e::scene::DrawableComponent>(component))
     {
@@ -85,7 +95,7 @@ void validateComponent(const std::shared_ptr<bg2e::scene::Component>& component,
 void validateTree(const std::shared_ptr<bg2e::scene::Node>& node, bool preparedEnvironment)
 {
     const auto* instance = node.get();
-    if (typeid(*instance) != typeid(bg2e::scene::Node))
+    if (typeid(*instance) != typeid(bg2e::scene::Node) && !bg2e::db::detail::isBoundPrefabRoot(*instance))
     {
         throw std::invalid_argument("Custom nodes require a retained lifetime adapter");
     }
@@ -102,6 +112,32 @@ void validateTree(const std::shared_ptr<bg2e::scene::Node>& node, bool preparedE
         validateTree(child, preparedEnvironment);
     }
 }
+}
+
+void preparePrefabForHistory(bg2e::scene::Node& node, std::vector<std::string>& warnings)
+{
+    // Work on a snapshot. Detaching a component changes the ordered list.
+    const auto components = node.orderedComponents();
+    for (const auto& component : components)
+    {
+        if (dynamic_cast<bg2e::scene::GeometryBuilderComponent*>(component.get()))
+        {
+            continue;
+        }
+        if (bg2e::scene::editing::supportsComponent(*component) &&
+            !needsEnvironmentAdapter(component) && !needsProjectionAdapter(component))
+        {
+            continue;
+        }
+        warnings.push_back("Skipped " + component->typeName() + " on " + node.name() +
+            ": Composer cannot retain this component for undo");
+        bg2e_log_warning << warnings.back() << bg2e_log_end;
+        node.removeComponent(component);
+    }
+    for (const auto& child : node.children())
+    {
+        preparePrefabForHistory(*child, warnings);
+    }
 }
 
 bool supportedComponent(const bg2e::scene::Component& component)

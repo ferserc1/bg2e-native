@@ -35,6 +35,11 @@ class EditNodes final : public bg2e::app::Command {
         std::weak_ptr<bg2e::scene::Node> destination = {}, std::string label = {},
         std::shared_ptr<bg2e::scene::Node> replaced = {}, bool selectInserted = false);
 
+    void preservePlayerOnInsert()
+    {
+        _preservePlayer = true;
+    }
+
     const bg2e::app::CommandInfo& info() const noexcept override;
     bg2e::app::CommandResult execute() noexcept override;
     bg2e::app::CommandResult undo() noexcept override;
@@ -54,6 +59,7 @@ class EditNodes final : public bg2e::app::Command {
     bg2e::manipulation::SelectionState _beforeSelection, _afterSelection;
     bool _captured = false;
     bool _selectInserted = false;
+    bool _preservePlayer = false;
     bg2e::app::CommandInfo _info;
 
     bg2e::app::CommandResult publish(bool forward, bool& published);

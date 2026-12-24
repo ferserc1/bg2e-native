@@ -22,7 +22,7 @@
 #include "../common/WorkspaceSlots.hpp"
 
 #include <bg2e/app/FileDialog.hpp>
-#include <bg2e/db/LibraryPrefab.hpp>
+#include <bg2e/db/detail/PrefabOperation.hpp>
 #include <bg2e/draw/DrawableCache.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/ui/Group.hpp>
@@ -432,22 +432,30 @@ void LibraryWorkspace::exportSelection(bool prefab, std::optional<bg2e::lib::Nod
                     }
                     if (prefab)
                     {
-                        const auto cache = model->drawableCacheContext();
-                        if (!cache || !cache->active())
+                        auto delegate = owner->_delegate.lock();
+                        if (!delegate)
                         {
-                            owner->_status = "Scene cache is unavailable for prefab export.";
+                            owner->_status = "The active document is unavailable.";
                             return;
                         }
-                        const auto result = bg2e::db::LibraryPrefab::importSubtree(*catalog, parent, *model,
-                            cache->engine(), model->name().empty() ? "Prefab" : model->name());
-                        if (result.added.empty() || !result.added.front().get())
-                        {
-                            owner->_status = "The exported prefab is unavailable in the catalog.";
-                            return;
-                        }
-                        owner->_editor.browser().setSearch({});
-                        owner->_editor.browser().select(*result.added.front().get());
-                        owner->_status = result.warnings.empty() ? "" : result.warnings.front().message;
+                        auto destination = std::make_shared<bg2e::db::detail::LibraryPrefabTarget>();
+                        destination->session = catalog;
+                        destination->parent = parent;
+                        delegate->exportLibraryPrefab(model, destination,
+                            [weak, catalog](const auto& result, const std::string& message)
+                            {
+                                auto workspace = weak.lock();
+                                if (!workspace || workspace->_state->session() != catalog)
+                                {
+                                    return;
+                                }
+                                workspace->_status = result.warnings.empty() ? message : result.warnings.front().message;
+                                if (!result.added.empty() && result.added.front().get())
+                                {
+                                    workspace->_editor.browser().setSearch({});
+                                    workspace->_editor.browser().select(*result.added.front().get());
+                                }
+                            });
                         return;
                     }
                     const auto drawable = model->drawable()->drawable();

@@ -48,6 +48,7 @@ struct ImportRequest {
     bool fromLibrary = false;
     std::shared_ptr<const bg2e::db::LibrarySnapshot> catalog;
     std::string modelId;
+    bool portablePrefab = false;
 };
 
 }

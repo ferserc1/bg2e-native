@@ -1,0 +1,26 @@
+{
+  "fileType": "bg2e::prefab",
+  "version": {
+    "major": 1,
+    "minor": 0,
+    "rev": 0
+  },
+  "drawables": {},
+  "scene": [
+    {
+      "type": "Node",
+      "id": "anchor",
+      "name": "Anchor",
+      "enabled": true,
+      "steady": false,
+      "components": [
+        {
+          "type": "Transform",
+          "priority": 0,
+          "transformMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 0, 0, 1]
+        }
+      ],
+      "children": []
+    }
+  ]
+}

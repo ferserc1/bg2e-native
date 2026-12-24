@@ -48,6 +48,7 @@
 #include <bg2e/physics/SimulationDelegate.hpp>
 
 #include "../db/ModelDependencies.hpp"
+#include "../db/PrefabImport.hpp"
 
 namespace bg2e::scene {
 
@@ -122,9 +123,11 @@ bool Node::spawnFromLibrary(const std::string& idPath, std::function<void(Node&)
         const auto* model = dynamic_cast<const lib::ModelNode*>(&resolver->node(idPath));
         if (!model)
         {
-            throw std::invalid_argument("Expected a model or prefab");
+            bg2e_log_warning << "Expected a model or prefab at " << idPath << bg2e_log_end;
+            return false;
         }
-        const bool prefab = db::detail::lowercaseExtension(model->file().resolvedPath()) == ".json";
+        const auto extension = db::detail::lowercaseExtension(model->file().resolvedPath());
+        const bool prefab = extension == ".json" || extension == ".bg2prefab";
         const auto file = prefab ? resolver->prefabFile(idPath) : resolver->modelFile(idPath);
         queueSpawn([idPath, file, prefab, cache, resolver, prepare = std::move(prepare)]
             (Node& parent) -> std::shared_ptr<Node>
@@ -138,6 +141,10 @@ bool Node::spawnFromLibrary(const std::string& idPath, std::function<void(Node&)
             if (prefab)
             {
                 child = db::LibraryPrefab::instantiate(*resolver, idPath, cache);
+                if (!child)
+                {
+                    return {};
+                }
             }
             else
             {
@@ -303,8 +310,9 @@ bool primitiveConflict(const std::vector<std::shared_ptr<Component>>& members)
         return member && primitive->checkCompatibility(*member).has_value();
     });
 }
+}
 
-std::string nodeUuid()
+std::string Node::newIdentifier()
 {
     static thread_local std::random_device random;
     std::uniform_int_distribution<unsigned> byte(0, 255);
@@ -331,15 +339,14 @@ std::string nodeUuid()
     }
     return id;
 }
-}
 
 Node::Node()
-    : _identifier{nodeUuid()}
+    : _identifier{newIdentifier()}
 {
 }
 
 Node::Node(const std::string& name)
-    : _name{name}, _identifier{nodeUuid()}
+    : _name{name}, _identifier{newIdentifier()}
 {
 }
 
@@ -813,6 +820,39 @@ void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::
         throw std::invalid_argument("Node representation must be a JSON object");
     }
 
+    restoreTree(jsonData, progress, references, [&](const auto& data, const std::string& label)
+    {
+        return std::shared_ptr<Component>(ComponentFactoryRegistry::get().create(data, basePath, resolver, label));
+    });
+}
+
+void Node::restoreTree(const std::shared_ptr<json::JsonNode>& data, SceneLoadProgress* progress,
+    std::unordered_map<std::string, Node*>& references, const RestoreComponent& create)
+{
+    restoreNode(data, progress, references, create);
+    const json::ObjectReader reader(data);
+    // Deserialize children recursively
+    if (auto children = reader.getArray("children"))
+    {
+        for (std::size_t i = 0; i < children->size(); ++i)
+        {
+            auto childData = children->getObject(i);
+            if (!childData)
+            {
+                bg2e_log_warning << "Skipping invalid child at index " << i << " in node " << _name << bg2e_log_end;
+                continue;
+            }
+            auto childNode = std::make_shared<Node>();
+            childNode->restoreTree(childData->node(), progress, references, create);
+            addChild(childNode);
+        }
+    }
+}
+
+void Node::restoreNode(const std::shared_ptr<json::JsonNode>& data, SceneLoadProgress* progress,
+    std::unordered_map<std::string, Node*>& references, const RestoreComponent& create)
+{
+    const json::ObjectReader reader(data);
     // Keep the constructor UUID for unassigned nodes and later duplicates.
     // The first occurrence owns both the saved identity and its references.
     if (auto id = reader.getString("id"); id && !id->empty())
@@ -865,29 +905,10 @@ void Node::deserializeTree(std::shared_ptr<json::JsonNode> jsonData, const std::
                 bg2e_log_warning << "Skipping invalid component at index " << i << " in node " << _name << bg2e_log_end;
                 continue;
             }
-            auto* comp = ComponentFactoryRegistry::get().create(compData->node(), basePath, resolver,
-                _name.empty() ? _identifier : _name);
-            if (comp)
+            if (auto comp = create(compData->node(), _name.empty() ? _identifier : _name))
             {
-                addComponentImpl(std::shared_ptr<Component>(comp), true);
+                addComponentImpl(std::move(comp), true);
             }
-        }
-    }
-
-    // Deserialize children recursively
-    if (auto children = reader.getArray("children"))
-    {
-        for (std::size_t i = 0; i < children->size(); ++i)
-        {
-            auto childData = children->getObject(i);
-            if (!childData)
-            {
-                bg2e_log_warning << "Skipping invalid child at index " << i << " in node " << _name << bg2e_log_end;
-                continue;
-            }
-            auto childNode = std::make_shared<Node>();
-            childNode->deserializeTree(childData->node(), basePath, progress, references, resolver);
-            addChild(childNode);
         }
     }
 }
@@ -929,6 +950,15 @@ const std::vector<std::shared_ptr<draw::DrawableCache>>& Node::retainedDrawableC
 
 void Node::loadResources(draw::Engine& engine, SceneLoadProgress* progress)
 {
+    if (auto* prefab = dynamic_cast<db::detail::PrefabRoot*>(this); prefab && prefab->pending)
+    {
+        std::string error;
+        if (!prefab->realize(engine, drawableCacheContext(), error, progress))
+        {
+            bg2e_log_warning << "Cannot realize prefab " << name() << ": " << error << bg2e_log_end;
+        }
+        return;
+    }
     if (!drawableCacheContext() || !drawableCacheContext()->active())
     {
         setDrawableCacheContext(engine.createDrawableCache());

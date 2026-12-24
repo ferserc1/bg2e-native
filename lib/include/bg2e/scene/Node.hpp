@@ -39,6 +39,10 @@
 #include <bg2e/scene/EnvironmentComponent.hpp>
 #include <bg2e/scene/LightComponent.hpp>
 
+namespace bg2e::db::detail {
+struct PrefabRoot;
+}
+
 namespace bg2e::db {
 class LibraryResolver;
 }
@@ -318,6 +322,7 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
 
   private:
     friend class PlayerControllerComponent;
+    friend struct db::detail::PrefabRoot;
     uint64_t _cameraRevision = 0;
 
     void invalidateCameraSearch() noexcept;
@@ -327,6 +332,14 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     void deserializeTree(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& basePath,
         SceneLoadProgress* progress, std::unordered_map<std::string, Node*>& references,
         const db::LibraryResolver& resolver);
+
+    static std::string newIdentifier();
+    using RestoreComponent = std::function<std::shared_ptr<Component>(
+        const std::shared_ptr<json::JsonNode>&, const std::string&)>;
+    void restoreNode(const std::shared_ptr<json::JsonNode>& data, SceneLoadProgress* progress,
+        std::unordered_map<std::string, Node*>& references, const RestoreComponent& create);
+    void restoreTree(const std::shared_ptr<json::JsonNode>& data, SceneLoadProgress* progress,
+        std::unordered_map<std::string, Node*>& references, const RestoreComponent& create);
 
     void queueSpawn(std::function<std::shared_ptr<Node>(Node&)> create, std::function<void(Node*)> callback);
 

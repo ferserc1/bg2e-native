@@ -2,7 +2,19 @@
 
 The draw application's [SceneImporter](../../../apps/bg2e_composer/src/SceneImporter.cpp) owns a joinable CPU reader and up to 16 waiting local jobs. Shared `db::readGltf`, `readObj`, `loadMeshBg2` and `readSceneDocument` prepare CPU data; graph factories, image decoding and GPU realization run on the stopped main-thread path. CPU parsing is not background GPU loading or an immutable snapshot of external image files.
 
-For a scene prefab, `StageScene::prepareScene` validates the source and
+[Portable prefabs](../draw_composer.md#portable-prefabs) use the local
+queue and [PrefabIo](../../../apps/bg2e_composer/src/PrefabIo.cpp).
+The exclusive loader advances one owner batch or polls a worker between
+frames. The worker handles JSON, geometry and package files. The owner
+constructs components and performs resource updates. An import keeps
+its registry lease through command admission. ApplyImport checks the
+document, renderer, parent and job token before inserting the detached
+root. Each local insertion has its own token. Export confirms the inspected
+directory before capture and rechecks the document before publication.
+The [operation contract](../../api/db/PortablePrefabFormat.md#progress-and-cancellation)
+describes cancellation and cleanup.
+
+For a legacy scene prefab, `StageScene::prepareScene` validates the source and
 uses `db::detail::importNodeRecords` to copy node records recursively without
 their `id` fields. The import omits the document’s camera and player selections.
 Each instance receives fresh UUIDs. The source document and the serialized

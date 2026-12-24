@@ -133,6 +133,11 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     void importDocument(const std::filesystem::path& path, float unitsScale = 1.0f,
         bool sourceIsZUp = false);
     void exportSelectedModels();
+    void importPortablePrefab();
+    void exportPortablePrefab();
+    void exportLibraryPrefab(std::shared_ptr<bg2e::scene::Node> source,
+        std::shared_ptr<bg2e::db::detail::LibraryPrefabTarget> target,
+        std::function<void(const bg2e::db::LibraryEditResult&, const std::string&)> completion);
 
     bg2e::manipulation::SnappingPreferences& snappingPreferences()
     {
@@ -418,7 +423,7 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     std::filesystem::path chooseSavePath();
 
     struct PendingIo {
-        enum class Kind { Open, Save, ApplyVolume, CancelVolume, New, Export, AnalyzeResources, CleanupResources, LoadDrawable, UnloadDrawable };
+        enum class Kind { Open, Save, ApplyVolume, CancelVolume, New, Export, ExportPrefab, AnalyzeResources, CleanupResources, LoadDrawable, UnloadDrawable };
         Kind kind = Kind::Open;
         std::filesystem::path path;
         bg2e::draw::DrawableResourceHandle drawable;
@@ -508,6 +513,12 @@ class AppDelegate final : public bg2e::draw::DefaultRenderLoopDelegate,
     }
     void initializeImports();
     void processImports();
+    void startPrefabExport(std::shared_ptr<bg2e::scene::Node> source, std::filesystem::path destination);
+    void startPrefabOperation(std::shared_ptr<SceneImporter::Job> job, std::shared_ptr<bg2e::scene::Node> source = {});
+    bool currentPrefabJob(const SceneImporter::Job& job, bg2e::scene::Node* source);
+    void cancelPrefabOperation();
+
+    std::weak_ptr<SceneImporter::Job> _prefabJob;
     void enqueueImport(ImportRequest request);
     void setImportPaused(bool paused);
     void invalidateImports();

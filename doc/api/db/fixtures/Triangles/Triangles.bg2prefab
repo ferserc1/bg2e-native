@@ -1,0 +1,288 @@
+{
+  "fileType": "bg2e::prefab",
+  "version": {
+    "major": 1,
+    "minor": 0,
+    "rev": 0
+  },
+  "drawables": {
+    "mesh-1": {
+      "name": "Shared triangle",
+      "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1],
+      "rayTracingEnabled": true,
+      "submeshes": [
+        {
+          "name": "Face",
+          "groupName": "Surface",
+          "visible": true,
+          "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1],
+          "material": {
+            "type": "pbr",
+            "class": "PBRMaterial",
+            "name": "Ceramic",
+            "groupName": "",
+            "isTransparent": false,
+            "refractionFactor": 0.017,
+            "alphaCutoff": 0,
+            "isSolid": true,
+            "visible": true,
+            "isUnlit": false,
+            "doubleSided": false,
+            "albedo": [1, 1, 1, 1],
+            "metalness": 0,
+            "roughness": 0.9,
+            "fresnelTint": [1, 1, 1, 1],
+            "sheenIntensity": 0,
+            "sheenColor": [1, 1, 1, 1],
+            "indirectTextureMode": "ao",
+            "lightEmission": 0,
+            "albedoTexture": null,
+            "albedoScale": [1, 1],
+            "albedoUV": 0,
+            "metalnessTexture": null,
+            "metalnessScale": [1, 1],
+            "metalnessUV": 0,
+            "metalnessChannel": 0,
+            "metalnessInvert": false,
+            "roughnessTexture": null,
+            "roughnessScale": [1, 1],
+            "roughnessUV": 0,
+            "roughnessChannel": 0,
+            "roughnessInvert": false,
+            "normalTexture": null,
+            "normalScale": [1, 1],
+            "normalUV": 0,
+            "ambientOcclussion": null,
+            "ambientOcclussionScale": [1, 1],
+            "ambientOcclussionUV": 0,
+            "ambientOcclussionChannel": 0,
+            "lightEmissionTexture": null,
+            "lightEmissionScale": [1, 1],
+            "lightEmissionUV": 0,
+            "lightEmissionChannel": 0,
+            "lightEmissionInvert": false
+          },
+          "buffers": {
+            "vertex": "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA",
+            "normal": "AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/",
+            "texCoord0": "AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/",
+            "index": "AAAAAAEAAAACAAAA"
+          }
+        }
+      ]
+    },
+    "mesh-2": {
+      "name": "Instance only",
+      "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      "rayTracingEnabled": true,
+      "submeshes": [
+        {
+          "name": "Face",
+          "groupName": "Surface",
+          "visible": true,
+          "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1],
+          "material": {
+            "type": "pbr",
+            "class": "PBRMaterial",
+            "name": "Ceramic",
+            "groupName": "",
+            "isTransparent": false,
+            "refractionFactor": 0.017,
+            "alphaCutoff": 0,
+            "isSolid": true,
+            "visible": true,
+            "isUnlit": false,
+            "doubleSided": false,
+            "albedo": [1, 1, 1, 1],
+            "metalness": 0,
+            "roughness": 0.9,
+            "fresnelTint": [1, 1, 1, 1],
+            "sheenIntensity": 0,
+            "sheenColor": [1, 1, 1, 1],
+            "indirectTextureMode": "ao",
+            "lightEmission": 0,
+            "albedoTexture": null,
+            "albedoScale": [1, 1],
+            "albedoUV": 0,
+            "metalnessTexture": null,
+            "metalnessScale": [1, 1],
+            "metalnessUV": 0,
+            "metalnessChannel": 0,
+            "metalnessInvert": false,
+            "roughnessTexture": null,
+            "roughnessScale": [1, 1],
+            "roughnessUV": 0,
+            "roughnessChannel": 0,
+            "roughnessInvert": false,
+            "normalTexture": null,
+            "normalScale": [1, 1],
+            "normalUV": 0,
+            "ambientOcclussion": null,
+            "ambientOcclussionScale": [1, 1],
+            "ambientOcclussionUV": 0,
+            "ambientOcclussionChannel": 0,
+            "lightEmissionTexture": null,
+            "lightEmissionScale": [1, 1],
+            "lightEmissionUV": 0,
+            "lightEmissionChannel": 0,
+            "lightEmissionInvert": false
+          },
+          "buffers": {
+            "vertex": "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA",
+            "normal": "AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/",
+            "texCoord0": "AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/",
+            "index": "AAAAAAEAAAACAAAA",
+            "texCoord1": "AAAAAAAAAAAAAAA/AAAAAAAAAAAAAAA/"
+          }
+        }
+      ]
+    }
+  },
+  "scene": [
+    {
+      "type": "Node",
+      "id": "root",
+      "name": "Triangles",
+      "enabled": true,
+      "steady": false,
+      "components": [
+        {
+          "type": "Transform",
+          "priority": 0,
+          "transformMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        }
+      ],
+      "children": [
+        {
+          "type": "Node",
+          "id": "owner",
+          "name": "Owner",
+          "enabled": true,
+          "steady": false,
+          "components": [
+            {
+              "type": "Transform",
+              "priority": 0,
+              "transformMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+            },
+            {
+              "type": "Drawable",
+              "priority": 0,
+              "drawableId": "mesh-1",
+              "rayTracingEnabled": true,
+              "submeshes": [
+                {
+                  "name": "Face",
+                  "groupName": "Surface",
+                  "visible": true,
+                  "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 2, 0, 1],
+                  "material": {
+                    "type": "pbr",
+                    "class": "PBRMaterial",
+                    "name": "Ceramic",
+                    "groupName": "",
+                    "isTransparent": false,
+                    "refractionFactor": 0.017,
+                    "alphaCutoff": 0,
+                    "isSolid": true,
+                    "visible": true,
+                    "isUnlit": false,
+                    "doubleSided": false,
+                    "albedo": [1, 1, 1, 1],
+                    "metalness": 0,
+                    "roughness": 0.4,
+                    "fresnelTint": [1, 1, 1, 1],
+                    "sheenIntensity": 0,
+                    "sheenColor": [1, 1, 1, 1],
+                    "indirectTextureMode": "ao",
+                    "lightEmission": 0,
+                    "albedoTexture": null,
+                    "albedoScale": [1, 1],
+                    "albedoUV": 0,
+                    "metalnessTexture": null,
+                    "metalnessScale": [1, 1],
+                    "metalnessUV": 0,
+                    "metalnessChannel": 0,
+                    "metalnessInvert": false,
+                    "roughnessTexture": null,
+                    "roughnessScale": [1, 1],
+                    "roughnessUV": 0,
+                    "roughnessChannel": 0,
+                    "roughnessInvert": false,
+                    "normalTexture": null,
+                    "normalScale": [1, 1],
+                    "normalUV": 0,
+                    "ambientOcclussion": null,
+                    "ambientOcclussionScale": [1, 1],
+                    "ambientOcclussionUV": 0,
+                    "ambientOcclussionChannel": 0,
+                    "lightEmissionTexture": null,
+                    "lightEmissionScale": [1, 1],
+                    "lightEmissionUV": 0,
+                    "lightEmissionChannel": 0,
+                    "lightEmissionInvert": false
+                  }
+                }
+              ],
+              "resourceName": "Edited triangle",
+              "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1]
+            }
+          ],
+          "children": []
+        },
+        {
+          "type": "Node",
+          "id": "linked",
+          "name": "Linked",
+          "enabled": true,
+          "steady": false,
+          "components": [
+            {
+              "type": "Transform",
+              "priority": 0,
+              "transformMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 4, 0, 0, 1]
+            },
+            {
+              "type": "DrawableInstance",
+              "priority": 0,
+              "drawableId": "mesh-1",
+              "rayTracingEnabled": true,
+              "submeshes": [
+                {
+                  "material": {
+                    "roughness": 0.2
+                  }
+                }
+              ]
+            }
+          ],
+          "children": []
+        },
+        {
+          "type": "Node",
+          "id": "solo",
+          "name": "Ownerless",
+          "enabled": true,
+          "steady": false,
+          "components": [
+            {
+              "type": "Transform",
+              "priority": 0,
+              "transformMatrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 8, 0, 0, 1]
+            },
+            {
+              "type": "DrawableInstance",
+              "priority": 0,
+              "drawableId": "mesh-2",
+              "rayTracingEnabled": false,
+              "submeshes": [
+                {}
+              ]
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

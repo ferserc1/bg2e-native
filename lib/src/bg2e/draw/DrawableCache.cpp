@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/draw/DrawableCache.hpp>
+#include "DrawableCaptureState.hpp"
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/gpu/Device.hpp>
 
@@ -44,6 +45,7 @@ struct DrawableUsageRecord {
     std::shared_ptr<Drawable> realization;
     std::shared_ptr<const std::vector<Drawable::SubmeshAttributes>> originals;
     glm::mat4 originalTransform{1};
+    bool originalTracing = true;
     uint64_t revision = 0;
     std::function<void()> releaseDeviceResources;
     std::function<DrawableDependencies()> dependencies;
@@ -61,6 +63,7 @@ struct DrawableCacheEntry {
     std::shared_ptr<Drawable> resource;
     std::shared_ptr<const std::vector<Drawable::SubmeshAttributes>> originals;
     glm::mat4 originalTransform{1};
+    bool originalTracing = true;
     uint64_t revision = 1;
     uint64_t geometryVersion = 0;
     std::vector<std::weak_ptr<DrawableUsageRecord>> uses;
@@ -90,6 +93,17 @@ struct DrawableCacheEntry {
         return result;
     }
 };
+
+std::optional<bool> DrawableCaptureState::originalTracing(const DrawableResourceHandle& handle) noexcept
+{
+    const auto entry = handle._entry.lock();
+    if (!entry || !entry->resident || !entry->resource ||
+        entry->geometryVersion != entry->resource->geometryVersion())
+    {
+        return std::nullopt;
+    }
+    return entry->originalTracing;
+}
 
 }
 
@@ -604,8 +618,22 @@ catch (...)
 }
 
 
+DrawableCacheResult detail::DrawableCaptureState::registerEmbedded(DrawableCache& cache,
+    std::shared_ptr<Drawable> resource, const std::string& displayName,
+    const std::function<void(Drawable&)>& prepareOwner)
+{
+    if (!cache._impl->active || cache._impl->busy)
+    {
+        return failure(Code::Busy, "Drawable cache is unavailable or changing resources");
+    }
+    Mutation mutation(cache._impl->busy);
+    return cache.publish(std::move(resource), DrawableResourceKind::Procedural,
+        "embedded:" + uniqueSuffix(), displayName, {}, prepareOwner);
+}
+
 DrawableCacheResult DrawableCache::publish(std::shared_ptr<Drawable> resource, DrawableResourceKind kind,
-    const std::string& identifier, const std::string& displayName, const std::filesystem::path& sourcePath)
+    const std::string& identifier, const std::string& displayName, const std::filesystem::path& sourcePath,
+    const std::function<void(Drawable&)>& prepareOwner)
 {
     gpu::requireDebugName(identifier);
     gpu::requireDebugName(displayName);
@@ -639,6 +667,11 @@ DrawableCacheResult DrawableCache::publish(std::shared_ptr<Drawable> resource, D
     }
     entry->originals = originalDefinitions(*resource);
     entry->originalTransform = resource->transform();
+    entry->originalTracing = resource->authoredRayTracingEnabled();
+    if (prepareOwner)
+    {
+        prepareOwner(*resource);
+    }
     entry->resource = resource;
     if (resource->name().empty())
     {
@@ -730,6 +763,7 @@ try
     entry->resource = std::move(resource);
     entry->originals = std::move(originals);
     entry->originalTransform = transform;
+    entry->originalTracing = entry->resource->authoredRayTracingEnabled();
     ++entry->revision;
     ++_impl->generation;
     entry->geometryVersion = entry->resource->geometryVersion();
@@ -767,6 +801,7 @@ try
     auto result = handleFor(entry);
     entry->originals = record->originals;
     entry->originalTransform = record->originalTransform;
+    entry->originalTracing = record->originalTracing;
     ++entry->revision;
     ++_impl->generation;
     return {std::move(result), {}};
@@ -810,6 +845,7 @@ try
     auto result = handleFor(entry);
     entry->originals = std::move(originals);
     entry->originalTransform = entry->resource->transform();
+    entry->originalTracing = entry->resource->authoredRayTracingEnabled();
     entry->geometryVersion = entry->resource->geometryVersion();
     ++entry->revision;
     ++_impl->generation;
@@ -919,6 +955,7 @@ try
         record->realization = entry->resource;
         record->originals = entry->originals;
         record->originalTransform = entry->originalTransform;
+        record->originalTracing = entry->originalTracing;
     }
     std::erase_if(entry->uses, [](const auto& weak) { return weak.expired(); });
     entry->uses.push_back(record);

@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/scene/RigidBodyComponent.hpp>
+#include <bg2e/scene/Scene.hpp>
 #include "StructureCommands.hpp"
 
 #include <algorithm>
@@ -183,11 +184,20 @@ CommandResult EditNodes::execute() noexcept
             }
         }
         _beforeState = stage->editingState();
+        auto* scene = stage->sceneObject();
+        const bool automaticPlayer = _preservePlayer && _operation == NodeEdit::Insert && !_beforeState.explicitPlayer;
+        auto* previousPlayer = automaticPlayer ? scene->mainPlayer() : nullptr;
         _beforeSelection = selection->captureSelection();
         const auto result = publish(true, published);
         if (result.status != CommandStatus::Applied)
         {
             return result;
+        }
+        // A sole enabled player is selected implicitly. Pin the old result
+        // only if insertion changed it, including an originally empty result.
+        if (automaticPlayer && scene->mainPlayer() != previousPlayer)
+        {
+            scene->setMainPlayer(previousPlayer);
         }
         stage->validateEditingGraph(false);
         stage->refreshCamera(true);

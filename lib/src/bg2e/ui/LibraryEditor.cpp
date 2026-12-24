@@ -789,6 +789,9 @@ void LibraryEditor::drawBrowser(UserInterface& ui)
                             db::LibraryResolver::forDocument(file), file.stem().string()));
                     }
                 }
+            }
+            if (_impl->addPrefabFromScene || _impl->session->snapshot())
+            {
                 if (ImGui::BeginMenu("Add From Scene", _impl->addFromSceneEnabled))
                 {
                     const bool model = ImGui::MenuItem("As Model", nullptr, false, bool(_impl->addFromScene));

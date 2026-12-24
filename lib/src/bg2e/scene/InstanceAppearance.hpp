@@ -22,6 +22,9 @@
 
 namespace bg2e::scene::detail {
 
+std::shared_ptr<json::JsonNode> fullInstanceMaterial(const base::MaterialAttributes& material,
+    const std::filesystem::path& base);
+
 std::shared_ptr<json::JsonNode> instanceMaterialPatch(const base::MaterialAttributes& authored,
     const base::MaterialAttributes& original, const std::filesystem::path& base, uint32_t sub,
     const DrawableInstanceComponent::PackageImage& packageImage);

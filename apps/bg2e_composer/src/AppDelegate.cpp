@@ -741,6 +741,7 @@ try
     }
     if (_exportInProgress)
     {
+        cancelPrefabOperation();
         _closeAfterExport = true;
         return false;
     }
@@ -918,6 +919,10 @@ void AppDelegate::prepareFrame()
     processWorkspaceTransition();
     refreshVolumePreview();
     processImports();
+    if (_exportInProgress)
+    {
+        return;
+    }
     processReadActions();
     if (_stage)
     {

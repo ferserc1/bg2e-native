@@ -26,6 +26,10 @@
 #include <bg2e/draw/Drawable.hpp>
 #include <utility>
 
+namespace bg2e::db::detail {
+struct PrefabRoot;
+}
+
 namespace bg2e::db {
 class LibraryResolver;
 }
@@ -118,6 +122,8 @@ class BG2E_API DrawableComponent : public DrawableRenderComponent {
     std::shared_ptr<bg2e::draw::Drawable> _drawable;
 
   private:
+    friend struct db::detail::PrefabRoot;
+
     std::shared_ptr<const void> _ownerToken;
     std::shared_ptr<draw::DrawableCache> _cacheContext;
     draw::DrawableResourceHandle _handle;

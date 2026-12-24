@@ -33,6 +33,7 @@ namespace bg2e::db {
 
 namespace detail {
 struct SharedImport;
+class PrefabOperation;
 struct OriginalRegistry;
 }
 
@@ -151,6 +152,8 @@ class BG2E_API LibraryEditSession {
     LibraryEditResult removeNodes(const std::vector<lib::NodeHandle>& selection);
 
   private:
+    friend class detail::PrefabOperation;
+
     LibrarySaveResult persist(bool checkBindings = false);
     LibraryImportPlan planShared(const std::vector<LibraryGeometryUse>& uses, bool prefab) const;
     LibraryEditResult publishShared(const std::optional<lib::NodeHandle>& parent,

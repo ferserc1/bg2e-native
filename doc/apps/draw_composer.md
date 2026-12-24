@@ -125,9 +125,11 @@ the selected scene branch above the catalog entry properties.
 3. Choose **Edit > Add From Scene** in the catalog. This requires exactly
    one scene node. Selecting several nodes or submeshes disables both model
    and prefab export. Click one tree row without Shift to restore export.
-4. In SDK Composer choose **As Prefab** to capture the whole branch or
-   **As Model** to export a drawable owner. In standalone Composer the
-   command exports the model directly. Selecting nodes in Library leaves
+4. In both standalone and SDK Composer, choose **As Prefab** to capture the
+   whole branch or **As Model** to export a drawable owner. **As Prefab**
+   creates a self-contained `.bg2prefab` package in the catalog resource
+   directory, including geometry for instances and copies of local assets.
+   Selecting nodes in Library leaves
    Scene's undo and redo history intact.
 
 ### Edit a material modifier
@@ -182,7 +184,7 @@ the remaining actions. See [toolbar customization](../api/ui/Toolbar_and_StatusB
 
 Under **Window**, **Settings** contains **User Interface** and **Graphics**.
 **Developer** contains **Debug**, **Performance**, and **Import Settings**.
-**UV and Lightmap Baker…**, **Scene Resources Manager**, and **Drawable
+**UV and Lightmap Baker…**, **Scene Resources**, and **Drawable
 Instances** remain directly under **Window** after the separator.
 **Window** is the last menu in every workspace. Its final entry, **About**,
 shows the project logo, engine version, build type, Git commit, and license
@@ -311,7 +313,70 @@ save. Published text resources reopen independently of the source font paths. Li
 
 File Open replaces the document; New/Close creates an empty camera-bearing scene. Save/Discard/Cancel protects dirty replacements and quit. Open Scene reads JSON on a worker, validates/deserializes on the main thread, then realizes one component per frame under a visible Loader. Individual image/model uploads and environment generation can still stall a frame. Publication waits for a complete valid candidate; ordinary failures preserve the old document and show an error.
 
-Model/prefab imports insert below selection or root, retaining the scene save path. Supported inputs include BG2/VWGLB, OBJ/MTL, static glTF/GLB and scene JSON prefabs. CPU parsing is asynchronous; main-thread realization is synchronous. The local queue allows 16 waiting jobs. Cancellation and document replacement reject stale publication, but cannot interrupt a third-party parser or an active realization call. External referenced files must remain available until realization finishes.
+### Portable prefabs
+
+Use the **Scene** workspace to move an editable branch between documents.
+A portable prefab needs no camera. For a first import, choose the
+[Triangles folder](../api/db/fixtures/Triangles) in the source checkout.
+
+| Task | Command | Choose |
+| --- | --- | --- |
+| Insert a portable branch | **File > Import Portable Prefab…** | The folder containing the matching `Name.bg2prefab` |
+| Package a branch | **File > Export Prefab…** | A name and location for the package |
+| Import a model or older scene subtree | **File > Import Model or Prefab…** | A BG2, VWGLB, OBJ, glTF, GLB or legacy scene file |
+| Work with catalog assets | [Library workspace](#choose-the-correct-library-workflow) | An SDK catalog entry |
+
+**Import.** Select the intended parent or clear the selection to use the scene
+root. Choose the folder itself, for example `Chair/`, containing
+`Chair/Chair.bg2prefab`. The branch keeps its local transforms. Import
+preserves the scene path, main camera and player, and adds one undoable edit.
+Undo removes the entire branch. Redo restores it with its resource identities.
+Importing again creates an independent copy. Instances within each copy
+still share the geometry identified in that package.
+
+**Export.** Select exactly one node in the hierarchy. Its descendants are
+included, even if an instance uses geometry owned outside the selection.
+Enter `Chair` or `Chair.bg2prefab` under the desired parent directory.
+Both create `Chair/Chair.bg2prefab`. Move the entire folder, including
+images and fonts. Export leaves the scene path, selection, undo history
+and unsaved changes intact.
+
+**Replacement.** Check the folder shown in the confirmation. Replacing it
+deletes every old file that the new package does not use. If the native
+dialog already confirmed the exact document and the folder contains only
+that document, Composer skips a second prompt. A different final path or
+additional entries require folder confirmation. A nonempty directory
+without a valid matching prefab document is rejected. Cancel to leave
+the existing package intact.
+
+**Progress and warnings.** Press **Esc** while the loader is active to
+cancel before insertion or publication. A running resource operation may
+finish first. Check the status bar after loading. Composer keeps the
+children of unfamiliar nodes and skips components that cannot be loaded
+or retained for undo. Warnings identify the affected records. Re-exporting that
+tree omits the skipped components. To keep them, enable the relevant
+plugins and import the original package again. If Composer cannot determine
+a component’s file dependencies, export fails and preserves the old package.
+
+**Keep both scene and prefab directories under engine control.** Do not
+edit their contents manually. Prefab replacement automatically removes
+unused files. Scenes use the manual **Window > Scene Resources**
+workflow. Keep the source prefab available while editing. To make the
+scene independent, perform a complete scene save and reopen the saved
+scene before moving the source package.
+
+See the [portable format](../api/db/PortablePrefabFormat.md) for the
+geometry index, material inheritance and supported dependency fields.
+
+### Model and legacy scene imports
+
+These imports insert below the selected node or scene root and retain the
+scene save path. The file picker accepts BG2/VWGLB, OBJ/MTL, static glTF/GLB
+and scene JSON prefabs. CPU parsing is asynchronous. Main-thread realization
+is synchronous. The local queue allows 16 waiting jobs. Cancellation and
+document replacement reject stale publication. A third-party parser or an
+active realization call can finish first. Keep external files available
+until realization finishes.
 
 ### Node IDs and imported references
 
@@ -323,9 +388,10 @@ Select a node in the Scene hierarchy to see its read-only **Node ID**.
 | New node | Receives a fresh UUID |
 | Open and save | Preserves saved IDs and writes generated IDs for missing, empty or repeated entries |
 | Simulate | Preserves IDs in an independent tree. Stopping discards the copy |
-| Import a scene or duplicate a branch | Assigns new UUIDs throughout the inserted subtree |
+| Import a portable prefab | Assigns new UUIDs and remaps internal `nodeId`, `sourceNodeId`, `targetNodeId` and `nodeIds` fields |
+| Import a legacy scene or duplicate a branch | Assigns new UUIDs throughout the inserted subtree |
 
-**Check component references after importing a scene.** Composer cannot tell
+**Check custom references after import.** Portable prefabs remap the named top-level fields above. Composer cannot tell
 which string properties contain node UUIDs. A copied value can fail to resolve
 or still refer to the original object if it remains in the same scene.
 

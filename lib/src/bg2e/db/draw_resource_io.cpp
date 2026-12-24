@@ -37,6 +37,7 @@
 #include "../base/TextDiagnostics.hpp"
 #include "../scene/InstanceAppearance.hpp"
 #include "PrefabConversion.hpp"
+#include "PrefabCapture.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -75,7 +76,7 @@ struct SceneReferences {
 // so one broken resource cannot discard unrelated nodes and authored edits.
 std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
     const std::filesystem::path& base, scene::SceneSaveProgress* progress, SceneSaveReport& report,
-    const Representations* overrides, SceneReferences& references, bool enabled)
+    const Representations* overrides, SceneReferences& references, bool enabled, bool recursive = true)
 {
     using namespace json;
     enabled = enabled && node.enabled();
@@ -157,9 +158,12 @@ std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
         }
     }
     JsonList children;
-    for (const auto& child : node.children())
+    if (recursive)
     {
-        children.push_back(serializeRecoverable(*child, base, progress, report, overrides, references, enabled));
+        for (const auto& child : node.children())
+        {
+            children.push_back(serializeRecoverable(*child, base, progress, report, overrides, references, enabled));
+        }
     }
     return JSON(JsonObject{{"type", JSON("Node")}, {"id", JSON(node.identifier())}, {"name", JSON(node.name())},
         {"enabled", JSON(node.enabled())}, {"steady", JSON(node.steady())},
@@ -1650,6 +1654,69 @@ class PrefabCapture {
     std::vector<draw::DrawableUsageLease> leases;
 };
 
+}
+
+std::shared_ptr<json::JsonNode> detail::prefabNode(scene::Node& root, const std::filesystem::path& base,
+    PrefabRecords& records, const CaptureMaterial& capture, SceneSaveReport& report)
+{
+    // The existing procedural serializers read their own materials. Use the
+    // stopped scene-save boundary and restore each component before visiting
+    // the next one, including when a serializer fails.
+    const auto prepare = [&](scene::Node& node) -> bool
+    {
+        for (const auto& [type, component] : node.components())
+        {
+            if (component->ignoreSerialization())
+            {
+                continue;
+            }
+            ReferenceRestore restore;
+            const auto replace = [&](base::MaterialAttributes& material,
+                scene::DrawableRenderComponent& render, uint32_t sub, uint32_t firstSlot)
+            {
+                auto pending = capture(material, render.resourcesLoaded() ? render.drawMaterial(sub) : nullptr, firstSlot);
+                restore.materials.emplace_back(&material, std::move(pending));
+                using std::swap;
+                swap(material, restore.materials.back().second);
+            };
+            if (auto* text = dynamic_cast<scene::TextComponent*>(component.get()))
+            {
+                replace(text->material(), *text, 0, 1);
+            }
+            else if (auto* primitive = dynamic_cast<scene::PrimitiveDrawableComponent*>(component.get()))
+            {
+                for (uint32_t i = 0; i < primitive->submeshesCount(); ++i)
+                {
+                    replace(primitive->drawable()->material(i), *primitive, i, 0);
+                }
+            }
+            else
+            {
+                continue;
+            }
+            auto record = component->serializeReferences(base);
+            if (!record)
+            {
+                report.error = "Cannot capture " + node.name() + "/" + type;
+                return false;
+            }
+            records.emplace(component.get(), std::move(record));
+        }
+        return true;
+    };
+    if (!prepare(root))
+    {
+        return nullptr;
+    }
+    SceneReferences references;
+    const auto before = report.warnings.size();
+    auto tree = serializeRecoverable(root, base, nullptr, report, &records, references, true, false);
+    if (report.warnings.size() != before)
+    {
+        report.error = "Incomplete prefab capture: " + report.warnings[before];
+        return nullptr;
+    }
+    return tree;
 }
 
 LibraryEditResult LibraryPrefab::importSubtree(LibraryEditSession& session, const std::optional<lib::NodeHandle>& parent,

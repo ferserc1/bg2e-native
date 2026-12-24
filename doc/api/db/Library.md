@@ -232,8 +232,18 @@ failure. Standalone import still creates independently extractable packages.
 
 ## SDK prefabs
 
-Include `<bg2e/db/LibraryPrefab.hpp>`. A prefab is a ModelNode pointing to
-a scene JSON file. Its geometry consists of `DrawableInstance` records with
+Composer's **Add From Scene → As Prefab** creates a ModelNode pointing to a
+[portable package](PortablePrefabFormat.md) in both catalog modes. The
+package embeds geometry, including originals for instances outside the
+branch. `LibraryResolver::prefabFile` accepts both `.bg2prefab` and legacy
+scene JSON. `LibraryPrefab::instantiate` loads portable packages from disk
+on each insertion. Its optional parsed document applies only to legacy JSON.
+
+### Legacy linked prefabs
+
+Include `<bg2e/db/LibraryPrefab.hpp>`. The SDK **Import Prefab** command
+and the following conversion APIs produce a ModelNode pointing to a scene
+JSON file. Its geometry consists of `DrawableInstance` records with
 logical paths to BG2 entries. Each insertion creates a fresh tree. Changing
 the prefab later affects subsequent insertions. The shared model links in
 previous insertions remain active.
@@ -257,16 +267,16 @@ The example assumes the parent is the root-level group `rooms`.
 The returned handle supplies the actual sibling ID. For a foreign scene
 with logical references, construct the source resolver explicitly with its
 original snapshot. File conversion uses CPU inspection. Omit the cache when
-instantiating to receive an unrealized tree. A runtime must register the
-component factories required by the prefab.
+instantiating to receive an unrealized tree. Register the component factories to load their data. Missing providers
+produce warnings and the remaining subtree loads.
 
 At a stopped renderer update boundary, call
 `LibraryPrefab::importSubtree(editor, parent, selectedNode, engine, name)`
 to capture live geometry and appearance. Organizational roots and instances
 without their owners are valid. The exporter keeps mesh coordinates and writes
 the submesh matrix on each placement. It never publishes an export alias to
-the document cache. SDK Composer offers **Import Prefab** and
-**Add From Scene → As Prefab** alongside individual model operations.
+the document cache. Composer uses the portable exporter for
+**Add From Scene → As Prefab**.
 
 The converter copies recognized replacement images, environment images,
 text material files, fonts and notices into the prefab package. It preserves
@@ -275,8 +285,9 @@ node references require an explicit integration. The converter rejects
 geometry builders, nested prefab records and the unsupported component
 reference fields `nodeId`, `nodeIds`, `targetNodeId` and `sourceNodeId`.
 Document camera and player selections are excluded. Node IDs are regenerated
-at insertion. The loader rejects missing component providers, non-BG2
-geometry targets and missing or external sidecars before returning a tree.
+at insertion. The loader skips individual components with missing
+providers, invalid geometry targets or unavailable or external sidecars.
+It continues through sibling components and descendants.
 
 ## External SDK example
 

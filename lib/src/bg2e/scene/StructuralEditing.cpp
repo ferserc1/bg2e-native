@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/scene/PrimitiveDrawableComponent.hpp>
+#include <bg2e/db/detail/PrefabOperation.hpp>
 #include <bg2e/scene/ComponentEditing.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/scene/CharacterControllerComponent.hpp>
@@ -617,7 +618,7 @@ std::shared_ptr<Component> cloneComponent(const Component& source)
 
 void validateBranch(const Node& root)
 {
-    if (typeid(root) != typeid(Node))
+    if (typeid(root) != typeid(Node) && !db::detail::isBoundPrefabRoot(root))
     {
         throw std::invalid_argument("Unsupported custom node: " + root.name());
     }

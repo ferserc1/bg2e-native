@@ -68,7 +68,8 @@ void AppDelegate::insertLibraryModel(const bg2e::lib::ModelNode& node)
         const auto path = node.file().resolvedPath();
         if (path.empty())
         {
-            throw std::invalid_argument("The library model has no available file");
+            _status = "The library model has no available file";
+            return;
         }
         ImportRequest request;
         request.documentGeneration = document()->generation;
@@ -81,21 +82,24 @@ void AppDelegate::insertLibraryModel(const bg2e::lib::ModelNode& node)
         {
             return static_cast<char>(std::tolower(c));
         });
+        request.portablePrefab = extension == ".bg2prefab";
         if (loop && loop->libraryEditor())
         {
-            if (extension != ".bg2" && extension != ".json")
+            if (extension != ".bg2" && extension != ".json" && !request.portablePrefab)
             {
-                throw std::invalid_argument("SDK insertion requires a BG2 model or JSON prefab.");
+                _status = "SDK insertion requires a BG2 model or prefab.";
+                return;
             }
             const auto& library = loop->libraryEditor()->library();
             request.modelId = library.idPath(node);
             if (request.modelId.empty())
             {
-                throw std::invalid_argument("The selected ID path is missing or ambiguous.");
+                _status = "The selected ID path is missing or ambiguous.";
+                return;
             }
             request.catalog = loop->librarySnapshot();
             const bg2e::db::LibraryResolver resolver(request.catalog);
-            request.filePath = extension == ".json" ? resolver.prefabFile(request.modelId) : resolver.modelFile(request.modelId);
+            request.filePath = extension == ".bg2" ? resolver.modelFile(request.modelId) : resolver.prefabFile(request.modelId);
         }
         enqueueImport(std::move(request));
     }

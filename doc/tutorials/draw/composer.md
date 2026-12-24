@@ -20,6 +20,20 @@ For external-tool imports, configure **Window > Developer > Import Settings** an
 
 This source-checked workflow is not a new executed backend/package test. The project lead owns runtime checks. See the application guide for retained material adoption, temporary source ownership and complete-save limits.
 
+## Transfer a branch between scenes
+
+1. Select the branch root and choose **File > Export Prefab…**.
+   Enter `Chair` in a disposable destination. Copy the complete `Chair`
+   directory to another location.
+2. Open the destination scene, select the intended parent and choose
+   **File > Import Portable Prefab…**. Pick the copied directory.
+3. Inspect the new branch and check the status bar for skipped components.
+   Undo and redo the insertion. Save and reopen the destination scene
+   before retiring the source package.
+
+See [portable prefabs](../../apps/draw_composer.md#portable-prefabs) for
+overwrite, cancellation and dependency rules.
+
 ## Shared model workflow
 
 1. Load a BG2 owner, edit its material without saving, then create an instance from

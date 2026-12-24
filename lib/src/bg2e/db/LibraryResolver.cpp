@@ -166,7 +166,8 @@ fs::path LibraryResolver::file(std::string_view idPath, std::string_view extensi
     {
         throw std::runtime_error("Broken library file for " + std::string(idPath) + ": " + model->file().path().string());
     }
-    if (detail::lowercaseExtension(path) != extension)
+    const auto actual = detail::lowercaseExtension(path);
+    if (actual != extension && !(extension == ".json" && actual == ".bg2prefab"))
     {
         throw std::invalid_argument("Expected " + std::string(extension) + " at " + std::string(idPath) +
             ", found " + model->file().path().string());

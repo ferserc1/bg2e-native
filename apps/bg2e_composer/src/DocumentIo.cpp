@@ -336,6 +336,19 @@ void AppDelegate::processDocumentIo()
             }
             return;
         }
+        if (operation.kind == Kind::ExportPrefab)
+        {
+            const auto selected = selectedSceneBranches();
+            auto source = operation.targets.size() == 1 ? operation.targets.front().lock() : nullptr;
+            if (!source || operation.generation != document()->generation ||
+                selected.size() != 1 || selected.front().lock() != source)
+            {
+                _status = "Prefab export cancelled because the selection or document changed";
+                return;
+            }
+            startPrefabExport(std::move(source), std::move(operation.path));
+            return;
+        }
         if (operation.resourceCleanupPlan && (commandFaulted() || !sceneResourceAnalysis()))
         {
             throw std::runtime_error("The scene changed. Save and analyze resources again before cleanup.");

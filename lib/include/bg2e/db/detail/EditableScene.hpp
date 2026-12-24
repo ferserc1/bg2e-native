@@ -19,6 +19,8 @@
 #pragma once
 
 #include <bg2e/db/scene.hpp>
+#include <bg2e/base/Log.hpp>
+#include <bg2e/db/LibraryResolver.hpp>
 #include <bg2e/json/NodeReader.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 
@@ -86,25 +88,43 @@ inline int checkEditableNodes(const json::ArrayReader& nodes)
     return count;
 }
 
-// After preflight, copy only the node records for a new prefab instance.
+// Copy only the node records for a new prefab instance.
 // Never rewrite component fields or mutate a reusable source document.
-inline std::shared_ptr<json::JsonNode> importNodeRecords(const json::ArrayReader& nodes)
+inline std::shared_ptr<json::JsonNode> copyImportNodes(const json::ArrayReader& nodes, int& count)
 {
     json::JsonList result;
     result.reserve(nodes.size());
     for (size_t i = 0; i < nodes.size(); ++i)
     {
-        const auto node = nodes.getObject(i).value();
+        const auto record = nodes.getObject(i);
+        if (!record)
+        {
+            bg2e_log_warning << "Skipping invalid prefab node at index " << i << bg2e_log_end;
+            continue;
+        }
+        ++count;
+        const auto& node = *record;
         auto fields = node.node()->objectValue();
         fields.erase("id");
         if (auto children = node.getArray("children"))
         {
-            fields["children"] = importNodeRecords(*children);
+            fields["children"] = copyImportNodes(*children, count);
         }
         result.push_back(json::JSON(std::move(fields)));
     }
     return json::JSON(std::move(result));
 }
+
+inline std::shared_ptr<json::JsonNode> importNodeRecords(const json::ArrayReader& nodes)
+{
+    int count = 0;
+    return copyImportNodes(nodes, count);
+}
+
+// Legacy scene JSON import. Full document checks stay independent of insertion.
+BG2E_API std::shared_ptr<scene::Node> importLegacyPrefab(const json::ArrayReader& nodes,
+    const std::filesystem::path& folder, const LibraryResolver& resolver,
+    std::shared_ptr<draw::DrawableCache> cache, scene::SceneLoadProgress* progress, bool linked);
 
 // Internal Composer bridge. Validate the actual staged records before commit.
 BG2E_API bool saveEditableScene(scene::Node* root, draw::Engine& engine,

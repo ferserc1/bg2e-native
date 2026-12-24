@@ -17,6 +17,7 @@
  */
 
 #include "AppDelegate.hpp"
+#include "command/SceneRetention.hpp"
 
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/db/LibraryResolver.hpp>
@@ -114,6 +115,10 @@ void AppDelegate::enqueueImport(ImportRequest request)
     auto fail = [&](const std::string& message)
     {
         _importStatus = message;
+        if (request.portablePrefab)
+        {
+            _status = message;
+        }
         if (request.id != 0)
         {
             _importServer.fulfil(request.id, false, message);
@@ -190,7 +195,12 @@ void AppDelegate::enqueueImport(ImportRequest request)
             fail("Import queue is full (16 waiting jobs)");
             return;
         }
-        _latestImportTokens[job->key] = job->token;
+        // Local prefab insertions are independent, including consecutive
+        // requests for the same file. Activate their token at the queue head.
+        if (!request.portablePrefab)
+        {
+            _latestImportTokens[job->key] = job->token;
+        }
         _importStatus = "Queued " + request.fileName;
         requestSceneFrame();
     }
@@ -202,6 +212,10 @@ void AppDelegate::enqueueImport(ImportRequest request)
 
 void AppDelegate::cancelImports(bool remoteOnly)
 {
+    if (!remoteOnly)
+    {
+        cancelPrefabOperation();
+    }
     if (auto job = _publishingImport.lock(); job && (!remoteOnly || job->request.id != 0))
     {
         job->cancelled = true;
@@ -257,141 +271,182 @@ void AppDelegate::processImports()
         bool publicationQueued = false;
         try
         {
-            auto parent = job->parent.lock();
-            auto previous = job->previous.lock();
-            if (job->cancelled.load())
+            auto publish = [&]() -> std::string
             {
-                throw std::runtime_error("Import cancelled");
-            }
-            if (job->sourceState != document()->commands->history().documentState() ||
-                _latestImportTokens[job->key] != job->token)
-            {
-                throw std::runtime_error("Import sources or a newer request changed while parsing");
-            }
-            if (job->documentGeneration != document()->generation ||
-                job->rendererIdentity != renderer() || !parent || !_stage->contains(parent.get()))
-            {
-                throw std::runtime_error("Import scene, renderer or destination was replaced");
-            }
-            if (job->replacing && (!previous || !_stage->contains(previous.get()) || previous->parent() != parent.get()))
-            {
-                throw std::runtime_error("Reimport target was removed or moved");
-            }
-            if (!job->error.empty())
-            {
-                throw std::runtime_error(job->error);
-            }
-            if (job->request.catalog && job->request.catalog != bg2e::db::LibraryResolver().snapshot())
-            {
-                throw std::runtime_error("Library changed during model import");
-            }
-            if (std::filesystem::last_write_time(job->request.filePath) != job->sourceModified ||
-                std::filesystem::file_size(job->request.filePath) != job->sourceSize)
-            {
-                throw std::runtime_error("Import source changed before realization");
-            }
-            // Parsing held no renderer/catalog targets. Reacquire the current
-            // binding generation after ordinary same-renderer scene/resize rebinds.
-            job->rendererGeneration = rendererGeneration();
-            if (!withRenderer(job->rendererGeneration, [](auto&) {}))
-            {
-                throw std::runtime_error("Import renderer targets are not bound");
-            }
-            invalidateLightmapSources();
-            _engine->device()->waitIdle();
-            job->loader.setMessage("Realizing " + job->request.fileName);
-            candidate = _stage->prepareImport(job->request.filePath, job->request.unitsScale,
-                job->request.coordinateSystem == ImportCoordinateSystem::ZUp,
-                [job](const std::string& name, int processed, int total)
+                auto parent = job->parent.lock();
+                auto previous = job->previous.lock();
+                if (job->cancelled.load())
                 {
-                    job->loader.setMessage("Realizing " + name);
-                    job->loader.setProgress(0.4f + 0.5f * (total > 0 ? float(processed) / float(total) : 0));
-                }, job->gltf.get(), job->schema, job->bg2.get(), job->obj.get(), &job->request);
-            candidate->setName(job->request.fileName.empty() ? job->request.filePath.stem().string() : job->request.fileName);
-            if (!previous)
-            {
-                _stage->placeNewNode(*candidate, *parent);
-            }
-            std::shared_ptr<command::scene::ImportRecord> record;
-            if (job->request.id != 0)
-            {
-                auto& slot = _imported[job->key];
-                if (!slot)
-                {
-                    slot = std::make_shared<command::scene::ImportRecord>();
-                    slot->generation = document()->generation;
+                    return "Import cancelled";
                 }
-                record = slot;
-            }
-            const auto label = job->request.fromLibrary ? "Insert Library Model" :
-                std::string(previous ? "Reimport " : "Import ") + candidate->name();
-            auto placement = std::make_unique<command::scene::EditNodes>(_stage, _selection,
-                previous ? command::scene::NodeEdit::Replace : command::scene::NodeEdit::Insert,
-                std::vector{candidate}, parent, label, previous);
-            const auto expected = job->sourceState;
-            const auto generation = job->documentGeneration;
-            const auto key = job->key;
-            const auto token = job->token;
-            auto valid = [weak = weak_from_this(), expected, key, token, job = std::weak_ptr<SceneImporter::Job>(job)]
-            {
-                auto owner = weak.lock();
-                auto request = job.lock();
-                return request && !request->cancelled.load() && owner && owner->document() && owner->document()->commands &&
-                    owner->document()->commands->history().documentState() == expected &&
-                    (!request->request.catalog || request->request.catalog == bg2e::db::LibraryResolver().snapshot()) &&
-                    owner->_latestImportTokens[key] == token;
-            };
-            auto action = std::make_unique<command::scene::ApplyImport>(std::move(placement), record, candidate, valid);
-            command::Effects effects;
-            effects.lightmapSources = true;
-            effects.renderHistories = true;
-            effects.selection = true;
-            job->gltf.reset();
-            job->bg2.reset();
-            job->obj.reset();
-            job->schema.reset();
-            auto completion = [weak = weak_from_this(), job](auto result)
-            {
-                if (auto owner = weak.lock())
+                if (job->sourceState != document()->commands->history().documentState() ||
+                    _latestImportTokens[job->key] != job->token)
                 {
-                    if (owner->_publishingImport.lock() == job)
+                    return "Import sources or a newer request changed while parsing";
+                }
+                if (job->documentGeneration != document()->generation ||
+                    job->rendererIdentity != renderer() || !parent || !_stage->contains(parent.get()))
+                {
+                    return "Import scene, renderer or destination was replaced";
+                }
+                if (job->replacing && (!previous || !_stage->contains(previous.get()) || previous->parent() != parent.get()))
+                {
+                    return "Reimport target was removed or moved";
+                }
+                if (!job->error.empty())
+                {
+                    return job->error;
+                }
+                if (job->request.catalog && job->request.catalog != bg2e::db::LibraryResolver().snapshot())
+                {
+                    return "Library changed during model import";
+                }
+                if (job->request.portablePrefab)
+                {
+                    if (!currentPrefabJob(*job, nullptr) || !job->prefab || !(candidate = job->prefab->candidate()))
                     {
-                        owner->_importPublicationPending = false;
-                        owner->_publishingImport.reset();
+                        return "Prefab destination changed before insertion";
                     }
-                    if (!owner->document() || owner->document()->generation != job->documentGeneration)
+                }
+                else
+                {
+                    if (std::filesystem::last_write_time(job->request.filePath) != job->sourceModified ||
+                        std::filesystem::file_size(job->request.filePath) != job->sourceSize)
                     {
-                        if (job->request.id != 0)
+                        return "Import source changed before realization";
+                    }
+                    // Parsing held no renderer/catalog targets. Reacquire the current
+                    // binding generation after ordinary same-renderer scene/resize rebinds.
+                    job->rendererGeneration = rendererGeneration();
+                    if (!withRenderer(job->rendererGeneration, [](auto&) {}))
+                    {
+                        return "Import renderer targets are not bound";
+                    }
+                    invalidateLightmapSources();
+                    _engine->device()->waitIdle();
+                    job->loader.setMessage("Realizing " + job->request.fileName);
+                    candidate = _stage->prepareImport(job->request.filePath, job->request.unitsScale,
+                        job->request.coordinateSystem == ImportCoordinateSystem::ZUp,
+                        [job](const std::string& name, int processed, int total)
                         {
-                            owner->_importServer.fulfil(job->request.id, false, "Import document was replaced");
-                        }
-                        return;
-                    }
-                    const bool applied = result.status == bg2e::app::CommandStatus::Applied;
-                    owner->_status = owner->_importStatus = applied ? "Imported " + job->request.fileName : std::string(result.message);
-                    job->loader.setProgress(applied ? 1.0f : 0.0f);
-                    owner->setImportPaused(false);
-                    if (job->request.id != 0)
+                            job->loader.setMessage("Realizing " + name);
+                            job->loader.setProgress(0.4f + 0.5f * (total > 0 ? float(processed) / float(total) : 0));
+                        }, job->gltf.get(), job->schema, job->bg2.get(), job->obj.get(), &job->request);
+                    candidate->setName(job->request.fileName.empty() ? job->request.filePath.stem().string() : job->request.fileName);
+                    if (!previous)
                     {
-                        owner->_importServer.fulfil(job->request.id, applied, owner->_importStatus);
+                        _stage->placeNewNode(*candidate, *parent);
                     }
-                    owner->requestSceneFrame();
                 }
-            };
-            const auto admitted = document()->commands->submit(std::move(action), command::Boundary::Conservative, effects,
-                [weak = weak_from_this(), generation]
+                if (job->prefab)
+                {
+                    job->importWarnings = job->prefab->report().warnings;
+                }
+                if (job->request.portablePrefab || job->schema)
+                {
+                    command::preparePrefabForHistory(*candidate, job->importWarnings);
+                }
+                std::shared_ptr<command::scene::ImportRecord> record;
+                if (job->request.id != 0)
+                {
+                    auto& slot = _imported[job->key];
+                    if (!slot)
+                    {
+                        slot = std::make_shared<command::scene::ImportRecord>();
+                        slot->generation = document()->generation;
+                    }
+                    record = slot;
+                }
+                const auto label = job->request.fromLibrary ? "Insert Library Model" :
+                    std::string(previous ? "Reimport " : "Import ") + candidate->name();
+                auto placement = std::make_unique<command::scene::EditNodes>(_stage, _selection,
+                    previous ? command::scene::NodeEdit::Replace : command::scene::NodeEdit::Insert,
+                    std::vector{candidate}, parent, label, previous);
+                if (job->request.portablePrefab)
+                {
+                    placement->preservePlayerOnInsert();
+                }
+                const auto expected = job->sourceState;
+                const auto generation = job->documentGeneration;
+                const auto key = job->key;
+                const auto token = job->token;
+                auto valid = [weak = weak_from_this(), expected, key, token, job = std::weak_ptr<SceneImporter::Job>(job)]
                 {
                     auto owner = weak.lock();
-                    return owner && owner->document() && owner->document()->generation == generation;
-                }, completion, bg2e::app::CommandOrigin::PreparedResult);
-            publicationQueued = true; // Admission failures also complete exactly once.
-            if (admitted.accepted())
-            {
-                _publishingImport = job;
-                _importPublicationPending = true;
-            }
-            document()->commands->pump();
-            message = admitted.accepted() ? "Applying prepared import" : std::string(admitted.message);
+                    auto request = job.lock();
+                    return request && !request->cancelled.load() && owner && owner->document() && owner->document()->commands &&
+                        owner->document()->commands->history().documentState() == expected &&
+                        (!request->request.catalog || request->request.catalog == bg2e::db::LibraryResolver().snapshot()) &&
+                        (!request->request.portablePrefab || owner->currentPrefabJob(*request, nullptr)) &&
+                        owner->_latestImportTokens[key] == token;
+                };
+                auto action = std::make_unique<command::scene::ApplyImport>(std::move(placement), record, candidate, valid);
+                command::Effects effects;
+                effects.lightmapSources = true;
+                effects.renderHistories = true;
+                effects.selection = true;
+                job->gltf.reset();
+                job->bg2.reset();
+                job->obj.reset();
+                job->schema.reset();
+                auto completion = [weak = weak_from_this(), job](auto result)
+                {
+                    if (auto owner = weak.lock())
+                    {
+                        if (owner->_publishingImport.lock() == job)
+                        {
+                            owner->_importPublicationPending = false;
+                            owner->_publishingImport.reset();
+                        }
+                        if (!owner->document() || owner->document()->generation != job->documentGeneration)
+                        {
+                            if (job->request.id != 0)
+                            {
+                                owner->_importServer.fulfil(job->request.id, false, "Import document was replaced");
+                            }
+                            return;
+                        }
+                        const bool applied = result.status == bg2e::app::CommandStatus::Applied;
+                        if (applied && job->prefab)
+                        {
+                            job->prefab->accept();
+                        }
+                        owner->_status = owner->_importStatus = applied ? "Imported " + job->request.fileName : std::string(result.message);
+                        if (applied && !job->importWarnings.empty())
+                        {
+                            const auto& warnings = job->importWarnings;
+                            owner->_status += " — " + warnings.front();
+                            if (warnings.size() > 1)
+                            {
+                                owner->_status += " (+" + std::to_string(warnings.size() - 1) + " more)";
+                            }
+                            owner->_importStatus = owner->_status;
+                        }
+                        job->loader.setProgress(applied ? 1.0f : 0.0f);
+                        owner->setImportPaused(false);
+                        if (job->request.id != 0)
+                        {
+                            owner->_importServer.fulfil(job->request.id, applied, owner->_importStatus);
+                        }
+                        owner->requestSceneFrame();
+                    }
+                };
+                const auto admitted = document()->commands->submit(std::move(action), command::Boundary::Conservative, effects,
+                    [weak = weak_from_this(), generation]
+                    {
+                        auto owner = weak.lock();
+                        return owner && owner->document() && owner->document()->generation == generation;
+                    }, completion, bg2e::app::CommandOrigin::PreparedResult);
+                publicationQueued = true; // Admission failures also complete exactly once.
+                if (admitted.accepted())
+                {
+                    _publishingImport = job;
+                    _importPublicationPending = true;
+                }
+                document()->commands->pump();
+                return admitted.accepted() ? "Applying prepared import" : std::string(admitted.message);
+            };
+            message = publish();
         }
         catch (const std::exception& error)
         {
@@ -401,8 +456,12 @@ void AppDelegate::processImports()
             }
             message = error.what();
         }
-        _importStatus = message;
-        _status = message;
+        // pump() can complete inline. Keep its final status and warnings.
+        if (!publicationQueued || _importPublicationPending)
+        {
+            _importStatus = message;
+            _status = message;
+        }
         if (!publicationQueued && job->request.id != 0)
         {
             // Reply only after scene/renderer bindings have been restored.
@@ -418,6 +477,12 @@ void AppDelegate::processImports()
     {
         invalidateLightmapSources();
         setImportPaused(true);
+    }
+    if (auto job = _imports.beginPrefab(document()->commands->history().documentState()))
+    {
+        _latestImportTokens[job->key] = job->token;
+        startPrefabOperation(job);
+        return;
     }
     _imports.startNext(bg2e::app::MainLoop::current(), document()->commands->history().documentState());
     setImportPaused(_imports.busy());

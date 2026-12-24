@@ -45,9 +45,39 @@ bool SceneImporter::enqueue(std::shared_ptr<Job> job)
     return true;
 }
 
+std::shared_ptr<SceneImporter::Job> SceneImporter::beginPrefab(bg2e::app::CommandDocumentState state)
+{
+    if (_active || _queue.empty() || !_queue.front()->request.portablePrefab)
+    {
+        return {};
+    }
+    _active = _queue.front();
+    _queue.pop_front();
+    _active->sourceState = state;
+    return _active;
+}
+
+void SceneImporter::dispatchPrefab(const std::shared_ptr<Job>& job)
+{
+    job->workerDone = false;
+    _worker = std::thread([job]
+    {
+        job->prefab->advance();
+        job->workerDone.store(true, std::memory_order_release);
+    });
+}
+
+void SceneImporter::joinPrefab()
+{
+    if (_worker.joinable())
+    {
+        _worker.join();
+    }
+}
+
 void SceneImporter::startNext(bg2e::app::MainLoop* loop, bg2e::app::CommandDocumentState sourceState)
 {
-    if (_active || _queue.empty())
+    if (_active || _queue.empty() || _queue.front()->request.portablePrefab)
     {
         return;
     }
@@ -153,6 +183,10 @@ std::vector<std::shared_ptr<SceneImporter::Job>> SceneImporter::cancel(bool remo
     {
         if (job && (!remoteOnly || job->request.id != 0) && !job->cancelled.exchange(true))
         {
+            if (job->prefab)
+            {
+                job->prefab->cancel();
+            }
             cancelled.push_back(job);
         }
     };

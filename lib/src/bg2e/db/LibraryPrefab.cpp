@@ -17,11 +17,15 @@
  */
 
 #include "PrefabConversion.hpp"
+#include "PrefabImport.hpp"
 #include "LibraryStorage.hpp"
+#include "ModelDependencies.hpp"
 #include "../json/StrictJsonParser.hpp"
 #include "../lib/LibraryPaths.hpp"
 
 #include <bg2e/db/detail/EditableScene.hpp>
+#include <bg2e/db/prefab.hpp>
+#include <bg2e/draw/DrawableCache.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/scene/Node.hpp>
 
@@ -36,6 +40,8 @@ namespace fs = std::filesystem;
 using Value = std::shared_ptr<json::JsonNode>;
 
 struct Records {
+    Records() = default;
+
     std::vector<Value> models;
     std::vector<Value> files;
     std::vector<Value> fonts;
@@ -240,50 +246,94 @@ std::string linkedId(const Value& model)
     return id;
 }
 
-void checkExpanded(const scene::Node& parent, const json::ArrayReader& nodes)
+}
+
+std::shared_ptr<scene::Node> detail::importLegacyPrefab(const json::ArrayReader& nodes, const fs::path& folder,
+    const LibraryResolver& resolver, std::shared_ptr<draw::DrawableCache> cache,
+    scene::SceneLoadProgress* progress, bool linked)
 {
-    if (parent.children().size() != nodes.size())
+    int count = 0;
+    const auto records = copyImportNodes(nodes, count);
+    if (progress)
     {
-        throw std::runtime_error("Prefab expansion lost scene nodes");
+        progress->total = count;
     }
-    for (size_t i = 0; i < nodes.size(); ++i)
+    const PrefabRoot::Factory create = [&](const Value& item, const std::string& label, std::string& reason)
+        -> std::shared_ptr<scene::Component>
     {
-        const auto record = nodes.getObject(i).value();
-        const auto& node = parent.children().at(i);
-        if (const auto components = record.getArray("components"))
+        if (linked)
         {
-            for (size_t j = 0; j < components->size(); ++j)
+            // Validate only this component's dependencies before giving it to a factory.
+            Records dependencies;
+            const json::ObjectReader reader(item);
+            dependencies.component(reader, reader.getString("type").value_or(""));
+            for (const auto& model : dependencies.models)
             {
-                const auto type = components->getObject(j)->getString("type").value();
-                const auto& actual = node->orderedComponents();
-                if (std::none_of(actual.begin(), actual.end(), [&](const auto& component)
-                    {
-                        return component->typeName() == type;
-                    }))
+                (void)resolver.modelFile(linkedId(model));
+            }
+            for (const auto& value : dependencies.files)
+            {
+                const fs::path relative = value->stringValue();
+                const auto root = fs::canonical(resourceDirectory(resolver.snapshot()->path()));
+                if (relative.has_root_path() || !fs::is_regular_file(folder / relative) ||
+                    !lib::detail::insideDirectory(root, fs::canonical(folder / relative)))
                 {
-                    throw std::runtime_error("Failed to instantiate prefab component: " + type);
+                    reason = "Unavailable or external prefab asset: " + relative.string();
+                    return {};
                 }
             }
         }
-        if (const auto children = record.getArray("children"))
+        return std::shared_ptr<scene::Component>(
+            scene::ComponentFactoryRegistry::get().create(item, folder, resolver, label));
+    };
+    auto result = std::make_shared<scene::Node>("scene root");
+    const auto visit = [&](const auto& self, scene::Node& parent, const Value& list) -> void
+    {
+        for (const auto& record : list->listValue())
         {
-            checkExpanded(*node, *children);
+            auto node = std::make_shared<scene::Node>();
+            PrefabRoot::restorePrefabNode(*node, record, progress, create);
+            if (const auto children = json::ObjectReader(record).getArray("children"))
+            {
+                self(self, *node, children->node());
+            }
+            parent.addChild(node);
         }
-    }
-}
-
-void checkLoaded(scene::Node& node)
-{
-    if (auto* instance = node.drawableInstance(); instance && !instance->resourcesLoaded())
+    };
+    visit(visit, *result, records);
+    if (result->children().size() == 1)
     {
-        throw std::runtime_error("Cannot realize prefab instance " + instance->libraryReference());
+        auto child = result->children().front();
+        result->removeChild(child);
+        result = std::move(child);
     }
-    for (const auto& child : node.children())
+    if (cache)
     {
-        checkLoaded(*child);
+        result->setDrawableCacheContext(cache);
+        scene::Scene temporary;
+        temporary.setSceneRoot(result);
+        temporary.prepareTextFonts();
+        const auto load = [&](const auto& self, scene::Node& node) -> void
+        {
+            const auto components = node.orderedComponents();
+            for (const auto& component : components)
+            {
+                const auto failure = loadPrefabComponent(*component, cache->engine(), progress);
+                if (!failure.empty())
+                {
+                    prefabWarning(nullptr, "Skipped " + component->typeName() + " on " + node.name() + ": " + failure);
+                    discardPrefabComponent(component, nullptr);
+                }
+            }
+            for (const auto& child : node.children())
+            {
+                self(self, *child);
+            }
+        };
+        load(load, *result);
+        temporary.releaseSceneRoot();
     }
-}
-
+    return result;
 }
 
 detail::PrefabDependencies detail::prefabDependencies(const fs::path& file)
@@ -451,46 +501,28 @@ std::shared_ptr<scene::Node> LibraryPrefab::instantiate(const LibraryResolver& c
     std::shared_ptr<draw::DrawableCache> cache, scene::SceneProgressCallback progress, Value parsed)
 {
     const auto file = catalog.prefabFile(idPath);
-    auto data = parsed ? json::detail::StrictJsonParser(parsed->serialize()).parse() : readDocument(file);
-    const Records records(data);
-    for (const auto& model : records.models)
+    if (detail::lowercaseExtension(file) == ".bg2prefab")
     {
-        (void)catalog.modelFile(linkedId(model));
-    }
-    const auto folder = file.parent_path();
-    const auto root = fs::canonical(detail::resourceDirectory(catalog.snapshot()->path()));
-    for (const auto& value : records.files)
-    {
-        const fs::path relative = value->stringValue();
-        if (relative.has_root_path() || !fs::is_regular_file(folder / relative) ||
-            !lib::detail::insideDirectory(root, fs::canonical(folder / relative)))
+        // Portable packages own their geometry and resolve resources relative
+        // to the document. Never expand them through the legacy link converter.
+        if (!cache)
         {
-            throw std::invalid_argument("Unavailable or external prefab asset: " + relative.string());
+            return loadPrefab(file, std::move(progress));
         }
+        auto& engine = cache->engine();
+        return loadPrefab(file, engine, std::move(progress), std::move(cache));
     }
-    const auto nodes = json::ObjectReader(data).getArray("scene").value();
+    auto data = parsed ? json::detail::StrictJsonParser(parsed->serialize()).parse() : readDocument(file);
+    const json::ObjectReader document(data);
+    const auto nodes = document.getArray("scene");
+    if (!nodes || !nodes->size() || (document.getNode("fileType") && document.getString("fileType") != "bg2e::scene"))
+    {
+        detail::prefabWarning(nullptr, "Expected a nonempty prefab scene document");
+        return {};
+    }
     scene::SceneLoadProgress loading;
-    loading.total = detail::checkEditableNodes(nodes);
     loading.callback = std::move(progress);
-    auto detached = json::JSON(json::JsonObject{{"scene", detail::importNodeRecords(nodes)}});
-    auto loaded = scene::Scene::deserialize(detached, folder, catalog);
-    auto wrapper = loaded->releaseSceneRoot();
-    checkExpanded(*wrapper, nodes);
-    auto result = wrapper;
-    if (wrapper->children().size() == 1)
-    {
-        result = wrapper->children().front();
-        wrapper->removeChild(result);
-    }
-    if (cache)
-    {
-        result->setDrawableCacheContext(cache);
-        loaded->setSceneRoot(result);
-        result->loadResources(cache->engine(), &loading);
-        checkLoaded(*result);
-        loaded->releaseSceneRoot();
-    }
-    return result;
+    return detail::importLegacyPrefab(*nodes, file.parent_path(), catalog, std::move(cache), &loading, true);
 }
 
 }

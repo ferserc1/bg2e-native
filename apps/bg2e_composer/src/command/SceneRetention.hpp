@@ -47,6 +47,7 @@ class SceneRetention {
     void release(StageScene& stage);
 };
 
+void preparePrefabForHistory(bg2e::scene::Node& node, std::vector<std::string>& warnings);
 bool supportedComponent(const bg2e::scene::Component& component);
 void requireSupportedTree(const std::shared_ptr<bg2e::scene::Node>& node);
 

@@ -116,7 +116,7 @@ void ActionRegistry::registerFile()
             .id = "file.import",
             .menuLabel = "Import Model or Prefab...",
             .toolLabel = "Import Model or Prefab",
-            .tooltip = "Choose a model or prefab file to add to the current scene.",
+            .tooltip = "Choose a model or legacy scene file to add to the current scene.",
             .execute = [weakScene]
             {
                 if (auto ui = weakScene.lock())
@@ -125,6 +125,21 @@ void ActionRegistry::registerFile()
                     {
                         ui->chooseImport(owner);
                     }
+                }
+            },
+            .path = "File",
+            .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "file.import-prefab",
+            .menuLabel = "Import Portable Prefab...",
+            .toolLabel = "Import Portable Prefab",
+            .tooltip = "Choose a prefab folder to insert under the selected node or scene root.",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->importPortablePrefab();
                 }
             },
             .path = "File",
@@ -141,6 +156,27 @@ void ActionRegistry::registerFile()
                 {
                     owner->exportSelectedModels();
                 }
+            },
+            .path = "File",
+            .workspaceMask = workspaces::SceneSlot
+        },
+        {
+            .id = "file.export-prefab",
+            .menuLabel = "Export Prefab...",
+            .toolLabel = "Export Prefab",
+            .tooltip = "Save one selected subtree and its resources as a portable prefab.",
+            .execute = [weakDelegate]
+            {
+                if (auto owner = weakDelegate.lock())
+                {
+                    owner->exportPortablePrefab();
+                }
+            },
+            .enabled = [weakDelegate]
+            {
+                const auto owner = weakDelegate.lock();
+                const auto selection = owner ? owner->selection() : nullptr;
+                return selection && selection->selectedNodes().size() == 1 && selection->selectedNode();
             },
             .path = "File",
             .workspaceMask = workspaces::SceneSlot

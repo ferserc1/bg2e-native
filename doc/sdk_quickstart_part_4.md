@@ -575,8 +575,8 @@ transition leaves the startup configuration unchanged.
 The empty parent is what groups the visual, sensor and sign into one
 reusable unit. **As Model** exports geometry from a drawable owner. It
 would leave out the trigger behavior and the text. **As Prefab** captures
-the branch, preserves the component settings and lets the catalog supply
-the cube geometry. The catalog is saved independently of the scene.
+the branch, preserves the component settings and embeds the cube geometry
+in the package. The catalog is saved independently of the scene.
 
 ## 8. Open `lamp` and build the return trip
 

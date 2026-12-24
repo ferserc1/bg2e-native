@@ -24,6 +24,7 @@
 #include "LibraryStorage.hpp"
 #include "ModelDependencies.hpp"
 #include "PrefabConversion.hpp"
+#include "PrefabImport.hpp"
 #include "../lib/LibraryPaths.hpp"
 
 #include <map>
@@ -366,6 +367,37 @@ class ResourceReview {
         }
     }
 
+    void addPortable(const fs::path& source)
+    {
+        std::string error;
+        const auto file = db::resolvePrefabLoadPath(source, error);
+        if (file.empty() || !lib::detail::insideDirectory(_directory, fs::canonical(file)))
+        {
+            incomplete(source, error.empty() ? "Portable prefab outside the library" : error);
+            return;
+        }
+
+        // A portable directory is one managed resource. Protect all its files,
+        // including opaque plugin assets, until its last catalog entry is gone.
+        for (const auto& entry : fs::recursive_directory_iterator(file.parent_path()))
+        {
+            const auto status = entry.symlink_status();
+            if (fs::is_regular_file(status))
+            {
+                add(entry.path());
+            }
+            else if (!fs::is_directory(status))
+            {
+                incomplete(entry.path(), "Invalid portable prefab entry");
+            }
+        }
+        db::detail::PreparedPrefab prepared;
+        if (!db::detail::preparePrefab(file, prepared, error, {}, {}, nullptr, db::detail::PrefabReadMode::Audit))
+        {
+            incomplete(file, error);
+        }
+    }
+
     void addModel(const ResourceReference& reference)
     {
         // Keep the authored model path even if the file is absent. Inspect
@@ -394,7 +426,13 @@ class ResourceReview {
             {
                 return;
             }
-            if (db::detail::lowercaseExtension(source) == ".json")
+            const auto extension = db::detail::lowercaseExtension(source);
+            if (extension == ".bg2prefab")
+            {
+                addPortable(source);
+                return;
+            }
+            if (extension == ".json")
             {
                 const auto dependencies = db::detail::prefabDependencies(source);
                 for (const auto& file : dependencies.files)
@@ -420,10 +458,9 @@ class ResourceReview {
                 _active.erase(canonical);
                 return;
             }
-            const auto extension = db::detail::lowercaseExtension(source);
             if (_analysis.sharedCatalog && extension != ".bg2")
             {
-                warning(source, "SDK insertion requires a BG2 model or JSON prefab");
+                warning(source, "SDK insertion requires a BG2 model or prefab");
             }
             if (!db::detail::hasModelDependencyReader(extension))
             {

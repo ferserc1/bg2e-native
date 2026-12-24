@@ -54,7 +54,7 @@ that same material stays selected. The host owns the scene widgets and
 their read-only settings.
 
 Call `setAddFromSceneEnabled(false)` before `drawBrowser(ui)` to disable
-the standalone action or SDK submenu. The default is enabled. Composer
+the action or submenu. The default is enabled. Composer
 requires one selected document node and at most one selected submesh.
 It checks again at export.
 
@@ -68,10 +68,11 @@ document using its source resolver. **Add From Scene → As Model** uses the
 existing owner export callback. Connect **As Prefab** with
 `onAddPrefabFromScene(std::function<void(std::optional<lib::NodeHandle>)>)`.
 The argument identifies the destination group or the catalog root when
-empty. The host supplies the selected subtree and schedules
-[importSubtree](../db/Library.md#sdk-prefabs) at a safe renderer boundary.
-Check the document, selection and catalog snapshot before committing.
-Standalone sessions keep the single **Add From Scene** action.
+empty. With this callback, both standalone and SDK sessions show the
+submenu. Composer schedules a [portable prefab](../db/PortablePrefabFormat.md)
+export at a renderer update boundary and publishes the completed package
+to the catalog. Check the document, selection and catalog before committing.
+Standalone sessions without this callback keep the single **Add From Scene** action.
 
 ## LibraryMaterialEditor
 
