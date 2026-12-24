@@ -30,7 +30,6 @@
 #include "../lib/LibraryPaths.hpp"
 #include "../lib/StandaloneEditStrategy.hpp"
 
-#include <atomic>
 #include <exception>
 #include <limits>
 #include <stdexcept>
@@ -175,7 +174,7 @@ LibraryEditSession::LibraryEditSession(std::shared_ptr<const LibrarySnapshot> sn
 
 std::shared_ptr<const LibrarySnapshot> LibraryEditSession::snapshot() const
 {
-    return std::atomic_load(&_snapshot);
+    return _snapshot.load();
 }
 
 LibrarySaveResult LibraryEditSession::persist(bool checkBindings)
@@ -188,7 +187,7 @@ LibrarySaveResult LibraryEditSession::persist(bool checkBindings)
     auto next = std::shared_ptr<LibrarySnapshot>(new LibrarySnapshot(_path));
     auto warnings = checkBindings ? db::detail::changedBindings(*snapshot(), _library) : std::vector<LibraryWarning>{};
     auto result = db::detail::saveEditedLibrary(_library, _path, &next->_catalog, std::move(warnings));
-    std::atomic_store(&_snapshot, std::shared_ptr<const LibrarySnapshot>(std::move(next)));
+    _snapshot.store(std::move(next));
     return result;
 }
 
@@ -453,7 +452,7 @@ LibraryEditResult LibraryEditSession::updateNodeIcon(const NodeHandle& target,
         {
             if (refreshed)
             {
-                std::atomic_store(&_snapshot, std::shared_ptr<const LibrarySnapshot>(std::move(refreshed)));
+                _snapshot.store(std::move(refreshed));
             }
             return {};
         }

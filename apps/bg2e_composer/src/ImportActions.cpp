@@ -346,6 +346,10 @@ void AppDelegate::processImports()
                 {
                     command::preparePrefabForHistory(*candidate, job->importWarnings);
                 }
+                if (job->request.portablePrefab)
+                {
+                    _stage->prepareCommandCandidate(candidate);
+                }
                 std::shared_ptr<command::scene::ImportRecord> record;
                 if (job->request.id != 0)
                 {

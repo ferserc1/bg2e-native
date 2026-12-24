@@ -31,6 +31,7 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -94,9 +95,12 @@ GeometryResult encodeWords(Work& work, size_t count, Getter get, json::JsonObjec
             return GeometryResult::Cancelled;
         }
         const auto value = get(i);
-        if (!std::isfinite(value))
+        if constexpr (std::is_floating_point_v<decltype(value)>)
         {
-            return work.fail("non-finite value");
+            if (!std::isfinite(value))
+            {
+                return work.fail("non-finite value");
+            }
         }
         const auto word = std::bit_cast<uint32_t>(value);
         for (unsigned shift = 0; shift < 32; shift += 8)

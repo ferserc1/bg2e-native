@@ -193,9 +193,8 @@ CommandResult EditNodes::execute() noexcept
         {
             return result;
         }
-        // A sole enabled player is selected implicitly. Pin the old result
-        // only if insertion changed it, including an originally empty result.
-        if (automaticPlayer && scene->mainPlayer() != previousPlayer)
+        // Keep an existing player when insertion makes automatic selection ambiguous.
+        if (previousPlayer && scene->mainPlayer() != previousPlayer)
         {
             scene->setMainPlayer(previousPlayer);
         }

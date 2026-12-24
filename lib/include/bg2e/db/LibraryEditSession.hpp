@@ -20,6 +20,7 @@
 
 #include <bg2e/db/library.hpp>
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <optional>
@@ -165,7 +166,7 @@ class BG2E_API LibraryEditSession {
     LibraryEditResult commitEdit(lib::Node& target, lib::Node& replacement);
 
     const lib::detail::EditPolicy _policy;
-    std::shared_ptr<const LibrarySnapshot> _snapshot;
+    std::atomic<std::shared_ptr<const LibrarySnapshot>> _snapshot;
     std::shared_ptr<detail::OriginalRegistry> _originals;
     std::filesystem::path _path;
     lib::Library _library;
