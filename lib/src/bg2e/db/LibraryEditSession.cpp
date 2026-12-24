@@ -174,7 +174,20 @@ LibraryEditSession::LibraryEditSession(std::shared_ptr<const LibrarySnapshot> sn
 
 std::shared_ptr<const LibrarySnapshot> LibraryEditSession::snapshot() const
 {
+#if defined(__cpp_lib_atomic_shared_ptr)
     return _snapshot.load();
+#else
+    return std::atomic_load(&_snapshot);
+#endif
+}
+
+void LibraryEditSession::publishSnapshot(std::shared_ptr<const LibrarySnapshot> snapshot)
+{
+#if defined(__cpp_lib_atomic_shared_ptr)
+    _snapshot.store(std::move(snapshot));
+#else
+    std::atomic_store(&_snapshot, std::move(snapshot));
+#endif
 }
 
 LibrarySaveResult LibraryEditSession::persist(bool checkBindings)
@@ -187,7 +200,7 @@ LibrarySaveResult LibraryEditSession::persist(bool checkBindings)
     auto next = std::shared_ptr<LibrarySnapshot>(new LibrarySnapshot(_path));
     auto warnings = checkBindings ? db::detail::changedBindings(*snapshot(), _library) : std::vector<LibraryWarning>{};
     auto result = db::detail::saveEditedLibrary(_library, _path, &next->_catalog, std::move(warnings));
-    _snapshot.store(std::move(next));
+    publishSnapshot(std::move(next));
     return result;
 }
 
@@ -452,7 +465,7 @@ LibraryEditResult LibraryEditSession::updateNodeIcon(const NodeHandle& target,
         {
             if (refreshed)
             {
-                _snapshot.store(std::move(refreshed));
+                publishSnapshot(std::move(refreshed));
             }
             return {};
         }
