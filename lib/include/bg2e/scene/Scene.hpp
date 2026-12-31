@@ -114,6 +114,16 @@ class BG2E_API Scene {
     CameraComponent* mainCamera();
     CameraComponent* configuredMainCamera();
 
+    // Opt in only on the editor viewport scene. Never persisted.
+    bool isEditing() const
+    {
+        return _editing;
+    }
+    void setEditing(bool editing)
+    {
+        _editing = editing;
+    }
+
     bool isSimulating() const;
     std::vector<PlayerControllerComponent*> players() const;
     PlayerControllerComponent* mainPlayer() const;
@@ -198,6 +208,7 @@ class BG2E_API Scene {
     // Pending operations capture both scene identity and this generation.
     std::shared_ptr<uint64_t> _mutationGeneration = std::make_shared<uint64_t>(0);
     physics::SimulationDelegate* _simulation = nullptr;
+    bool _editing = false;
     bool _playerSelected = false;
     std::weak_ptr<Node> _mainPlayerNode;
     std::weak_ptr<PlayerControllerComponent> _activePlayer;

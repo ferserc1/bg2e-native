@@ -21,6 +21,7 @@
 #include <bg2e/draw/all.hpp>
 #include <bg2e/draw/pipeline/TracingSceneResources.hpp>
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/Scene.hpp>
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -80,15 +81,28 @@ inline bool runTracingTableProbe(Engine& engine)
         queue.enqueue(*second, a, 0, glm::mat4(1));
         queue.enqueue(*third, a, 0, glm::mat4(1));
     };
+    scene::Scene editor;
+    editor.setSceneRoot(second);
+    editor.setEditing(true);
+    second->setVisible(false);
     TracingSceneResources resources(device, 6);
     b->material().setIsTransparent(true);
     extract();
+    require(queue.items().size() == 3 && queue.queue(RenderQueueType::Opaque).size() == 1 &&
+        queue.queue(RenderQueueType::Opaque).front().objectId == 3,
+        "An editor-hidden object must retain its binding but skip rasterization");
     const auto omitted = resources.prepare(queue, 2);
     require(omitted->instances.size() == 2 && omitted->materials.size() == 1 &&
         omitted->instances[0].identity.x == 2 && omitted->instances[1].identity.x == 3 &&
         omitted->instances[0].ranges.w == 0 && omitted->instances[1].ranges.w == 0,
         "Transparent exclusion or repeated material identity mapping differs");
 
+    queue.excludeTransparent();
+    require(queue.items().size() == 2 && queue.items().front().node.lock() == second &&
+        queue.items().front().objectId == 1 && queue.queue(RenderQueueType::Opaque).size() == 1 &&
+        queue.queue(RenderQueueType::Opaque).front().objectId == 2,
+        "Debug transparency exclusion lost a hidden opaque instance or its binding");
+    editor.setEditing(false);
     b->material().setIsTransparent(false);
     extract();
     const auto snapshot = resources.prepare(queue, 2);

@@ -67,6 +67,12 @@ class BG2E_API SceneTree {
     // With callbacks absent, production immediate behavior is preserved.
     using SelectCallback = std::function<void(scene::Node*, bool)>;
     using ReparentCallback = std::function<void(scene::Node*, scene::Node*)>;
+    // Optional editor control, independent of row selection and drag and drop.
+    using VisibilityCallback = std::function<void(scene::Node*)>;
+    void onToggleVisibility(VisibilityCallback callback)
+    {
+        _onToggleVisibility = std::move(callback);
+    }
     void onSelect(SelectCallback callback)
     {
         _onSelect = std::move(callback);
@@ -106,6 +112,7 @@ class BG2E_API SceneTree {
 
   private:
     bool _readOnly = false;
+    VisibilityCallback _onToggleVisibility;
 
     void drawNode(scene::Node* node, std::span<scene::Node* const> revealPath);
 };

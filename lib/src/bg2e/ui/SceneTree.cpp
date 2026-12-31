@@ -27,6 +27,48 @@ namespace bg2e::ui {
 
 static const std::string kNodePayloadType = "BG2E_SCENE_NODE";
 
+static bool visibilityButton(scene::Node& node, float size)
+{
+    const bool clicked = ImGui::InvisibleButton("##visibility", ImVec2(size, size));
+    if (ImGui::IsItemVisible())
+    {
+        const auto pos = ImGui::GetItemRectMin();
+        const bool inherited = node.parent() && !node.parent()->effectivelyVisible();
+        const bool hovered = ImGui::IsItemHovered();
+        const auto color = ImGui::GetColorU32(hovered ? ImGuiCol_CheckMark :
+            inherited ? ImGuiCol_TextDisabled : ImGuiCol_Text);
+        auto* draw = ImGui::GetWindowDrawList();
+        const float x = pos.x + size * 0.5f;
+        const float y = pos.y + size * (node.visible() ? 0.5f : 0.4f);
+        const float w = size * 0.43f;
+        const float h = size * 0.34f;
+        const float stroke = size * 0.085f;
+        const ImVec2 left(x - w, y);
+        const ImVec2 right(x + w, y);
+        draw->AddBezierCubic(left, {x - w * 0.4f, y + h}, {x + w * 0.4f, y + h}, right, color, stroke);
+        if (node.visible())
+        {
+            draw->AddBezierCubic(left, {x - w * 0.4f, y - h}, {x + w * 0.4f, y - h}, right, color, stroke);
+            draw->AddCircleFilled({x, y}, size * 0.13f, color);
+        }
+        else
+        {
+            for (int i = -1; i <= 1; ++i)
+            {
+                const float offset = w * i;
+                const float lid = y + h * (i == 0 ? 0.75f : 0.5f);
+                draw->AddLine({x + offset * 0.6f, lid}, {x + offset * 0.8f, lid + h * 0.5f}, color, stroke);
+            }
+        }
+        if (hovered)
+        {
+            ImGui::SetTooltip("%s%s", node.visible() ? "Hide in editor" : "Show in editor",
+                inherited ? "\nHidden by parent" : "");
+        }
+    }
+    return clicked;
+}
+
 void SceneTree::draw()
 {
     drawNode(_root);
@@ -90,6 +132,15 @@ void SceneTree::drawNode(scene::Node* node, std::span<scene::Node* const> reveal
         ImGui::SetNextItemOpen(true);
     }
 
+    // Clip both rendering and hit testing so even long labels leave the eye independent.
+    const bool showEye = !_readOnly && _onToggleVisibility;
+    const float size = ImGui::GetTextLineHeight();
+    const float eyeX = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - size;
+    if (showEye)
+    {
+        const auto* list = ImGui::GetWindowDrawList();
+        ImGui::PushClipRect(list->GetClipRectMin(), {eyeX, list->GetClipRectMax().y}, true);
+    }
     bool open = ImGui::TreeNodeEx((void*)node, flags, "%s", label);
 
     if (revealPath.size() == 1)
@@ -115,6 +166,17 @@ void SceneTree::drawNode(scene::Node* node, std::span<scene::Node* const> reveal
     {
         handleDragSource(node);
         handleDropTarget(node);
+    }
+
+    if (showEye)
+    {
+        ImGui::PopClipRect();
+        ImGui::SameLine();
+        ImGui::SetCursorScreenPos({eyeX, ImGui::GetCursorScreenPos().y});
+        if (visibilityButton(*node, size))
+        {
+            _onToggleVisibility(node);
+        }
     }
 
     if (open)

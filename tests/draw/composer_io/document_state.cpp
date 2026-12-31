@@ -125,6 +125,26 @@ void rejectedNotificationPreservesDirtyState()
     require(!document.dirty);
 }
 
+void visibilityPreservesHistory()
+{
+    Document document;
+    document.commands = dispatcher();
+    document.root = std::make_shared<bg2e::scene::Node>("Editor visibility");
+    auto& history = document.commands->history();
+    require(history.beginTransaction(std::make_unique<Preview>()).accepted());
+    require(history.updateTransaction(1).accepted());
+    require(history.commitTransaction().accepted());
+    require(history.undo().accepted());
+    require(history.markSaved().accepted());
+    document.root->setVisible(false);
+    require(document.markModified(CommandCompatibility::Preserve).accepted());
+    require(document.dirty && history.undoCount() == 0 && history.redoCount() == 1);
+    require(history.redo().accepted() && !document.root->visible());
+    require(history.undo().accepted() && !document.root->visible());
+    document.synchronizeDirty();
+    require(document.dirty);
+}
+
 void pendingCompatibilityAndFaults()
 {
     Document document;
@@ -242,6 +262,7 @@ void rejectionCallbackIsIsolated()
 int main()
 {
     rejectedNotificationPreservesDirtyState();
+    visibilityPreservesHistory();
     pendingCompatibilityAndFaults();
     rejectionCallbackIsIsolated();
     idleOrbitPreservesSavedState();

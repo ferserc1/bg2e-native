@@ -63,12 +63,17 @@ inline void runComposerCloneProbe(Engine& engine, const std::filesystem::path& d
     drawable->material().setRoughness(0.81f);
     require(drawable->mesh()->vertices.at(0).position == oldPosition, "CPU clone edit changed original geometry");
     auto root = std::make_shared<scene::Node>("Clone export");
+    original->setVisible(false);
     root->addChild(original);
     root->addChild(copy);
     const auto path = directory / "composer-independent-clones.json";
     db::SceneSaveReport report;
     require(db::detail::saveEditableScene(root.get(), engine, path, report), "Editable scene export failed");
-    const auto previous = db::readSceneDocument(path)->serialize();
+    const auto saved = db::readSceneDocument(path);
+    const auto& children = saved->objectValue().at("scene")->listValue().front()->objectValue().at("children")->listValue();
+    require(children.front()->objectValue().contains("visible") && !children.back()->objectValue().contains("visible"),
+        "Only hidden nodes should write editor visibility");
+    const auto previous = saved->serialize();
     class InvalidRecord final : public scene::TransformComponent {
       public:
         std::shared_ptr<json::JsonNode> serializeReferences(const std::filesystem::path&) override
@@ -83,6 +88,13 @@ inline void runComposerCloneProbe(Engine& engine, const std::filesystem::path& d
         report.error.find("Broken child/Transform") != std::string::npos &&
         db::readSceneDocument(path)->serialize() == previous, "Invalid record replaced the saved scene");
     auto loaded = db::loadScene(path, engine);
+    const auto branch = loaded->rootNode()->children().at(0);
+    const auto hidden = branch->children().at(0);
+    const auto shown = branch->children().at(1);
+    require(!loaded->isEditing() && !hidden->visible() && hidden->effectivelyVisible() && shown->visible(),
+        "Loaded editor visibility affected the runtime scene or lost its saved value");
+    loaded->setEditing(true);
+    require(!hidden->effectivelyVisible() && shown->effectivelyVisible(), "Editor visibility did not round-trip");
     auto first = loaded->rootNode()->children().at(0)->children().at(0)->drawable()->drawable();
     auto second = loaded->rootNode()->children().at(0)->children().at(1)->drawable()->drawable();
     const auto maxX = [](const Drawable& model)

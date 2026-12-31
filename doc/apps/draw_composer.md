@@ -214,6 +214,14 @@ Close both hosts before deploying an updated plugin and restart to load it.
 
 Model Properties on the left edits selected drawable submeshes/materials. Scene on the right contains the hierarchy and node inspector. There is no separate Environment Options panel. Select authored camera, light and Environment nodes to edit them. Chain controls edit model joints.
 
+Click the eye on a Scene tree row to hide that branch in the editing viewport.
+A dimmed eye indicates a hidden ancestor. Each child keeps its own eye setting.
+Hidden nodes remain selected and editable through the tree and inspector.
+Viewport clicks pass through them, and their gizmos and selection outlines disappear.
+Lights, environments, fonts and ray-traced contributions remain active.
+Saving the scene remembers the eye settings. Toggling an eye preserves undo
+and redo history. Simulation and lightmap baking ignore these settings.
+
 **Create Node** and **Create Primitive** use the selected parent at the time
 you invoke the command, or the document root if nothing is selected. Composer
 selects the inserted node and reveals it in the hierarchy. Undo restores the

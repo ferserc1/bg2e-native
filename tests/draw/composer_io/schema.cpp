@@ -329,6 +329,29 @@ void ambiguousPlayer()
         "Removing the extra controller did not restore unique selection");
 }
 
+void editorVisibility()
+{
+    using namespace bg2e::scene;
+    auto root = std::make_shared<Node>("Root");
+    auto branch = std::make_shared<Node>("Branch");
+    auto child = std::make_shared<Node>("Child");
+    root->addChild(branch);
+    branch->addChild(child);
+    branch->setVisible(false);
+    require(child->effectivelyVisible() && !branch->clone()->visible(), "Detached visibility or clone lost local state");
+    Scene owner;
+    owner.setSceneRoot(root);
+    require(!owner.isEditing() && child->effectivelyVisible(), "Runtime applied editor visibility");
+    owner.setEditing(true);
+    require(!child->effectivelyVisible() && child->visible() && branch->enabled() && root->effectivelyVisible(),
+        "Hiding a parent changed local visibility, enablement or an ancestor");
+    child->setVisible(false);
+    branch->setVisible(true);
+    require(!child->effectivelyVisible() && branch->effectivelyVisible(), "Showing a parent exposed a hidden child");
+    owner.setEditing(false);
+    require(child->effectivelyVisible() && !child->visible(), "Leaving editing lost the local visibility flag");
+}
+
 void targetLookup()
 {
     using namespace bg2e::scene;
@@ -701,6 +724,7 @@ int main(int argc, char** argv)
             throw std::invalid_argument("Usage: composer_schema_probe EXISTING_DISPOSABLE_DIRECTORY");
         }
         editableScenePreflight();
+        editorVisibility();
         targetLookup();
         structuralEditing();
         propertyEditing();

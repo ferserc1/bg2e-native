@@ -172,6 +172,7 @@ std::shared_ptr<bg2e::scene::Node> StageScene::create(std::shared_ptr<command::D
     _fillLight = light;
     _fillLight->setEnabled(false);
     _scene = std::make_shared<scene::Scene>();
+    _scene->setEditing(true);
     _scene->setSceneRoot(_root);
     _scene->prepareTextFonts();
     refreshEnvironment(true);

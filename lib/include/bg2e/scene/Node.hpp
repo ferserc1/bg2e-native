@@ -118,6 +118,17 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
         _steady = s;
     }
 
+    // Editor-only visibility. Not exposed to the TypeScript API.
+    bool visible() const
+    {
+        return _visible;
+    }
+    void setVisible(bool visible)
+    {
+        _visible = visible;
+    }
+    bool effectivelyVisible() const;
+
     // Nearest domain, including the current node. Other shortcuts are local.
     Node* physicsDomainNode();
     PhysicsDomainComponent* physicsDomain();
@@ -317,6 +328,7 @@ class BG2E_API Node : public std::enable_shared_from_this<Node> {
     std::string _identifier;
     bool _disabled = false;
     bool _steady = false;
+    bool _visible = true;
 
     void sortComponents() const;
 

@@ -59,7 +59,8 @@ class InspectionContracts(unittest.TestCase):
             self.assertIn(expression, release)
         self.assertNotIn('_histories.clear()', release)
         queue = read('lib/src/bg2e/draw/RenderQueue.cpp').split('void RenderQueue::excludeTransparent()')[1].split('void RenderQueue::sort')[0]
-        for expression in ('_opaque[i].objectId = uint32_t(i + 1)', '_items = _opaque',
+        self.assertNotIn('_items = _opaque', queue)  # Hidden opaque objects still contribute to tracing.
+        for expression in ('std::erase_if(_items', 'MaterialTransparent', 'raster->objectId = id', '_items[i].objectId = id',
                            '_transparent.clear()', '_solidTransparent.clear()'):
             self.assertIn(expression, queue)
         renderer = read('lib/src/bg2e/draw/RendererDeferred.cpp')

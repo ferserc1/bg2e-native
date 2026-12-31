@@ -351,8 +351,12 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
     const auto& settings = _graphics->settings();
     for (const auto& item : context.queue.items())
     {
-        draws.occluders.push_back({item.drawMesh, item.submeshIndex, item.worldMatrix, {1, 1, 1, 1}});
         auto node = item.node.lock();
+        if (node && !node->effectivelyVisible())
+        {
+            continue;
+        }
+        draws.occluders.push_back({item.drawMesh, item.submeshIndex, item.worldMatrix, {1, 1, 1, 1}});
         auto* selectable = node ? node->getComponent<SelectableComponent>() : nullptr;
         if (!selectable)
         {
@@ -383,7 +387,7 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
     for (const auto& weak : _drawNodes)
     {
         auto node = weak.lock();
-        if (!node)
+        if (!node || !node->effectivelyVisible())
         {
             continue;
         }

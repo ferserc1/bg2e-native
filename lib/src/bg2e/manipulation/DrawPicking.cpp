@@ -112,7 +112,7 @@ bool SelectionManager::pickDrawObject(scene::Node* root, const glm::mat4& view,
         auto node = item.node.lock();
         auto* component = node ? node->drawableRender() : nullptr;
         auto* selectable = node ? node->getComponent<SelectableComponent>() : nullptr;
-        if (!component || !selectable)
+        if (!component || !selectable || !node->effectivelyVisible())
         {
             continue;
         }
@@ -127,7 +127,7 @@ bool SelectionManager::pickDrawObject(scene::Node* root, const glm::mat4& view,
 
         void visit(scene::Node* node) override
         {
-            if (node->getComponent<GizmoComponent>())
+            if (node->getComponent<GizmoComponent>() && node->effectivelyVisible())
             {
                 nodes.push_back(node->shared_from_this());
             }

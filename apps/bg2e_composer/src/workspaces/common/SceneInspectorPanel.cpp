@@ -49,6 +49,26 @@ void SceneInspectorPanel::draw(const std::shared_ptr<AppDelegate>& delegate,
     });
     if (editor)
     {
+        tree.onToggleVisibility([weak](bg2e::scene::Node* node)
+        {
+            auto owner = weak.lock();
+            if (!owner || !owner->canOpenDocument())
+            {
+                return;
+            }
+            owner->enqueueCpuValueUpdate(owner->rendererGeneration(), [weak, target = node->weak_from_this()](auto&)
+            {
+                auto current = weak.lock();
+                auto item = target.lock();
+                auto stage = current ? current->stage() : nullptr;
+                if (item && stage && stage->contains(item.get()))
+                {
+                    item->setVisible(!item->visible());
+                    // Persist the edit without consuming an undo slot or discarding redo.
+                    stage->markModified(app::CommandCompatibility::Preserve);
+                }
+            });
+        });
         tree.onReparent([weak](auto node, auto parent)
         {
             if (auto owner = weak.lock())

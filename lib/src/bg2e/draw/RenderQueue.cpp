@@ -138,7 +138,12 @@ void RenderQueue::enqueueResource(scene::Node& node, const std::shared_ptr<const
         }
     }
     const auto& a = material->materialAttributes();
+    // Keep material bindings and tracing instances even for hidden editor geometry.
     _items.push_back(item);
+    if (!node.effectivelyVisible())
+    {
+        return;
+    }
     try
     {
         if (a.isTransparent() && a.isSolid())
@@ -192,11 +197,22 @@ void RenderQueue::validate(Engine& engine) const
 
 void RenderQueue::excludeTransparent()
 {
-    for (size_t i = 0; i < _opaque.size(); ++i)
+    // _opaque is an ordered subset of the opaque tracing and binding records.
+    std::erase_if(_items, [](const Item& item)
     {
-        _opaque[i].objectId = uint32_t(i + 1);
+        return (item.materialData.uvSets[1].z & MaterialTransparent) != 0;
+    });
+    auto raster = _opaque.begin();
+    for (size_t i = 0; i < _items.size(); ++i)
+    {
+        const auto id = uint32_t(i + 1);
+        if (raster != _opaque.end() && raster->objectId == _items[i].objectId)
+        {
+            raster->objectId = id;
+            ++raster;
+        }
+        _items[i].objectId = id;
     }
-    _items = _opaque;
     _transparent.clear();
     _solidTransparent.clear();
 }

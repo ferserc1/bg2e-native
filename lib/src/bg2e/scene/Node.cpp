@@ -562,12 +562,13 @@ const std::vector<std::shared_ptr<Node>>& Node::children() const
 std::shared_ptr<Node> Node::clone() const
 {
     // A freshly constructed node already gets its own unique identifier; only the
-    // user-visible state (name, enabled/steady flags) is carried over.
+    // user-visible state (name, enabled/steady/visible flags) is carried over.
     auto copy = std::make_shared<Node>(_name);
     copy->_drawableCacheContext = drawableCacheContext();
     copy->_retainedDrawableCaches = _retainedDrawableCaches;
     copy->_disabled = _disabled;
     copy->_steady = _steady;
+    copy->_visible = _visible;
 
     // Deep copy every component. Component::clone() returns an unowned, independent
     // copy, so the new node shares no component state with this one.
@@ -789,6 +790,19 @@ glm::vec3 Node::upVector()
     return glm::normalize(glm::mat3{wm} * glm::vec3{0.0f, 1.0f, 0.0f});
 }
 
+bool Node::effectivelyVisible() const
+{
+    // Only the root holds the owning Scene pointer.
+    const Node* root = this;
+    bool shown = _visible;
+    while (root->_parent)
+    {
+        root = root->_parent;
+        shown = shown && root->_visible;
+    }
+    return shown || !root->_scene || !root->_scene->isEditing();
+}
+
 Node* Node::sceneRoot()
 {
     if (_parent == nullptr)
@@ -889,6 +903,7 @@ void Node::restoreNode(const std::shared_ptr<json::JsonNode>& data, SceneLoadPro
     {
         setEnabled(*enabled);
     }
+    _visible = reader.getBool("visible").value_or(true);
     if (auto steady = reader.getBool("steady"))
     {
         _steady = *steady;

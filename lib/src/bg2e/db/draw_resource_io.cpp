@@ -165,9 +165,15 @@ std::shared_ptr<json::JsonNode> serializeRecoverable(scene::Node& node,
             children.push_back(serializeRecoverable(*child, base, progress, report, overrides, references, enabled));
         }
     }
-    return JSON(JsonObject{{"type", JSON("Node")}, {"id", JSON(node.identifier())}, {"name", JSON(node.name())},
+    JsonObject record{{"type", JSON("Node")}, {"id", JSON(node.identifier())}, {"name", JSON(node.name())},
         {"enabled", JSON(node.enabled())}, {"steady", JSON(node.steady())},
-        {"components", JSON(components)}, {"children", JSON(children)}});
+        {"components", JSON(components)}, {"children", JSON(children)}};
+    // Composer state only. The TypeScript API has no node visibility property.
+    if (references.editable && !node.visible())
+    {
+        record["visible"] = JSON(false);
+    }
+    return JSON(std::move(record));
 }
 
 std::shared_ptr<json::JsonNode> sceneDocument(scene::Node& root,

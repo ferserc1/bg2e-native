@@ -21,6 +21,12 @@ participates in the normal hierarchy, with placement supplied by the existing
 resolution. Preserve node settings such as `name`, `enabled` and `steady`
 through the existing scene importer.
 
+Composer writes the optional node boolean `visible` only when false. It defaults
+to true. Only scenes that explicitly enable editing with `Scene::setEditing(true)`
+apply inherited visibility to viewport drawing, overlays and picking. This
+setting is independent of material and submesh visibility. Node visibility is
+unavailable in the TypeScript API.
+
 Both drawable component types write `priority` as a JSON number. Read it as
 an unsigned 32-bit integer (0 through 4294967295). An absent or invalid
 value leaves the default of 0 on a newly constructed component.
