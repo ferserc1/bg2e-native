@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/ui/LabelGenerator.hpp>
 #include <bg2e/ui/LibraryWidgets.hpp>
 
 #include <iostream>
@@ -30,6 +31,22 @@ void require(bool condition, const char* message)
     {
         throw std::runtime_error(message);
     }
+}
+
+void testWidgetLabels()
+{
+    ui::LabelGenerator label("ui_1");
+    ui::LabelGenerator other("ui_2");
+    const auto first = label("Power");
+    require(first == "Power##ui_1-ctrl_1" && label("Power") == "Power##ui_1-ctrl_2",
+        "Repeated captions need independent IDs");
+    require(other("Power") == "Power##ui_2-ctrl_1", "Panel prefixes or counters leaked across generators");
+    require(label("", "speed") == "###ui_1-key_speed" && label("Speed", "speed") == "Speed###ui_1-key_speed",
+        "A keyed widget must keep its ID when its caption changes");
+    require(label() == "##ui_1-ctrl_3", "Keyed calls shifted the automatic sequence");
+    label.reset();
+    require(label("Power") == first && other("") == "##ui_2-ctrl_2",
+        "Reset must replay only the selected panel's sequence");
 }
 
 void testNavigationAndSelection()
@@ -111,6 +128,7 @@ int main()
 {
     try
     {
+        testWidgetLabels();
         testNavigationAndSelection();
         testMaterialInitialization();
     }

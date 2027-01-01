@@ -26,6 +26,7 @@
 #include <bg2e/ui/Layout.hpp>
 #include <bg2e/ui/Text.hpp>
 #include <bg2e/ui/Group.hpp>
+#include <bg2e/ui/LabelGenerator.hpp>
 #include <bg2e/ui/Button.hpp>
 #include <bg2e/ui/Numeric.hpp>
 #include <bg2e/ui/Vector.hpp>
