@@ -26,6 +26,7 @@
 #include "SimulationJobs.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <utility>
 #include <cmath>
@@ -90,6 +91,7 @@ struct SimulationDelegate::TriggerState {
     struct Event {
         Pair pair;
         bool entered;
+        std::optional<scene::CollisionInfo> collision{};
     };
 
     std::weak_ptr<scene::UIInteractionComponent> interaction;
@@ -98,6 +100,7 @@ struct SimulationDelegate::TriggerState {
     std::vector<Sensor> sensors;
     std::vector<std::pair<size_t, SimulationBody*>> rigid;
     std::set<Pair> active;
+    std::set<Pair> touching;
     std::vector<Event> events;
 };
 
@@ -422,7 +425,8 @@ void SimulationDelegate::bindSubtree(Node& root)
             _characters.push_back({node, domainIndex, settings});
         }
         auto* rigid = source.getComponent<RigidBody>();
-        size_t rigidIndex = SIZE_MAX;
+        auto* collider = source.getComponent<Collider>();
+        size_t bodyIndex = SIZE_MAX;
         for (const auto& component : node->orderedComponents())
         {
             const size_t index = _participants.size();
@@ -437,9 +441,9 @@ void SimulationDelegate::bindSubtree(Node& root)
                     _triggers->sensors.push_back({index});
                 }
             }
-            else if (component.get() == rigid)
+            else if (component.get() == rigid || (!rigid && component.get() == collider))
             {
-                rigidIndex = index;
+                bodyIndex = index;
             }
             else if (dynamic_cast<Controller*>(component.get()))
             {
@@ -447,7 +451,6 @@ void SimulationDelegate::bindSubtree(Node& root)
             }
             _participants.push_back({component, node, domainIndex});
         }
-        auto* collider = source.getComponent<Collider>();
         if (rigid)
         {
             rigid->frame();
@@ -468,9 +471,9 @@ void SimulationDelegate::bindSubtree(Node& root)
             target = entry.get();
             _owners.emplace(node.get(), target);
             _bodies.push_back(std::move(entry));
+            _triggers->rigid.emplace_back(bodyIndex, target);
             if (rigid)
             {
-                _triggers->rigid.emplace_back(rigidIndex, target);
                 owner = target;
             }
         }
@@ -528,7 +531,7 @@ void SimulationDelegate::bindSubtree(Node& root)
         character.handle = world(character.domain).createCharacter(character.settings, feet);
         character.registered = true;
     }
-    prepareTriggers(true);
+    prepareContacts(true);
     _batch.reserve(_domains.size());
     if (!_jobs || firstDomainCount != _domains.size())
     {
@@ -656,15 +659,20 @@ void SimulationDelegate::detachSubtree(Node& root)
         entry.first = participants.at(entry.first);
         return entry.first == SIZE_MAX;
     });
-    std::set<TriggerState::Pair> active;
-    for (auto [a, b] : triggers.active)
+    const auto remap = [&](auto& pairs)
     {
-        if (participants[a] != SIZE_MAX && participants[b] != SIZE_MAX)
+        std::set<TriggerState::Pair> active;
+        for (auto [a, b] : pairs)
         {
-            active.emplace(participants[a], participants[b]);
+            if (participants[a] != SIZE_MAX && participants[b] != SIZE_MAX)
+            {
+                active.emplace(participants[a], participants[b]);
+            }
         }
-    }
-    active.swap(triggers.active);
+        active.swap(pairs);
+    };
+    remap(triggers.active);
+    remap(triggers.touching);
     std::erase_if(_characters, [&](auto& character)
     {
         if (removing(character.node.get()))
@@ -883,12 +891,8 @@ void SimulationDelegate::transferCharacter(Character& character, size_t destinat
     character.node->getComponent<Controller>()->stop();
 }
 
-void SimulationDelegate::prepareTriggers(bool initializing)
+void SimulationDelegate::prepareContacts(bool initializing)
 {
-    if (_triggers->sensors.empty())
-    {
-        return;
-    }
     // A transfer or a shape edit can replace a native registration between ticks.
     for (const auto& [index, body] : _triggers->rigid)
     {
@@ -897,6 +901,10 @@ void SimulationDelegate::prepareTriggers(bool initializing)
         {
             domain.world->bindParticipant(body->handle(), index);
         }
+    }
+    if (_triggers->sensors.empty())
+    {
+        return;
     }
     for (const auto& character : _characters)
     {
@@ -961,9 +969,49 @@ void SimulationDelegate::prepareTriggers(bool initializing)
     }
 }
 
-void SimulationDelegate::collectTriggers()
+void SimulationDelegate::collectContacts()
 {
     auto& state = *_triggers;
+    std::set<TriggerState::Pair> touching;
+    for (auto* solved : _batch)
+    {
+        for (const auto& hit : solved->solidContacts())
+        {
+            const TriggerState::Pair pair = std::minmax(hit.first, hit.second);
+            if (!touching.insert(pair).second || state.touching.contains(pair))
+            {
+                continue;
+            }
+            const auto& domain = _domains[_participants[hit.first].domain];
+            const auto frame = domain.node->worldMatrix();
+            const auto normal = pair.first == hit.first ? hit.normal : -hit.normal;
+            state.events.push_back({pair, true, scene::CollisionInfo{
+                glm::vec3(frame * glm::vec4(hit.point, 1)), glm::mat3(frame) * normal, hit.relativeSpeed}});
+        }
+    }
+    // Jolt omits contacts between sleeping bodies. Preserve those pairs and
+    // pairs in slower domains until a solve can establish separation.
+    for (const auto& pair : state.touching)
+    {
+        const auto& a = _participants[pair.first];
+        const auto& b = _participants[pair.second];
+        if (a.domain != b.domain || touching.contains(pair))
+        {
+            continue;
+        }
+        const auto& domain = _domains[a.domain];
+        const auto sleeping = [&](const Participant& participant)
+        {
+            auto node = participant.node.lock();
+            return node && !domain.world->isActive(body(*node));
+        };
+        if (!domain.due || (sleeping(a) && sleeping(b)))
+        {
+            touching.insert(pair);
+        }
+    }
+    state.touching.swap(touching);
+
     if (state.sensors.empty())
     {
         return;
@@ -1014,7 +1062,7 @@ void SimulationDelegate::collectTriggers()
     state.active.swap(current);
 }
 
-void SimulationDelegate::dispatchTriggers()
+void SimulationDelegate::dispatchContacts()
 {
     std::vector<TriggerState::Event> events;
     events.swap(_triggers->events);
@@ -1023,30 +1071,33 @@ void SimulationDelegate::dispatchTriggers()
     {
         const auto a = _participants[event.pair.first].node;
         const auto b = _participants[event.pair.second].node;
-        // Keep the sensor alive across callbacks that can change scene membership.
-        const auto sensor = std::static_pointer_cast<Trigger>(_participants[event.pair.first].component);
-        const bool broadcast = sensor->broadcastsTriggerEvents();
-        if (auto owner = a.lock(); enabledInScene(owner.get(), session->rootNode()) && sensor->ownerNode() == owner.get())
+        if (!event.collision)
         {
-            if (event.entered)
+            // Keep the sensor alive across callbacks that can change scene membership.
+            const auto sensor = std::static_pointer_cast<Trigger>(_participants[event.pair.first].component);
+            const bool broadcast = sensor->broadcastsTriggerEvents();
+            if (auto owner = a.lock(); enabledInScene(owner.get(), session->rootNode()) && sensor->ownerNode() == owner.get())
             {
-                sensor->onSensorEnter(b);
+                if (event.entered)
+                {
+                    sensor->onSensorEnter(b);
+                }
+                else
+                {
+                    sensor->onSensorExit(b);
+                }
             }
-            else
+            if (_scene != session)
             {
-                sensor->onSensorExit(b);
+                break;
             }
-        }
-        if (_scene != session)
-        {
-            break;
-        }
-        if (!broadcast)
-        {
-            continue;
+            if (!broadcast)
+            {
+                continue;
+            }
         }
 
-        const auto notify = [&](std::weak_ptr<Node> self, std::weak_ptr<Node> other)
+        const auto notify = [&](std::weak_ptr<Node> self, std::weak_ptr<Node> other, bool reverse)
         {
             auto node = self.lock();
             if (!enabledInScene(node.get(), session->rootNode()))
@@ -1065,7 +1116,16 @@ void SimulationDelegate::dispatchTriggers()
                 {
                     continue;
                 }
-                if (event.entered)
+                if (event.collision)
+                {
+                    auto info = *event.collision;
+                    if (reverse)
+                    {
+                        info.normal = -info.normal;
+                    }
+                    component->onCollisionEnter(self, other, info);
+                }
+                else if (event.entered)
                 {
                     component->onTriggerEnter(self, other);
                 }
@@ -1075,8 +1135,8 @@ void SimulationDelegate::dispatchTriggers()
                 }
             }
         };
-        notify(a, b);
-        notify(b, a);
+        notify(a, b, false);
+        notify(b, a, true);
         if (_scene != session)
         {
             break;
@@ -1186,9 +1246,9 @@ void SimulationDelegate::update(float seconds)
         }
         if (!_batch.empty())
         {
-            prepareTriggers(false);
+            prepareContacts(false);
             _jobs->solve(_batch);
-            collectTriggers();
+            collectContacts();
         }
         for (auto& character : _characters)
         {
@@ -1224,7 +1284,7 @@ void SimulationDelegate::update(float seconds)
     // Resolve exits before moving the character. A new entry starts at its exact
     // contact pose and advances on the next frame, after physics publication.
     auto station = interaction().lock();
-    dispatchTriggers();
+    dispatchContacts();
     if (station && _scene && interaction().lock() == station)
     {
         station->advance(seconds);

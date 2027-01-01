@@ -213,6 +213,14 @@ public:
 private:
     friend class SimulationDelegate;
 
+    struct SolidContact {
+        size_t first;
+        size_t second;
+        glm::vec3 point;
+        glm::vec3 normal;
+        float relativeSpeed;
+    };
+
     struct SensorContact {
         size_t sensor;
         size_t participant;
@@ -220,9 +228,11 @@ private:
     };
 
     BodyHandle registerBody(const BodySettings& settings, bool sensor);
+    bool isActive(BodyHandle body) const;
     void bindParticipant(BodyHandle body, size_t index);
     void bindParticipant(CharacterHandle character, size_t index);
     const std::vector<SensorContact>& sensorContacts() const;
+    const std::vector<SolidContact>& solidContacts() const;
 
     struct Impl;
     std::unique_ptr<Impl> _impl;

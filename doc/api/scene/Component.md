@@ -32,6 +32,7 @@ Start by asking who should drive the work. A node can be attached for the entire
 | Initialize and release per-session state | `simulationStarted`, `simulationStopped` |
 | Advance visual gameplay once per running scene frame | `simulationUpdate` |
 | Submit controller intent, then read the solved pose | `beforePhysicsStep`, `afterPhysicsStep` |
+| Receive solid impacts | `onCollisionEnter` |
 | Receive node broadcasts | `onTriggerEnter`, `onTriggerExit` |
 | Track a component's own sensor | [TriggerBaseComponent](TriggerBaseComponent.md) callbacks `onSensorEnter`, `onSensorExit` |
 | Draw widgets on a physical screen | [UserInterfaceComponent](UserInterfaceComponent.md) callback `onDrawUI` |
@@ -232,6 +233,14 @@ void simulationUpdate(float delta) override
     }
 }
 ```
+
+### Solid collisions
+
+Override `onCollisionEnter(std::weak_ptr<Node> self, std::weak_ptr<Node> other, const CollisionInfo& info)` in a component on a rigid body or standalone static collider. Both owners receive one event when the pair starts touching, even if several child colliders make contact. Separation followed by contact generates another event. Sensors and virtual characters use separate contact handling. Trigger masks do not filter solid impacts.
+
+`bg2e::scene::CollisionInfo` contains a representative contact midpoint (`point`) and a unit normal pointing toward the recipient (`normal`), both in scene world coordinates. `relativeSpeed` is the magnitude of the relative velocity at that point in metres per second, including rotation.
+
+Callbacks run on the simulation caller after all fixed steps for the frame. Use `despawn()` to queue removal through the main loop. A projectile that should react only once can set a flag before requesting removal because several distinct impacts may already be queued.
 
 ### Trigger events
 

@@ -1081,6 +1081,95 @@ public:
     unsigned steps = 0;
 };
 
+class CollisionListener final : public bg2e::scene::Component {
+public:
+    BG2E_COMPONENT_TYPE_NAME("CollisionListener");
+
+    std::shared_ptr<bg2e::scene::Component> clone() const override
+    {
+        return std::make_shared<CollisionListener>();
+    }
+
+    void afterPhysicsStep(float) override
+    {
+        ++steps;
+    }
+
+    void onCollisionEnter(std::weak_ptr<Node> self, std::weak_ptr<Node> other,
+        const bg2e::scene::CollisionInfo& info) override
+    {
+        check(thread == std::this_thread::get_id() && self.lock().get() == ownerNode() &&
+            other.lock().get() == expected, "Collision delivered to the wrong node or thread");
+        events.push_back(info);
+        deliveredAt = steps;
+    }
+
+    Node* expected = nullptr;
+    unsigned steps = 0;
+    unsigned deliveredAt = 0;
+    std::vector<bg2e::scene::CollisionInfo> events;
+    const std::thread::id thread = std::this_thread::get_id();
+};
+
+void collisionSession()
+{
+    auto scene = std::make_shared<bg2e::scene::Scene>();
+    auto root = std::make_shared<Node>("Domain");
+    root->addComponent(new Domain());
+    root->addComponent(bg2e::scene::TransformComponent::makeTranslated({0, 10, 0}));
+    root->addComponent(new bg2e::scene::CameraComponent());
+    root->camera()->setProjection(new bg2e::math::PerspectiveProjection());
+    scene->setSceneRoot(root);
+    scene->setMainCamera(root->camera());
+    childOf(*root, "Parallel domain")->addComponent(new Domain());
+
+    auto floor = childOf(*root, "Floor");
+    auto surface = std::make_shared<Collider>();
+    auto shape = surface->settings();
+    shape.size = {8, 1, 8};
+    surface->setSettings(shape);
+    floor->addComponent(surface);
+    auto target = childOf(*root, "Compound", {0, 0.99f, 0});
+    auto rigid = std::make_shared<RigidBody>();
+    auto motion = rigid->settings();
+    motion.linearVelocity.y = -2;
+    motion.triggerMask = 0;
+    rigid->setSettings(motion);
+    target->addComponent(rigid);
+    childOf(*target, "Left", {-1, 0, 0})->addComponent(new Collider());
+    childOf(*target, "Right", {1, 0, 0})->addComponent(new Collider());
+    auto a = std::make_shared<CollisionListener>();
+    auto b = std::make_shared<CollisionListener>();
+    floor->addComponent(a);
+    target->addComponent(b);
+    a->expected = target.get();
+    b->expected = floor.get();
+
+    SimulationDelegate simulation;
+    simulation.start(scene);
+    auto& world = simulation.world(0);
+    const auto dt = world.stepSeconds();
+    const auto handle = simulation.body(*target);
+    simulation.update(2 * dt);
+    check(a->events.size() == 1 && b->events.size() == 1 && b->deliveredAt == 2,
+        "Expected one deferred collision per body without sensors");
+    const auto& hit = b->events.front();
+    check(hit.normal.y > 0.99f && a->events.front().normal == -hit.normal &&
+        hit.point == a->events.front().point && std::abs(hit.point.y - 10.5f) < 0.02f &&
+        hit.relativeSpeed > 1.9f, "Incorrect collision point, normal or relative speed");
+
+    world.setAwake(handle, false);
+    simulation.update(2 * dt);
+    world.setAwake(handle, true);
+    simulation.update(dt);
+    check(b->events.size() == 1, "Waking a resting body repeated the impact");
+    world.setPose(handle, Pose{{0, 5, 0}});
+    simulation.update(dt);
+    world.setPose(handle, Pose{{0, 0.99, 0}});
+    simulation.update(dt);
+    check(a->events.size() == 2 && b->events.size() == 2, "Missing collision after separation");
+}
+
 class TriggerListener final : public bg2e::scene::Component {
 public:
     BG2E_COMPONENT_TYPE_NAME("TriggerListener");
@@ -1938,6 +2027,7 @@ int main()
         movingPlatform();
         locomotion(runtime);
         characterPlatform(runtime);
+        collisionSession();
         triggerSession();
         interactionSession();
         cameraAndPlayerSession();

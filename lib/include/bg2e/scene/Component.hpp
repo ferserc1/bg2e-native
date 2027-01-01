@@ -47,6 +47,12 @@ class TriggerComponent;
 
 struct SceneLoadProgress;
 
+struct CollisionInfo {
+    glm::vec3 point{0};  // World-space contact midpoint.
+    glm::vec3 normal{0}; // World-space unit normal toward the recipient.
+    float relativeSpeed = 0; // Relative point velocity magnitude in m/s.
+};
+
 class BG2E_API Component : public std::enable_shared_from_this<Component> {
     friend class Node;
 
@@ -119,6 +125,12 @@ class BG2E_API Component : public std::enable_shared_from_this<Component> {
     {
     }
     virtual void afterPhysicsStep(float /* delta */)
+    {
+    }
+
+    // Once per solid body pair on entry, after the frame's fixed steps.
+    virtual void onCollisionEnter(std::weak_ptr<Node> /* thisNode */, std::weak_ptr<Node> /* otherNode */,
+        const CollisionInfo& /* info */)
     {
     }
 

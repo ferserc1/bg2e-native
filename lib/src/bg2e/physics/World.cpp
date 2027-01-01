@@ -325,20 +325,37 @@ struct World::Impl : JPH::ContactListener {
     // Each world runs a single-threaded Jolt job system. Only the worker
     // solving this world writes its contact list until the batch barrier.
     std::vector<SensorContact> contacts;
+    std::vector<SolidContact> solids;
     size_t sensorCount = 0;
 
     void recordContact(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold)
     {
-        if (manifold.mPenetrationDepth >= 0 && (a.IsSensor() || b.IsSensor()))
+        if (manifold.mPenetrationDepth < 0)
+        {
+            return;
+        }
+        if (a.IsSensor() || b.IsSensor())
         {
             const auto& volume = a.IsSensor() ? a : b;
             const auto& body = a.IsSensor() ? b : a;
             const auto participant = slots[body.GetID().GetIndex()].participant;
-            if (participant != SIZE_MAX)
+            if (!body.IsStatic() && participant != SIZE_MAX)
             {
                 contacts.push_back({slots[volume.GetID().GetIndex()].participant, participant, false});
             }
+            return;
         }
+
+        const auto first = slots[a.GetID().GetIndex()].participant;
+        const auto second = slots[b.GetID().GetIndex()].participant;
+        if (first == SIZE_MAX || second == SIZE_MAX || manifold.mRelativeContactPointsOn1.empty())
+        {
+            return;
+        }
+        const auto point = manifold.mBaseOffset +
+            (manifold.mRelativeContactPointsOn1[0] + manifold.mRelativeContactPointsOn2[0]) * 0.5f;
+        const auto speed = (a.GetPointVelocity(point) - b.GetPointVelocity(point)).Length();
+        solids.push_back({first, second, fromVector(JPH::Vec3(point)), -fromVector(manifold.mWorldSpaceNormal), speed});
     }
 
     void OnContactAdded(const JPH::Body& a, const JPH::Body& b,
@@ -527,9 +544,19 @@ BodyHandle World::createBody(const BodySettings& settings)
     return registerBody(settings, false);
 }
 
+bool World::isActive(BodyHandle body) const
+{
+    return _impl->bodies().IsActive(_impl->lookup(body).id);
+}
+
 void World::bindParticipant(BodyHandle body, size_t index)
 {
     _impl->lookup(body).participant = index;
+    // Standalone worlds without scene participants need no contact callbacks.
+    if (!_impl->system.GetContactListener())
+    {
+        _impl->system.SetContactListener(_impl.get());
+    }
 }
 
 void World::bindParticipant(CharacterHandle character, size_t index)
@@ -540,6 +567,11 @@ void World::bindParticipant(CharacterHandle character, size_t index)
 const std::vector<World::SensorContact>& World::sensorContacts() const
 {
     return _impl->contacts;
+}
+
+const std::vector<World::SolidContact>& World::solidContacts() const
+{
+    return _impl->solids;
 }
 
 BodyHandle World::registerBody(const BodySettings& settings, bool sensor)
@@ -643,7 +675,6 @@ BodyHandle World::registerBody(const BodySettings& settings, bool sensor)
     if (sensor)
     {
         ++_impl->sensorCount;
-        _impl->system.SetContactListener(_impl.get());
     }
     return handle;
 }
@@ -661,10 +692,6 @@ void World::destroyBody(BodyHandle handle)
     if (slot.isSensor)
     {
         --_impl->sensorCount;
-        if (!_impl->sensorCount)
-        {
-            _impl->system.SetContactListener(nullptr);
-        }
     }
     _impl->remove(slot.id);
     slot = {};
@@ -799,6 +826,7 @@ void World::step()
         _impl->walk(entry);
     }
     _impl->contacts.clear();
+    _impl->solids.clear();
     auto error = _impl->system.Update(stepSeconds(), 1, &_impl->scratch, &_impl->jobs);
     if (error != JPH::EPhysicsUpdateError::None)
     {

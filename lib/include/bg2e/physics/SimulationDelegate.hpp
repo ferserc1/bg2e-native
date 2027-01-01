@@ -140,9 +140,9 @@ private:
     void attachSubtree(scene::Node& root);
     void validateRemoval(scene::Node& root) const;
     void detachSubtree(scene::Node& root);
-    void prepareTriggers(bool initializing);
-    void collectTriggers();
-    void dispatchTriggers();
+    void prepareContacts(bool initializing);
+    void collectContacts();
+    void dispatchContacts();
     void updateParticipantDomain(const scene::Node& root, size_t destination);
     void transferCharacter(Character& character, size_t destination);
     void publishCharacter(Character& character);
