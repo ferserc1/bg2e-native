@@ -31,6 +31,7 @@
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/ColliderComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
+#include <bg2e/scene/TriggerBaseComponent.hpp>
 #include <bg2e/scene/TriggerComponent.hpp>
 #include <bg2e/reflection/Registry.hpp>
 #include <command/SceneRetention.hpp>
@@ -1125,6 +1126,42 @@ private:
     }
 };
 
+class PrivateSensor final : public bg2e::scene::TriggerBaseComponent {
+public:
+    BG2E_COMPONENT_TYPE_NAME("PrivateSensor");
+
+    std::shared_ptr<bg2e::scene::Component> clone() const override
+    {
+        return std::make_shared<PrivateSensor>();
+    }
+
+    Collider::Settings volume() const override
+    {
+        Collider::Settings shape;
+        shape.offset.x = 5;
+        return shape;
+    }
+    uint32_t triggerMask() const override
+    {
+        return 1;
+    }
+
+    Node* visitor = nullptr;
+    std::vector<bool> events;
+
+protected:
+    void onSensorEnter(std::weak_ptr<Node> other) override
+    {
+        check(other.lock().get() == visitor, "Wrong private sensor visitor on enter");
+        events.push_back(true);
+    }
+    void onSensorExit(std::weak_ptr<Node> other) override
+    {
+        check(other.lock().get() == visitor, "Wrong private sensor visitor on exit");
+        events.push_back(false);
+    }
+};
+
 void triggerSession()
 {
     using Trigger = bg2e::scene::TriggerComponent;
@@ -1164,6 +1201,11 @@ void triggerSession()
     shape.kind = Collider::Kind::Capsule;
     capsule->setSettings(shape);
     childOf(*visitor, "Capsule", {0, 1, 0})->addComponent(capsule);
+    auto sensor = std::make_shared<PrivateSensor>();
+    sensor->visitor = visitor.get();
+    zone->addComponent(sensor);
+    check(zone->trigger() == trigger.get() && sensor->trigger() == trigger.get(),
+        "A private sensor must not replace the conventional trigger");
     auto a = std::make_shared<TriggerListener>();
     auto b = std::make_shared<TriggerListener>();
     zone->addComponent(a);
@@ -1180,6 +1222,7 @@ void triggerSession()
     simulation.update(2 * dt);
     check(a->events == b->events && a->events.size() == 1 && a->events[0] == std::make_pair(true, 2u),
         "Sleeping compound must enter once after both ticks");
+    check(sensor->events == std::vector<bool>{true}, "Private sensor did not independently detect the character");
     auto motion = body->settings();
     motion.triggerMask = 2;
     body->setSettings(motion);
@@ -1200,6 +1243,7 @@ void triggerSession()
     simulation.update(dt);
     check(a->events == b->events && a->events.size() == 4 && !a->events.back().first,
         "Moving trigger failed to exit or ignored character mask");
+    check(sensor->events == std::vector<bool>{true, false}, "Private sensor ignored the visitor mask");
     a->expected = visitor.get();
     layers.triggerMask = 1;
     character->setSettings(layers);
@@ -1214,6 +1258,16 @@ void triggerSession()
     simulation.update(2 * dt);
     check(a->events.size() == 8 && a->events[6] == std::make_pair(true, a->steps) &&
         a->events[7] == std::make_pair(false, a->steps), "Lost an enter and exit within one frame");
+    check(sensor->events == std::vector<bool>{true, false, true, false, true},
+        "Conventional trigger mask changes leaked into private callbacks");
+
+    zone->transform()->setMatrix(glm::scale(glm::mat4(1), glm::vec3(0, 1, 1)));
+    simulation.update(dt);
+    check(sensor->events.size() == 5, "A singular draft transform lost the previous sensor");
+    zone->transform()->setMatrix(glm::scale(glm::mat4(1), glm::vec3(0.15f, 1, 1)));
+    simulation.update(dt);
+    check(sensor->events.size() == 6 && !sensor->events.back() && a->events.size() == 8,
+        "Sensor failed to resume after a valid scale or broadcast a private exit");
 }
 
 void cameraAndPlayerSession()

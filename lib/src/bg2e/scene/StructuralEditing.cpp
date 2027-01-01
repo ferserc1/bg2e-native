@@ -25,7 +25,7 @@
 #include <bg2e/scene/PhysicsDomainComponent.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
-#include <bg2e/scene/TriggerComponent.hpp>
+#include <bg2e/scene/TriggerBaseComponent.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/Node.hpp>
@@ -103,7 +103,7 @@ void validateMembership(Node& node, const Component& changed)
             throw std::invalid_argument("Change the generated collider through its builder");
         }
         // Physics settings and plugin behavior leave the builder's output intact.
-        if (!isEditableComponent(changed.typeName()) && !dynamic_cast<const TriggerComponent*>(&changed) &&
+        if (!isEditableComponent(changed.typeName()) && !dynamic_cast<const TriggerBaseComponent*>(&changed) &&
             !dynamic_cast<const ColliderComponent*>(&changed) && !dynamic_cast<const RigidBodyComponent*>(&changed) &&
             !dynamic_cast<const CharacterControllerComponent*>(&changed) &&
             !dynamic_cast<const PlayerControllerComponent*>(&changed) &&

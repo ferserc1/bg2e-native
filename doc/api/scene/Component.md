@@ -233,6 +233,10 @@ void simulationUpdate(float delta) override
 
 ### Trigger events
 
+Derive from [TriggerBaseComponent](../../../lib/include/bg2e/scene/TriggerBaseComponent.hpp) to track an independent sensor. Implement `volume()` with a box, sphere, capsule or cylinder and `triggerMask()` with the accepted visitor layers. The nearest physics domain owns the sensor. Override `onSensorEnter(other)` and `onSensorExit(other)` to receive only that sensor's transitions after the fixed steps. Both take a weak node reference.
+
+A specialized sensor keeps its transitions private by default. Override `broadcastsTriggerEvents()` to return `true` to also send the conventional events described below. `TriggerComponent` enables this broadcast. A separate sensor on the same node can therefore track a different volume without firing a conventional light switch. The `trigger()` shortcuts still select the conventional component.
+
 `onTriggerEnter` and `onTriggerExit` each receive two `std::weak_ptr<bg2e::scene::Node>` arguments. Both sides receive the event with their **own** node first. A component on the visitor can react just as a component on the sensor can. The peer may already have expired on exit. Several fixed ticks can produce an enter and an exit in the same frame, both delivered after the last tick.
 
 ```cpp

@@ -18,15 +18,13 @@
 
 #pragma once
 
-#include <bg2e/scene/ColliderComponent.hpp>
+#include <bg2e/scene/TriggerBaseComponent.hpp>
 
 namespace bg2e::scene {
 
-class BG2E_API TriggerComponent final : public Component {
+class BG2E_API TriggerComponent final : public TriggerBaseComponent {
 public:
     BG2E_COMPONENT_TYPE_NAME("Trigger");
-
-    using Kind = ColliderComponent::Kind;
 
     struct Settings {
         Kind kind = Kind::Box;
@@ -51,9 +49,15 @@ public:
     }
     void setSettings(const Settings& settings);
 
+    ColliderComponent::Settings volume() const override
+    {
+        return _settings.volume();
+    }
+    uint32_t triggerMask() const override
+    {
+        return _settings.triggerMask;
+    }
     physics::Geometry geometry(physics::Pose& domainPose) const;
-    void collectDependencyIssues(const ComponentValidationContext& context,
-        std::vector<ComponentIssue>& issues) const override;
 
     std::shared_ptr<Component> clone() const override;
     void deserialize(std::shared_ptr<json::JsonNode> data, const std::filesystem::path& base) override;
@@ -61,6 +65,11 @@ public:
     std::shared_ptr<json::JsonNode> serializeReferences(const std::filesystem::path& base) override;
 
 private:
+    bool broadcastsTriggerEvents() const override
+    {
+        return true;
+    }
+
     Settings _settings;
 };
 

@@ -20,7 +20,7 @@
 #include <bg2e/physics/DomainTransfer.hpp>
 #include <bg2e/scene/CharacterControllerComponent.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
-#include <bg2e/scene/TriggerComponent.hpp>
+#include <bg2e/scene/TriggerBaseComponent.hpp>
 #include "SimulationBody.hpp"
 #include "SimulationJobs.hpp"
 
@@ -38,7 +38,7 @@ using DomainComponent = bg2e::scene::PhysicsDomainComponent;
 using Controller = bg2e::scene::CharacterControllerComponent;
 using Collider = bg2e::scene::ColliderComponent;
 using RigidBody = bg2e::scene::RigidBodyComponent;
-using Trigger = bg2e::scene::TriggerComponent;
+using Trigger = bg2e::scene::TriggerBaseComponent;
 
 bool enabledInScene(Node* node, const Node* root)
 {
@@ -81,6 +81,7 @@ struct SimulationDelegate::TriggerState {
         World* world = nullptr;
         BodyHandle handle{};
         Pose pose{};
+        bool invalid = false;
     };
 
     // Participant indices survive native body rebuilds and preserve scene order.
@@ -395,9 +396,12 @@ void SimulationDelegate::bindSubtree(Node& root)
             {
                 if (domainIndex == SIZE_MAX)
                 {
-                    throw std::invalid_argument("Trigger outside a physics domain: " + source.name());
+                    std::cerr << "Skipping sensor outside a physics domain: " << source.name() << '\n';
                 }
-                _triggers->sensors.push_back({index});
+                else
+                {
+                    _triggers->sensors.push_back({index});
+                }
             }
             else if (component.get() == rigid)
             {
@@ -884,7 +888,18 @@ void SimulationDelegate::prepareTriggers(bool initializing)
         }
         auto& target = *domain.world;
         Pose pose;
-        auto geometry = static_cast<Trigger&>(*item.component).geometry(pose);
+        Geometry geometry;
+        if (const auto* error = static_cast<Trigger&>(*item.component).sensorGeometry(pose, geometry))
+        {
+            // Keep the last valid registration during transient transform edits.
+            if (!sensor.invalid)
+            {
+                std::cerr << "Cannot update sensor on " << node->name() << ": " << error << '\n';
+                sensor.invalid = true;
+            }
+            continue;
+        }
+        sensor.invalid = false;
         if (sensor.world == &target && sameVolume(target.shape(sensor.handle)->geometry(), geometry))
         {
             if (sensor.pose.position != pose.position || sensor.pose.orientation != pose.orientation)
@@ -934,7 +949,7 @@ void SimulationDelegate::collectTriggers()
             {
                 continue;
             }
-            const auto accepted = static_cast<Trigger&>(*a.component).settings().triggerMask;
+            const auto accepted = static_cast<Trigger&>(*a.component).triggerMask();
             const auto layers = hit.character ? static_cast<Controller&>(*b.component).settings().triggerMask :
                 static_cast<RigidBody&>(*b.component).settings().triggerMask;
             if (accepted & layers)
@@ -974,6 +989,29 @@ void SimulationDelegate::dispatchTriggers()
     {
         const auto a = _participants[event.pair.first].node;
         const auto b = _participants[event.pair.second].node;
+        // Keep the sensor alive across callbacks that can change scene membership.
+        const auto sensor = std::static_pointer_cast<Trigger>(_participants[event.pair.first].component);
+        const bool broadcast = sensor->broadcastsTriggerEvents();
+        if (auto owner = a.lock(); enabledInScene(owner.get(), session->rootNode()) && sensor->ownerNode() == owner.get())
+        {
+            if (event.entered)
+            {
+                sensor->onSensorEnter(b);
+            }
+            else
+            {
+                sensor->onSensorExit(b);
+            }
+        }
+        if (_scene != session)
+        {
+            break;
+        }
+        if (!broadcast)
+        {
+            continue;
+        }
+
         const auto notify = [&](std::weak_ptr<Node> self, std::weak_ptr<Node> other)
         {
             auto node = self.lock();

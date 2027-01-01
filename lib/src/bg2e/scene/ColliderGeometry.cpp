@@ -93,18 +93,19 @@ RigidBodyComponent::Frame split(const glm::mat4& m)
     return {{glm::dvec3(m[3]), glm::normalize(glm::quat_cast(axes))}, scale};
 }
 
+bool equalScale(float a, float b)
+{
+    return std::abs(a - b) <= 1e-5f * std::max(a, b);
+}
+
 physics::Geometry primitive(const ColliderComponent::Settings& settings, glm::vec3 scale)
 {
     scale = glm::abs(scale);
-    const auto equal = [](float a, float b)
-    {
-        return std::abs(a - b) <= 1e-5f * std::max(a, b);
-    };
     if (settings.kind == Kind::Box)
     {
         return physics::Box{settings.size * scale};
     }
-    if (!equal(scale.x, scale.z))
+    if (!equalScale(scale.x, scale.z))
     {
         throw std::invalid_argument("Round colliders need equal X and Z scales");
     }
@@ -112,7 +113,7 @@ physics::Geometry primitive(const ColliderComponent::Settings& settings, glm::ve
     {
         return physics::Cylinder{settings.radius * scale.x, settings.height * scale.y};
     }
-    if (!equal(scale.x, scale.y))
+    if (!equalScale(scale.x, scale.y))
     {
         throw std::invalid_argument("Spheres and capsules need uniform scale");
     }
@@ -393,17 +394,75 @@ physics::Geometry TriggerComponent::geometry(physics::Pose& domainPose) const
     throw std::invalid_argument("Trigger is outside a physics domain");
 }
 
-void TriggerComponent::collectDependencyIssues(const ComponentValidationContext&,
+const char* TriggerBaseComponent::sensorGeometry(physics::Pose& pose, physics::Geometry& geometry) const
+{
+    const auto shape = volume();
+    auto matrix = detail::colliderTransform(shape);
+    auto* node = ownerNode();
+    while (node && !node->getComponent<PhysicsDomainComponent>())
+    {
+        matrix = local(*node) * matrix;
+        node = node->parent();
+    }
+    if (!node)
+    {
+        return "Trigger is outside a physics domain";
+    }
+
+    RigidBodyComponent::Frame frame;
+    if (const auto* error = detail::collisionFrame(matrix, frame))
+    {
+        return error;
+    }
+    // A plugin can supply a primitive directly, bypassing TriggerComponent::setSettings.
+    const auto scale = glm::abs(frame.scale);
+    const auto positive = [](float value)
+    {
+        return std::isfinite(value) && value > 0;
+    };
+    if (shape.kind == Kind::Box)
+    {
+        const auto half = shape.size * scale * 0.5f;
+        if (!positive(half.x) || !positive(half.y) || !positive(half.z))
+        {
+            return "Trigger box dimensions must be finite and positive";
+        }
+    }
+    else
+    {
+        if (shape.kind != Kind::Sphere && shape.kind != Kind::Cylinder && shape.kind != Kind::Capsule)
+        {
+            return "A trigger requires a primitive volume";
+        }
+        const float radius = shape.radius * scale.x;
+        const float height = shape.height * (shape.kind == Kind::Cylinder ? scale.y : scale.x);
+        if (!positive(radius) || (shape.kind == Kind::Cylinder && !positive(height * 0.5f)) ||
+            (shape.kind == Kind::Capsule && (!positive(height) || height < 2 * radius)))
+        {
+            return "Invalid trigger radius or height";
+        }
+        if (!equalScale(scale.x, scale.z))
+        {
+            return "Round colliders need equal X and Z scales";
+        }
+        if (shape.kind != Kind::Cylinder && !equalScale(scale.x, scale.y))
+        {
+            return "Spheres and capsules need uniform scale";
+        }
+    }
+    pose = frame.pose;
+    geometry = primitive(shape, scale);
+    return nullptr;
+}
+
+void TriggerBaseComponent::collectDependencyIssues(const ComponentValidationContext&,
     std::vector<ComponentIssue>& issues) const
 {
-    try
+    physics::Pose pose;
+    physics::Geometry geometry;
+    if (const auto* error = sensorGeometry(pose, geometry))
     {
-        physics::Pose pose;
-        geometry(pose);
-    }
-    catch (const std::invalid_argument& error)
-    {
-        issues.push_back({"physics.trigger", ComponentIssueSeverity::Error, error.what(),
+        issues.push_back({"physics.trigger", ComponentIssueSeverity::Error, error,
             "Use a trigger within a physics domain with compatible dimensions and scale."});
     }
 }

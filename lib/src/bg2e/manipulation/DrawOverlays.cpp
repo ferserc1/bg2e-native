@@ -20,7 +20,7 @@
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/scene/Node.hpp>
-#include <bg2e/scene/TriggerComponent.hpp>
+#include <bg2e/scene/TriggerBaseComponent.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <algorithm>
 #include <cmath>
@@ -407,9 +407,12 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
                 const auto bounds = collider->usesMesh() ? _colliderCache->bounds(*node, *collider) : detail::ColliderBounds{};
                 outline(collider->settings(), bounds);
             }
-            if (auto* trigger = node->getComponent<scene::TriggerComponent>())
+            for (const auto& component : node->orderedComponents())
             {
-                outline(trigger->settings().volume(), {});
+                if (auto* sensor = dynamic_cast<const scene::TriggerBaseComponent*>(component.get()))
+                {
+                    outline(sensor->volume(), {});
+                }
             }
         }
         auto* gizmo = node->getComponent<GizmoComponent>();

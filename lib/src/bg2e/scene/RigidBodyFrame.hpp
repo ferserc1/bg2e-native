@@ -50,14 +50,8 @@ inline bool invertibleAffine(const glm::mat4& matrix)
     return affineError(matrix) == nullptr;
 }
 
-inline const char* rigidBodyFrame(Node* node, RigidBodyComponent::Frame& result)
+inline const char* collisionFrame(const glm::mat4& matrix, RigidBodyComponent::Frame& result)
 {
-    auto* domain = node && node->parent() ? node->parent()->physicsDomain() : nullptr;
-    if (!domain || node->getComponent<PhysicsDomainComponent>())
-    {
-        return "A rigid body must descend from a physics domain and cannot itself be a domain";
-    }
-    const auto matrix = domain->relativeMatrix(node);
     if (const auto* error = affineError(matrix))
     {
         return error;
@@ -85,6 +79,17 @@ inline const char* rigidBodyFrame(Node* node, RigidBodyComponent::Frame& result)
     }
     result = {{glm::dvec3(matrix[3]), glm::normalize(glm::quat_cast(axes))}, scale};
     return nullptr;
+}
+
+inline const char* rigidBodyFrame(Node* node, RigidBodyComponent::Frame& result)
+{
+    auto* domain = node && node->parent() ? node->parent()->physicsDomain() : nullptr;
+    if (!domain || node->getComponent<PhysicsDomainComponent>())
+    {
+        return "A rigid body must descend from a physics domain and cannot itself be a domain";
+    }
+    const auto matrix = domain->relativeMatrix(node);
+    return collisionFrame(matrix, result);
 }
 
 }
