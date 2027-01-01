@@ -21,6 +21,8 @@
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/manipulation/GizmoAndSelectionRenderer.hpp>
 #include <bg2e/geo/cube.hpp>
+#include <bg2e/scene/ComponentEditing.hpp>
+#include <bg2e/scene/UserInterfaceComponent.hpp>
 #include <stdexcept>
 
 using namespace bg2e;
@@ -33,10 +35,56 @@ void require(bool value)
     }
 }
 
+void panelSelection(draw::Engine& engine)
+{
+    auto node = std::make_shared<scene::Node>();
+    auto panel = std::make_shared<scene::UserInterfaceComponent>();
+    auto selectable = std::make_shared<manipulation::SelectableComponent>();
+    node->addComponent(panel);
+    node->addComponent(selectable);
+    manipulation::SelectionManager manager(&engine);
+    int changes = 0;
+    manager.onSelect([&]()
+    {
+        ++changes;
+    });
+    require(manager.addToSelectedItems(node.get()));
+    const auto item = manager.selectedItem();
+    const auto id = selectable->identifier(0);
+    const auto checkSelection = [&]()
+    {
+        manager.refreshSelection();
+        require(changes == 1 && manager.selectedItem() == item && manager.selectedNode() == node.get());
+        require(item && item->lockRenderable() == panel && selectable->isSelected(0));
+        require(id && selectable->identifier(0) == id);
+    };
+    for (const char* key : {"width", "height"})
+    {
+        scene::editing::PropertyEdit edit{{{panel->typeName(), key, {}, false}},
+            reflection::PropertyType::Float, 0.1f};
+        auto transaction = scene::editing::editProperty(panel, edit);
+        require(transaction->begin().accepted() && transaction->update(edit).accepted());
+        checkSelection();
+        edit.proposed = 0.15f;
+        require(transaction->update(edit).accepted() && transaction->changed());
+        checkSelection();
+        require(transaction->undo().accepted());
+        checkSelection();
+        require(transaction->redo().accepted());
+        checkSelection();
+    }
+    require(panel->width() == 0.15f && panel->height() == 0.15f);
+    node->removeComponent(panel);
+    node->addComponent(panel->clone());
+    manager.refreshSelection();
+    require(item->expired() && !manager.selectedNode() && selectable->identifier(0) != id);
+}
+
 int main()
 {
     // CPU-only contract checks: no Engine::init, window, GPU or MainLoop.
     draw::Engine engine;
+    panelSelection(engine);
     manipulation::SelectionManager manager(&engine);
     manager.init();
     auto geometry = std::make_shared<draw::Drawable>();

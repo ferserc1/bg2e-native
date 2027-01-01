@@ -25,6 +25,7 @@
 #include <bg2e/gpu/Instance.hpp>
 #include <bg2e/app/PreferencesStore.hpp>
 #include "detail/ImGuiBackend.hpp"
+#include "detail/TextureUserInterface.hpp"
 #include "detail/ImageRegistry.hpp"
 #include "detail/ToolbarConfiguration.hpp"
 #include <imgui.h>
@@ -453,6 +454,10 @@ void UserInterface::finishFrame()
     else if (_delegate)
     {
         _delegate->drawUI();
+    }
+    if (auto* panels = detail::TextureUserInterface::forEngine(*_impl->drawEngine))
+    {
+        panels->captureInput();
     }
     ImGui::Render();
     _impl->prepared = true;

@@ -66,14 +66,28 @@ void userInterfacePanel()
     panel->setPixelsPerUnit(1000);
     panel->setUpdateDistance(0);
     require(panel->textureSize() == glm::uvec2(150, 200), "Valid UI edit did not recover");
+    const auto geometry = panel->geometry();
+    require(panel->uiScale() == 1.0f, "UI panels should use the original scale by default");
+    panel->setUiScale(16.0f);
+    panel->setUiScale(0);
+    require(panel->uiScale() == 16.0f, "Invalid UI scale replaced the current value");
+    panel->setUiScale(0.75f);
+    require(panel->uiScale() == 0.75f, "UI scale did not recover after an invalid edit");
+    panel->setUiScale(32.0f);
+    require(panel->geometry() == geometry && panel->textureSize() == glm::uvec2(150, 200),
+        "UI scale changed physical size or pixel density");
     UserInterfaceComponent restored;
     restored.deserialize(panel->serializeReferences({}), {});
     require(restored.textureSize() == panel->textureSize() && restored.width() == panel->width() &&
-        restored.updateDistance() == 0 && restored.pixelsPerUnit() == 1000, "UI settings failed to round-trip");
+        restored.updateDistance() == 0 && restored.pixelsPerUnit() == 1000 && restored.uiScale() == 32.0f, "UI settings failed to round-trip");
+    auto legacy = panel->serializeReferences({});
+    legacy->objectValue().erase("uiScale");
+    restored.deserialize(legacy, {});
+    require(restored.uiScale() == 1.0f, "Legacy panels should retain their original appearance");
     auto copy = std::static_pointer_cast<UserInterfaceComponent>(editing::cloneComponent(*panel));
     require(!copy->ownerNode() && copy->geometry() != panel->geometry() &&
-        copy->textureSize() == panel->textureSize(), "UI clone did not isolate panel resources");
-    for (const char* key : {"width", "height", "pixelsPerUnit", "updateDistance"})
+        copy->textureSize() == panel->textureSize() && copy->uiScale() == panel->uiScale(), "UI clone did not isolate panel resources");
+    for (const char* key : {"width", "height", "pixelsPerUnit", "uiScale", "updateDistance"})
     {
         editing::PropertyEdit edit{{{panel->typeName(), key, {}, false}}, reflection::PropertyType::Float, 1.0f};
         require(!editing::validateProperty(*panel, edit), "UI field unavailable to the inspector");

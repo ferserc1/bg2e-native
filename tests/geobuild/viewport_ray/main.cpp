@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/geobuild/ViewportRay.hpp>
+#include "../../../lib/src/bg2e/ui/detail/PanelPicking.hpp"
 
 #include <cmath>
 #include <limits>
@@ -80,6 +81,42 @@ void checkProjection(const glm::dmat4& projection, ClipDepth depth, ClipY y)
     }
 }
 
+void checkPanelPicking()
+{
+    using namespace bg2e::ui::detail;
+    ViewportRayInput input;
+    input.viewportSize = {800, 400};
+    input.cursor = {400, 200};
+    input.projection = glm::perspectiveRH_ZO(1.0, 2.0, 0.1, 10.0);
+    const auto ray = buildViewportRay(input);
+    require(ray.has_value());
+    PanelHit hit;
+    const auto pick = [&](uint64_t id, glm::dvec3 center, glm::dvec3 x, glm::dvec3 y)
+    {
+        pickPanel(hit, *ray, input.projection, id, center, x, y);
+    };
+    const glm::dvec3 x{1, 0, 0}, y{0, 1, 0};
+    pick(1, {0, 0, -12}, x, y);
+    pick(2, {0, 0, 1}, x, y);
+    pick(3, {0, 0, -3}, -x, y);
+    pick(4, {0, 0, -3}, glm::dvec3(0), y);
+    pick(5, {2, 0, -3}, x, y);
+    require(hit.id == 0);
+    pick(6, {0, 0, -5}, x, y);
+    require(hit.id == 6 && hit.uv == glm::dvec2(0.5));
+    // A tilted and sheared front face with the cursor above and right of center.
+    pick(7, {-0.75, -0.5, -2}, {1, 0, 0.3}, {0.5, 1, 0});
+    pick(8, {0, 0, -4}, x, y);
+    require(hit.id == 7 && glm::length(hit.uv - glm::dvec2(0.75, 0.25)) < 1e-8);
+    input.projection = glm::orthoRH_ZO(-2.0, 2.0, -1.0, 1.0, 0.1, 10.0);
+    input.cursor = {200, 100};
+    const auto parallel = buildViewportRay(input);
+    require(parallel.has_value());
+    hit = {};
+    pickPanel(hit, *parallel, input.projection, 9, {0, 0, -2}, 2.0 * x, y);
+    require(hit.id == 9 && glm::length(hit.uv - glm::dvec2(0.25)) < 1e-8);
+}
+
 void checkInvalid()
 {
     ViewportRayInput input;
@@ -129,5 +166,6 @@ int main()
     infinite[2][2] = 0.0;
     infinite[3][2] = 0.5;
     checkProjection(infinite, ClipDepth::Reversed, ClipY::Down);
+    checkPanelPicking();
     checkInvalid();
 }

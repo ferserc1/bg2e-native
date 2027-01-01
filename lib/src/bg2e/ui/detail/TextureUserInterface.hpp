@@ -46,6 +46,7 @@ public:
         uint64_t id;
         gpu::Image* target;
         std::function<void(LabelGenerator&)> draw;
+        float uiScale = 1.0f;
     };
 
     static TextureUserInterface* forEngine(draw::Engine& engine);
@@ -57,6 +58,9 @@ public:
     TextureUserInterface& operator=(const TextureUserInterface&) = delete;
 
     std::shared_ptr<gpu::Image> createTarget(uint64_t id, gpu::Size2D size) const;
+
+    // Called after the window UI has processed events and before its Render().
+    void captureInput();
 
     void recordScene(const draw::FrameContext& frame, const draw::RenderQueue& queue,
         const glm::mat4& view, const glm::mat4& projection);

@@ -27,16 +27,26 @@
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/draw/RenderQueue.hpp>
 #include <bg2e/scene/UserInterfaceComponent.hpp>
+#include <bg2e/manipulation/SelectableComponent.hpp>
+#include <bg2e/manipulation/SelectionManager.hpp>
+#include <bg2e/scene/UIInteractionComponent.hpp>
+#include <bg2e/scene/CharacterControllerComponent.hpp>
+#include <bg2e/scene/PhysicsDomainComponent.hpp>
+#include <bg2e/gpu/Instance.hpp>
+#include <bg2e/gpu/SurfaceFrame.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
 #include <bg2e/gpu/Factory.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/ui/Button.hpp>
+#include <bg2e/ui/Layout.hpp>
+#include <bg2e/ui/Value.hpp>
 #include <bg2e/ui/UserInterface.hpp>
 #include "../lib/src/bg2e/ui/detail/TextureUserInterface.hpp"
 #include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 
 #include <array>
+#include <cmath>
 #include <vector>
 #include <filesystem>
 #include <iostream>
@@ -66,11 +76,13 @@ public:
 class PanelProbe final : public bg2e::scene::UserInterfaceComponent {
 public:
     unsigned draws = 0;
+    uint32_t buttonHeight = 0;
 
 protected:
     void onDrawUI(bg2e::ui::LabelGenerator& label) override
     {
         ++draws;
+        buttonHeight = bg2e::ui::Layout::calcButtonHeight("Power");
         UserInterfaceComponent::onDrawUI(label);
     }
 };
@@ -112,10 +124,212 @@ bool checkScenePanel(bg2e::draw::Engine& engine, bg2e::ui::detail::TextureUserIn
     submit(2); // Outside the frustum.
     submit(0);
     const auto geometry = panel->geometry();
+    const auto normalHeight = panel->buttonHeight;
+    panel->setUiScale(10.0f);
+    submit(0);
+    if (!normalHeight || panel->buttonHeight <= 8 * normalHeight || panel->prepareResources(engine) ||
+        panel->geometry() != geometry || panel->drawMaterial(0)->albedoTexture()->imageResource() != image)
+    {
+        return false;
+    }
     panel->setPixelsPerUnit(1000);
-    return panel->draws == 3 && image->currentLayout() == gpu::ImageLayout::ShaderReadOnly &&
-        panel->prepareResources(engine) && panel->geometry() == geometry &&
-        panel->drawMaterial(0)->albedoTexture()->imageResource()->size() == gpu::Size2D{400, 300};
+    if (panel->draws != 4 || image->currentLayout() != gpu::ImageLayout::ShaderReadOnly ||
+        !panel->prepareResources(engine) || panel->geometry() != geometry ||
+        panel->drawMaterial(0)->albedoTexture()->imageResource()->size() != gpu::Size2D{400, 300})
+    {
+        return false;
+    }
+
+    auto selectable = std::make_shared<manipulation::SelectableComponent>();
+    node->addComponent(selectable);
+    manipulation::SelectionManager selection(&engine);
+    if (!selection.addToSelectedItems(node.get()))
+    {
+        return false;
+    }
+    const auto id = selectable->identifier(0);
+    panel->setWidth(0.25f);
+    panel->setHeight(0.5f);
+    if (!panel->prepareResources(engine) || panel->geometry() == geometry)
+    {
+        return false;
+    }
+    selection.refreshSelection();
+    return selection.selectedNode() == node.get() && selectable->isSelected(0) && selectable->identifier(0) == id &&
+        panel->drawMaterial(0)->albedoTexture()->imageResource()->size() == gpu::Size2D{250, 500};
+}
+
+class ButtonProbe final : public bg2e::scene::UserInterfaceComponent {
+public:
+    int clicks = 0;
+    std::string text;
+
+protected:
+    void onDrawUI(bg2e::ui::LabelGenerator& label) override
+    {
+        if (clicks)
+        {
+            bg2e::ui::Value::text(label("Name"), text);
+        }
+        else if (bg2e::ui::Button::button(label("Power")))
+        {
+            ++clicks;
+        }
+    }
+};
+
+bool checkPanelInput(bg2e::draw::Engine& engine, bg2e::ui::UserInterface& overlay,
+    bg2e::ui::detail::TextureUserInterface& session)
+{
+    using namespace bg2e;
+    auto root = std::make_shared<scene::Node>("Domain");
+    root->addComponent(new scene::PhysicsDomainComponent());
+    root->physicsDomain()->setGravity(glm::vec3(0));
+    const auto child = [](scene::Node& parent, const char* name, glm::vec3 position)
+    {
+        auto node = std::make_shared<scene::Node>(name);
+        node->addComponent(scene::TransformComponent::makeTranslated(position));
+        parent.addChild(node);
+        return node;
+    };
+    auto zone = child(*root, "Station", {0, 1, 0});
+    auto station = std::make_shared<scene::UIInteractionComponent>();
+    zone->addComponent(station);
+    auto player = child(*root, "Player", {0, 0, 0});
+    player->addComponent(new scene::CharacterControllerComponent());
+    player->addComponent(new scene::PlayerControllerComponent());
+    player->addComponent(new scene::CameraComponent());
+    player->camera()->setProjection(new math::PerspectiveProjection());
+    auto capsule = std::make_shared<scene::ColliderComponent>();
+    auto shape = capsule->settings();
+    shape.kind = scene::ColliderComponent::Kind::Capsule;
+    capsule->setSettings(shape);
+    child(*player, "Capsule", {0, 1, 0})->addComponent(capsule);
+    auto document = std::make_shared<scene::Scene>();
+    document->setSceneRoot(root);
+    document->setMainCamera(player->camera());
+
+    auto farPanel = std::make_shared<ButtonProbe>();
+    auto nearPanel = std::make_shared<ButtonProbe>();
+    for (auto panel : {farPanel, nearPanel})
+    {
+        child(*root, "Panel", {0.16f, -0.12f, panel == farPanel ? -0.8f : -0.5f})->addComponent(panel);
+        panel->setPixelsPerUnit(500);
+        panel->loadResources(engine);
+        if (!panel->renderable())
+        {
+            return false;
+        }
+    }
+    physics::SimulationDelegate simulation;
+    simulation.start(document);
+    simulation.update(simulation.world(0).stepSeconds());
+    simulation.update(station->transitionSeconds());
+    if (scene::UIInteractionComponent::active(*document) != station || !station->acceptsPanelInput())
+    {
+        return false;
+    }
+    const auto seated = player->camera()->viewMatrix();
+    if (std::abs(seated[3].y + 1.0f) > 0.001f)
+    {
+        return false;
+    }
+    station->setFreeLookKey(app::KeyEvent::KeyLeftShift);
+    simulation.keyDown(app::KeyEvent::KeyLeftAlt);
+    if (simulation.mouseInputCaptured())
+    {
+        return false;
+    }
+    simulation.keyDown(app::KeyEvent::KeyLeftShift);
+    if (!simulation.mouseInputCaptured() || station->acceptsPanelInput())
+    {
+        return false;
+    }
+    simulation.relativeMouseMove(40, -20);
+    const auto turned = player->camera()->viewMatrix();
+    simulation.keyUp(app::KeyEvent::KeyLeftShift);
+    simulation.relativeMouseMove(30, 20);
+    simulation.update(simulation.world(0).stepSeconds());
+    if (turned == seated || turned != player->camera()->viewMatrix() || simulation.mouseInputCaptured() ||
+        !station->acceptsPanelInput())
+    {
+        return false;
+    }
+
+    struct ProbeFrame final : gpu::SurfaceFrame {
+        gpu::Image* image = nullptr;
+
+        gpu::Image* colorImage() const override
+        {
+            return image;
+        }
+        gpu::Image* depthImage() const override
+        {
+            return nullptr;
+        }
+        bool isValid() const override
+        {
+            return image && image->isValid();
+        }
+    } surface;
+    surface.image = nearPanel->drawMaterial(0)->albedoTexture()->imageResource().get();
+    const auto submit = [&](bool refresh)
+    {
+        draw::RenderQueue queue;
+        queue.beginFrame(engine);
+        for (auto panel : {farPanel, nearPanel})
+        {
+            auto* node = panel->ownerNode();
+            queue.enqueue(*node, *panel, 0, node->worldMatrix());
+        }
+        engine.device()->immediateSubmit([&](gpu::CommandBuffer* command)
+        {
+            overlay.newFrame(*command, surface);
+            if (refresh)
+            {
+                draw::FrameContext frame{engine, *command, *surface.image, surface.image->size()};
+                session.recordScene(frame, queue, glm::mat4(1), glm::scale(glm::mat4(1), glm::vec3(1, 1, -1)));
+            }
+        });
+    };
+    submit(true);
+    auto* window = engine.instance()->window();
+    int width = 0, height = 0;
+    SDL_GetWindowSize(window, &width, &height);
+    SDL_Event motion{};
+    motion.type = SDL_MOUSEMOTION;
+    motion.motion.windowID = SDL_GetWindowID(window);
+    motion.motion.x = width / 2;
+    motion.motion.y = height / 2;
+    const auto click = [&]()
+    {
+        SDL_Event button{};
+        button.button.windowID = motion.motion.windowID;
+        button.button.button = SDL_BUTTON_LEFT;
+        overlay.processEvent(&motion);
+        button.type = SDL_MOUSEBUTTONDOWN;
+        overlay.processEvent(&button);
+        submit(false);
+        button.type = SDL_MOUSEBUTTONUP;
+        overlay.processEvent(&button);
+        submit(true);
+        submit(true);
+    };
+    click();
+    // Removing the first panel moves the second to a different atlas tile.
+    farPanel->setUpdateDistance(0.1f);
+    click();
+    SDL_Event text{};
+    text.type = SDL_TEXTINPUT;
+    text.text.windowID = motion.motion.windowID;
+    text.text.text[0] = 'a';
+    overlay.processEvent(&text);
+    submit(true);
+    station->release();
+    text.text.text[0] = 'b';
+    overlay.processEvent(&text);
+    submit(true);
+    return nearPanel->clicks == 1 && nearPanel->text == "a" && farPanel->clicks == 0;
 }
 
 bool checkTexturePanels(bg2e::draw::Engine& engine)
@@ -176,10 +390,23 @@ bool checkTexturePanels(bg2e::draw::Engine& engine)
     {
         return false;
     }
+    // A scaled tile must not affect another tile in the same frame or the next frame.
+    const float overlayScale = ui::UserInterface::getScale();
+    panels[0].uiScale = 1.5f;
+    if (!render(panels) || pixels(*a) == filled || pixels(*d) != filled ||
+        ui::UserInterface::getScale() != overlayScale)
+    {
+        return false;
+    }
+    panels[0].uiScale = 1.0f;
+    if (!render(panels) || pixels(*a) != filled)
+    {
+        return false;
+    }
     panels[1].draw = button;
     return render(std::span(panels).subspan(1, 1)) && pixels(*b) == filled &&
         pixels(*a) == filled && pixels(*c) == empty && pixels(*d) == filled &&
-        checkScenePanel(engine, session);
+        checkScenePanel(engine, session) && checkPanelInput(engine, overlay, session);
 }
 
 void checkSimulationCursor()

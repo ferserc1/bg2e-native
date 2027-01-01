@@ -46,6 +46,10 @@ public:
     {
         return _pixelsPerUnit;
     }
+    float uiScale() const
+    {
+        return _uiScale;
+    }
     float updateDistance() const
     {
         return _updateDistance;
@@ -55,6 +59,8 @@ public:
     void setWidth(float value);
     void setHeight(float value);
     void setPixelsPerUnit(float value);
+    // Scales widget metrics inside the panel without changing the quad or target.
+    void setUiScale(float value);
     // Zero disables the distance cutoff. A frozen panel keeps its last texture.
     void setUpdateDistance(float value);
 
@@ -69,6 +75,9 @@ public:
             .displayName("Height").step(0.01);
         type.template accessor<float>("pixelsPerUnit", &Panel::pixelsPerUnit, &Panel::setPixelsPerUnit)
             .displayName("Pixels per unit").step(1);
+        type.template accessor<float>("uiScale", &Panel::uiScale, &Panel::setUiScale)
+            .displayName("UI Scale").drag().min(minUiScale).step(0.01)
+            .tooltip("Scale text and widget spacing without resizing the panel or its texture.");
         type.template accessor<float>("updateDistance", &Panel::updateDistance, &Panel::setUpdateDistance)
             .displayName("Update distance").min(0).step(0.1);
     }
@@ -99,9 +108,12 @@ private:
     void setDimensions(float width, float height, float density);
     std::shared_ptr<draw::Drawable> makeDrawable() const;
 
+    static constexpr float minUiScale = 0.1f;
+
     float _width = 0.4f;
     float _height = 0.3f;
     float _pixelsPerUnit = 2000;
+    float _uiScale = 1.0f;
     float _updateDistance = 5;
     const uint64_t _id;
     uint64_t _count = 0;

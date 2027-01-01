@@ -39,9 +39,11 @@ The [scene](../api/scene/Scene.md#camera-and-player-selection) owns the configur
 
 ### UI interaction stations
 
-`UIInteractionComponent` is a private box sensor. Its reflected `size` gives the full local extents. A conventional `TriggerComponent` can share the node and broadcast events independently. Place the bottom face at floor level and put the screens in the direction of local −Z. The collider overlay marks that face and the standing direction.
+`UIInteractionComponent` is a private box sensor. Its reflected `size` gives the full local extents. A conventional `TriggerComponent` can share the node and broadcast events independently. Place the box center at eye height. The collider overlay marks the screen on the local −Z face.
 
-Only the active player's character can enter interaction during simulation. The first station takes control, centers the character's feet on the bottom face, aligns the view while preserving the eye offset and releases mouse capture. The first Escape dismisses interaction before pause or stop shortcuts. The character keeps the new pose and the previous mouse capture is restored. Remaining inside does not reactivate the station. Leaving the volume, disabling the station, switching players or stopping simulation also ends interaction.
+The first station entered by the active player saves the body and camera transforms. After physics publication, the simulation delegate advances the horizontal character position and upright heading, synchronizing each interpolated pose with the physical controller. The camera independently interpolates to the center and orientation of the box. A camera sharing the capsule node uses a view override so its pitch and eye height leave the capsule upright. Both transitions use smoothstep timing and quaternion interpolation. Keep the path clear because the scripted placement does not sweep the capsule against obstacles.
+
+Holding the configured free look key captures relative motion and rotates the view. Releasing it restores the pointer and preserves the viewing direction. Escape takes priority over application shortcuts and begins the return from the current pose. The station restores the original transforms and cursor capture before releasing control. Remaining inside does not reactivate it. Leaving the volume, disabling the station, switching players or stopping simulation cancels the interaction immediately.
 
 ## Snapshot and restoration
 

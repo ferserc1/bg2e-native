@@ -65,7 +65,7 @@ static const char preferencesContext[] = "app";
 static constexpr char showSceneFpsKey[] = "showSceneFpsInWindowTitle";
 static constexpr bool defaultShowSceneFps = true;
 
-static bool releaseInteraction(Application& application)
+static std::shared_ptr<scene::UIInteractionComponent> activeInteraction(Application& application)
 {
     auto simulation = application.simulationDelegate();
     auto* current = simulation ? simulation->scene() : nullptr;
@@ -78,12 +78,7 @@ static bool releaseInteraction(Application& application)
             current = root ? root->scene() : nullptr;
         }
     }
-    if (auto station = current ? scene::UIInteractionComponent::active(*current) : nullptr)
-    {
-        station->release();
-        return true;
-    }
-    return false;
+    return current ? scene::UIInteractionComponent::active(*current) : nullptr;
 }
 
 SDL_Window* createSDLWindow(const WindowConfig& cfg, gpu::WindowType windowType)
@@ -461,7 +456,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
     int storeHeight = _windowConfig.height;
     bool modalWasBlocking = false;
     bool interactionEscape = false;
-    std::bitset<SDL_NUM_SCANCODES> modalKeys;
+    std::bitset<SDL_NUM_SCANCODES> reservedKeys;
 
     while (!quit)
     {
@@ -473,11 +468,11 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                 _inputManager.focusLost();
                 int keyCount = 0;
                 const auto* heldKeys = SDL_GetKeyboardState(&keyCount);
-                for (std::size_t index = 0; index < std::min(modalKeys.size(), std::size_t(keyCount)); ++index)
+                for (std::size_t index = 0; index < std::min(reservedKeys.size(), std::size_t(keyCount)); ++index)
                 {
                     if (heldKeys[index])
                     {
-                        modalKeys.set(index);
+                        reservedKeys.set(index);
                     }
                 }
             }
@@ -567,12 +562,17 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                 }
                 else if (!_operationStep && (event.type == SDL_KEYUP || event.type == SDL_KEYDOWN))
                 {
+                    auto station = activeInteraction(*application);
                     // Consume both edges before application shortcuts can pause or stop the session.
                     if (event.key.keysym.sym == SDLK_ESCAPE)
                     {
                         if (event.type == SDL_KEYDOWN && !event.key.repeat)
                         {
-                            interactionEscape = !modalBlocking && releaseInteraction(*application);
+                            interactionEscape = !modalBlocking && station;
+                            if (interactionEscape)
+                            {
+                                station->keyDown(KeyEvent::KeyEscape);
+                            }
                         }
                         if (interactionEscape)
                         {
@@ -580,19 +580,31 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                             continue;
                         }
                     }
-                    const auto scancode = static_cast<std::size_t>(event.key.keysym.scancode);
-                    const bool tracked = scancode < modalKeys.size();
-                    // Shortcut dispatch happens on release. Suppress the
-                    // release even when that press was used to dismiss a modal.
-                    const bool suppress = modalBlocking || (tracked && modalKeys[scancode] &&
-                        (event.type == SDL_KEYUP || event.key.repeat != 0));
-                    if (tracked && (modalBlocking || event.type == SDL_KEYUP || event.key.repeat == 0))
+                    const auto bg2eEvent = KeyEvent::fromSDLEvent(event);
+                    if (station && bg2eEvent.key() == station->freeLookKey())
                     {
-                        modalKeys.set(scancode, modalBlocking && event.type == SDL_KEYDOWN);
+                        if (event.type == SDL_KEYUP)
+                        {
+                            station->keyUp(bg2eEvent);
+                        }
+                        else if (!modalBlocking && !event.key.repeat)
+                        {
+                            station->keyDown(bg2eEvent);
+                        }
+                    }
+                    const auto scancode = static_cast<std::size_t>(event.key.keysym.scancode);
+                    const bool tracked = scancode < reservedKeys.size();
+                    // Let the window UI receive keyboard and text events, but keep
+                    // shortcuts from firing even if the interaction ends before key-up.
+                    const bool reserved = modalBlocking || station;
+                    const bool suppress = reserved || (tracked && reservedKeys[scancode] &&
+                        (event.type == SDL_KEYUP || event.key.repeat != 0));
+                    if (tracked && (reserved || event.type == SDL_KEYUP || event.key.repeat == 0))
+                    {
+                        reservedKeys.set(scancode, reserved && event.type == SDL_KEYDOWN);
                     }
                     if (!suppress)
                     {
-                        const auto bg2eEvent = KeyEvent::fromSDLEvent(event);
                         if (event.key.state == SDL_PRESSED)
                         {
                             _inputManager.keyDown(bg2eEvent);

@@ -1288,10 +1288,18 @@ void interactionSession()
     station->setSize({0, 2, 2});
     check(station->size().x == 2, "A draft size replaced the last valid interaction volume");
     station->setSize({3, 2, 2});
+    check(station->freeLookKey() == Key::KeyLeftAlt && station->transitionSeconds() == 0.5f,
+        "Unexpected free look or transition default");
+    station->setTransitionSeconds(0.75f);
+    station->setTransitionSeconds(0.1f);
+    station->setFreeLookKey(Key::KeyLeftShift);
+    station->setFreeLookKey(Key::KeyEscape);
     Station restored;
     restored.deserialize(bg2e::json::JsonParser(station->serialize({})->serialize()).parse(), {});
     const auto* type = bg2e::reflection::TypeRegistry::get().type(station->typeName());
     check(restored.size() == station->size() && zone->trigger() && type && type->property("size") &&
+        restored.transitionSeconds() == 0.75f && restored.freeLookKey() == Key::KeyLeftShift &&
+        type->property("transitionSeconds") && type->property("freeLookKey") &&
         bg2e_composer::command::supportedComponent(restored), "Interaction registration or size round trip failed");
 
     auto listener = std::make_shared<SimulationListener>();
@@ -1323,9 +1331,18 @@ void interactionSession()
     scene->setActivePlayer(player.get());
     simulation.teleport(*visitor, {3.5, 0, 0});
     simulation.update(dt);
-    const auto pose = visitor->transform()->matrix();
-    check(Station::active(*scene) == station && glm::length(glm::vec3(pose[3]) - glm::vec3(3, 0, 0)) < 0.001f &&
-        pose[2].x > 0.999f && eyes->transform()->matrix()[3].y == 1.6f, "Station alignment failed");
+    const auto entry = visitor->transform()->matrix();
+    const auto eyeOffset = eyes->transform()->matrix();
+    check(Station::active(*scene) == station && !station->acceptsPanelInput() && entry[3].x == 3.5f,
+        "Interaction skipped the entry transition");
+    simulation.update(0.375f);
+    const auto halfway = eyes->worldMatrix();
+    check(std::abs(halfway[3].x - 3.25f) < 0.001f && std::abs(halfway[3].y - 1.3f) < 0.001f &&
+        halfway[2].x > 0.6f && halfway[2].x < 0.8f, "Station camera did not interpolate the eye pose");
+    simulation.update(0.375f);
+    const auto pose = eyes->worldMatrix();
+    check(station->acceptsPanelInput() && glm::length(glm::vec3(pose[3]) - glm::vec3(3, 1, 0)) < 0.001f &&
+        pose[2].x > 0.999f, "Station alignment depends on the player's eye height");
     simulation.keyDown(Key::KeyW);
     simulation.relativeMouseMove(5, 2);
     simulation.keyUp(Key::KeyW);
@@ -1334,8 +1351,13 @@ void interactionSession()
     simulation.keyUp(Key::KeyEscape);
     check(!listener->presses && !listener->releases && listener->motion == glm::ivec2(0),
         "Station input reached the simulation graph");
-    check(!Station::active(*scene) && simulation.isRunning() && visitor->transform()->matrix() == pose,
-        "Interaction Escape leaked to the stop shortcut or restored the old pose");
+    check(Station::active(*scene) && !station->acceptsPanelInput() && simulation.isRunning(),
+        "Escape ended simulation or skipped the return transition");
+    simulation.update(0.375f);
+    check(std::abs(eyes->worldMatrix()[3].x - halfway[3].x) < 0.001f, "Return transition jumped");
+    simulation.update(0.375f);
+    check(!Station::active(*scene) && visitor->transform()->matrix() == entry && eyes->transform()->matrix() == eyeOffset,
+        "Escape failed to restore the entry transforms");
     simulation.update(dt);
     check(!Station::active(*scene), "Interaction restarted without a new entry");
     simulation.teleport(*visitor, {8, 0, 0});
@@ -1343,6 +1365,18 @@ void interactionSession()
     simulation.teleport(*visitor, {3.5, 0, 0});
     simulation.update(dt);
     check(Station::active(*scene) == station, "Interaction failed to restart on re-entry");
+    simulation.update(0.25f);
+    const auto interrupted = eyes->worldMatrix();
+    simulation.keyDown(Key::KeyEscape);
+    simulation.keyUp(Key::KeyEscape);
+    check(eyes->worldMatrix() == interrupted, "Interrupting entry snapped the camera");
+    simulation.update(0.75f);
+    check(!Station::active(*scene) && visitor->transform()->matrix() == entry && eyes->transform()->matrix() == eyeOffset,
+        "Interrupted entry failed to restore transforms");
+    simulation.teleport(*visitor, {8, 0, 0});
+    simulation.update(dt);
+    simulation.teleport(*visitor, {3.5, 0, 0});
+    simulation.update(dt);
     zone->setDisabled();
     simulation.update(dt);
     check(!Station::active(*scene), "Disabled station retained input");

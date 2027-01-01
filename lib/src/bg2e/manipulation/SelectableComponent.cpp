@@ -19,6 +19,7 @@
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 #include <bg2e/scene/Node.hpp>
+#include "SelectionIdentity.hpp"
 #include <limits>
 #include <stdexcept>
 
@@ -47,19 +48,12 @@ void SelectableComponent::update(float)
     }
 
     auto component = ownerNode()->drawableRender();
-    std::shared_ptr<const void> drawableIdentity;
-    std::shared_ptr<const void> meshIdentity;
-    uint32_t count = 0;
-    if (component)
+    const auto identity = component ? detail::selectionIdentity(*component) : detail::SelectionIdentity{};
+    const auto count = identity.mesh ? component->submeshesCount() : 0u;
+    if (_drawableIdentity.lock() != identity.resource || _meshIdentity.lock() != identity.mesh || count != _submeshCount)
     {
-        drawableIdentity = component->geometryIdentity();
-        meshIdentity = component->geometry();
-        count = meshIdentity ? component->submeshesCount() : 0;
-    }
-    if (_drawableIdentity.lock() != drawableIdentity || _meshIdentity.lock() != meshIdentity || count != _submeshCount)
-    {
-        _drawableIdentity = drawableIdentity;
-        _meshIdentity = meshIdentity;
+        _drawableIdentity = identity.resource;
+        _meshIdentity = identity.mesh;
         _submeshCount = count;
         _identifier.clear();
         _submeshSelected.assign(count, false);

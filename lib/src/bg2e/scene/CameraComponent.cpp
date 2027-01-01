@@ -21,6 +21,8 @@
 #include <bg2e/scene/ComponentFactoryRegistry.hpp>
 
 #include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/UIInteractionComponent.hpp>
+#include "RigidBodyFrame.hpp"
 #include <stdexcept>
 #include <typeinfo>
 
@@ -65,6 +67,22 @@ const glm::mat4& CameraComponent::viewMatrix() const
 {
     if (ownerNode())
     {
+        // A camera mounted directly on a character cannot tilt or change eye
+        // height through its node without also transforming the physics capsule.
+        auto* world = ownerNode()->scene();
+        auto station = world ? UIInteractionComponent::active(*world) : nullptr;
+        if (station && station->_viewOverride && station->_eyes.lock().get() == ownerNode())
+        {
+            if (auto* domain = station->physicsDomainNode())
+            {
+                const auto pose = domain->worldMatrix() * station->_view;
+                if (detail::invertibleAffine(pose))
+                {
+                    _viewMatrix = glm::inverse(pose);
+                }
+                return _viewMatrix;
+            }
+        }
         _viewMatrix = ownerNode()->invertedWorldMatrix();
     }
     return _viewMatrix;

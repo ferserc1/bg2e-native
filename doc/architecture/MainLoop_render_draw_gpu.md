@@ -495,6 +495,22 @@ device's 2D image limit. If packing or allocation fails, recording returns
 `false` and the previous textures remain intact. A failed callback skips its
 own copy while other panels can still update.
 
+### Input for scene panels
+
+During [station interaction](physics.md#ui-interaction-stations) the window UI
+samples its processed ImGui events before rendering. The session keeps button,
+wheel, key and text transitions across UI-only presentations and coalesces
+pointer motion. A backlog of 32 samples cancels pending gestures. Window UI
+capture and modal dialogs take precedence over the panels.
+
+The deferred pass builds a single ray from the logical window position and the
+unjittered camera matrices. [Panel picking](../../lib/src/bg2e/ui/detail/PanelPicking.hpp)
+intersects the visible, in-range quads in world space and converts the nearest
+front-face hit to top-left UV coordinates. The session maps these into the
+current atlas tile before the second context starts its frame. It adjusts the
+previous frame's window hit rectangles when tiles move. Ending interaction
+clears active widgets and queued events without discarding panel textures.
+
 ## Invalidation, pause and asynchronous work
 
 `requestFrame()` is atomic/thread-safe and requests a presentation wakeup; it

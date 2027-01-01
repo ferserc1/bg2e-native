@@ -67,7 +67,8 @@ UserInterfaceComponent::UserInterfaceComponent()
 
 UserInterfaceComponent::UserInterfaceComponent(const UserInterfaceComponent& other)
     : _width(other._width), _height(other._height), _pixelsPerUnit(other._pixelsPerUnit),
-      _updateDistance(other._updateDistance), _id(nextPanelId++), _drawable(makeDrawable())
+      _uiScale(other._uiScale), _updateDistance(other._updateDistance),
+      _id(nextPanelId++), _drawable(makeDrawable())
 {
     _priority = other._priority;
     _ignoreSerialization = other._ignoreSerialization;
@@ -114,6 +115,16 @@ void UserInterfaceComponent::setHeight(float value)
 void UserInterfaceComponent::setPixelsPerUnit(float value)
 {
     setDimensions(_width, _height, value);
+}
+
+void UserInterfaceComponent::setUiScale(float value)
+{
+    if (!std::isfinite(value) || value < minUiScale)
+    {
+        std::cerr << "UI scale must be finite and at least " << minUiScale << '\n';
+        return;
+    }
+    _uiScale = value;
 }
 
 void UserInterfaceComponent::setUpdateDistance(float value)
@@ -292,6 +303,7 @@ void UserInterfaceComponent::deserialize(std::shared_ptr<json::JsonNode> data, c
         return value.value_or(fallback);
     };
     setDimensions(number("width", _width), number("height", _height), number("pixelsPerUnit", _pixelsPerUnit));
+    setUiScale(number("uiScale", 1.0f));
     setUpdateDistance(number("updateDistance", _updateDistance));
 }
 
@@ -302,6 +314,7 @@ std::shared_ptr<json::JsonNode> UserInterfaceComponent::serializeReferences(cons
     object["width"] = json::JSON(_width);
     object["height"] = json::JSON(_height);
     object["pixelsPerUnit"] = json::JSON(_pixelsPerUnit);
+    object["uiScale"] = json::JSON(_uiScale);
     object["updateDistance"] = json::JSON(_updateDistance);
     return result;
 }

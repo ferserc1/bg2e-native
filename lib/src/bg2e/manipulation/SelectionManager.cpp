@@ -24,6 +24,7 @@
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
+#include "SelectionIdentity.hpp"
 
 namespace bg2e::manipulation {
 
@@ -33,7 +34,7 @@ SelectionItem SelectionItem::forRenderable(scene::Node& node, scene::DrawableRen
     result.node = node.weak_from_this();
     result.drawable = std::dynamic_pointer_cast<scene::DrawableRenderComponent>(component.shared_from_this());
     result.mesh = component.drawable();
-    result.resourceIdentity = component.geometryIdentity();
+    result.resourceIdentity = detail::selectionIdentity(component).resource;
     result.submesh = submesh;
     if (auto* selectable = node.getComponent<SelectableComponent>())
     {
@@ -59,7 +60,7 @@ bool SelectionItem::expired() const
     const auto identity = resourceIdentity.lock();
     const auto resource = mesh.lock();
     if (!component || component->ownerNode() != n.get() || n->drawableRender() != component.get() ||
-        (identity ? component->geometryIdentity() != identity : !resource || component->drawable() != resource))
+        (identity ? detail::selectionIdentity(*component).resource != identity : !resource || component->drawable() != resource))
     {
         return true;
     }

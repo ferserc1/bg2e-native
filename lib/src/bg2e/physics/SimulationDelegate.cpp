@@ -290,8 +290,8 @@ void SimulationDelegate::keyDown(const app::KeyEvent& event)
         if (event.key() == app::KeyEvent::KeyEscape)
         {
             _triggers->escapeHeld = true;
-            station->release();
         }
+        station->keyDown(event);
         return;
     }
     _input.keyDown(_scene->rootNode(), event);
@@ -300,9 +300,13 @@ void SimulationDelegate::keyDown(const app::KeyEvent& event)
 
 void SimulationDelegate::keyUp(const app::KeyEvent& event)
 {
-    if (!_scene || (event.key() == app::KeyEvent::KeyEscape && std::exchange(_triggers->escapeHeld, false)) ||
-        !interaction().expired())
+    if (!_scene || (event.key() == app::KeyEvent::KeyEscape && std::exchange(_triggers->escapeHeld, false)))
     {
+        return;
+    }
+    if (auto station = interaction().lock())
+    {
+        station->keyUp(event);
         return;
     }
     _input.keyUp(_scene->rootNode(), event);
@@ -319,7 +323,11 @@ void SimulationDelegate::mouseMove(int x, int y)
 
 void SimulationDelegate::relativeMouseMove(int dx, int dy)
 {
-    if (_scene && interaction().expired())
+    if (auto station = _scene ? interaction().lock() : nullptr)
+    {
+        station->relativeMouseMove(dx, dy);
+    }
+    else if (_scene)
     {
         _input.relativeMouseMove(_scene->rootNode(), dx, dy);
     }
@@ -354,6 +362,10 @@ void SimulationDelegate::focusLost()
     if (_scene)
     {
         _shortcuts.resetModifiers();
+        if (auto station = interaction().lock())
+        {
+            station->focusLost();
+        }
         releaseIfNeeded();
         _triggers->escapeHeld = false;
         _input.focusLost(_scene->rootNode());
@@ -1209,7 +1221,14 @@ void SimulationDelegate::update(float seconds)
             _globalElapsed -= globalStep;
         }
     }
+    // Resolve exits before moving the character. A new entry starts at its exact
+    // contact pose and advances on the next frame, after physics publication.
+    auto station = interaction().lock();
     dispatchTriggers();
+    if (station && _scene && interaction().lock() == station)
+    {
+        station->advance(seconds);
+    }
 }
 
 }
