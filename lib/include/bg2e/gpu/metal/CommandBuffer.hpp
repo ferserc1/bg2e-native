@@ -107,6 +107,7 @@ class CommandBuffer : public gpu::CommandBuffer {
     uint64_t _diagnosticSurface = 0, _diagnosticFrame = 0;
     uint32_t _diagnosticSlot = 0;
 
+    friend struct GuiAtlasCopy;
     friend class Device;
     friend class WindowSurface;
     friend class OffscreenSurface;

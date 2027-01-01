@@ -1,0 +1,425 @@
+/*
+ *    business grade graphic engine (bg2 engine)
+ *    Copyright (C) 2026  Fernando Serrano Carpena
+ *
+ *    This program is free software: you can redistribute it and/or modify
+ *    it under the terms of the GNU General Public License as published by
+ *    the Free Software Foundation, either version 3 of the License, or
+ *    (at your option) any later version.
+ *
+ *    This program is distributed in the hope that it will be useful,
+ *    but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *    GNU General Public License for more details.
+ *
+ *    You should have received a copy of the GNU General Public License
+ *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <bg2e/base/PlatformTools.hpp>
+#include "detail/TextureUserInterface.hpp"
+#include "detail/ImGuiBackend.hpp"
+#include "../gpu/GuiAtlas.hpp"
+#include <bg2e/gpu/CleanupManager.hpp>
+#include <bg2e/gpu/Device.hpp>
+#include <bg2e/gpu/SurfaceFrame.hpp>
+#include <bg2e/gpu/WindowSurface.hpp>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <iterator>
+#include <unordered_set>
+#include <vector>
+
+namespace bg2e::ui::detail {
+namespace {
+
+struct RestoreContext {
+    ImGuiContext* previous = ImGui::GetCurrentContext();
+
+    ~RestoreContext()
+    {
+        ImGui::SetCurrentContext(previous);
+    }
+};
+
+// Only the real presentation frame participates in queue submission.
+struct AtlasFrame final : gpu::SurfaceFrame {
+    std::shared_ptr<gpu::Image> image;
+
+    gpu::Image* colorImage() const override
+    {
+        return image.get();
+    }
+    gpu::Image* depthImage() const override
+    {
+        return nullptr;
+    }
+    bool isValid() const override
+    {
+        return image && image->isValid();
+    }
+};
+
+struct Tile {
+    const TextureUserInterface::Panel* panel;
+    uint32_t x = 0;
+    uint32_t y = 0;
+    bool ready = false;
+    int firstWindow = 0;
+};
+
+gpu::Size2D pack(std::vector<Tile>& tiles, uint32_t limit)
+{
+    uint64_t area = 0;
+    uint32_t widest = 0;
+    for (const auto& tile : tiles)
+    {
+        const auto size = tile.panel->target->size();
+        area += uint64_t(size.width) * size.height;
+        widest = std::max(widest, size.width);
+    }
+    if (area > uint64_t(limit) * limit)
+    {
+        return {};
+    }
+    std::stable_sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b)
+    {
+        return a.panel->target->height() > b.panel->target->height();
+    });
+    // Start near square and widen the shelves if the last row exceeds the device limit.
+    auto width = std::max(widest, uint32_t(std::ceil(std::sqrt(double(area)))));
+    for (;;)
+    {
+        gpu::Size2D extent;
+        uint32_t x = 0;
+        uint32_t y = 0;
+        for (auto& tile : tiles)
+        {
+            const auto size = tile.panel->target->size();
+            if (size.width > width - x)
+            {
+                x = 0;
+                y = extent.height;
+            }
+            tile.x = x;
+            tile.y = y;
+            x += size.width;
+            extent.width = std::max(extent.width, x);
+            extent.height = std::max(extent.height, y + size.height);
+            if (extent.height > limit)
+            {
+                break;
+            }
+        }
+        if (extent.height <= limit)
+        {
+            return extent;
+        }
+        if (width == limit)
+        {
+            return {};
+        }
+        width = std::min(limit, width * 2);
+    }
+}
+
+// Child windows, popups and tooltips can extend beyond their parent. Restrict
+// their GPU scissors to the tile of the callback that opened them.
+void clipWindows(ImGuiContext& context, const std::vector<Tile>& tiles)
+{
+    for (auto* window : context.Windows)
+    {
+        if (!window->Active || window->BeginOrderWithinContext < tiles.front().firstWindow)
+        {
+            continue;
+        }
+        const auto next = std::upper_bound(tiles.begin(), tiles.end(), window->BeginOrderWithinContext,
+            [](int order, const Tile& tile)
+            {
+                return order < tile.firstWindow;
+            });
+        const auto& tile = *std::prev(next);
+        for (auto& command : window->DrawList->CmdBuffer)
+        {
+            auto& clip = command.ClipRect;
+            clip.x = std::max(clip.x, float(tile.x));
+            clip.y = std::max(clip.y, float(tile.y));
+            clip.z = std::min(clip.z, float(tile.x + tile.panel->target->width()));
+            clip.w = std::min(clip.w, float(tile.y + tile.panel->target->height()));
+        }
+    }
+}
+
+bool drawPanel(const Tile& tile)
+{
+    const auto& panel = *tile.panel;
+    const auto name = "ui_" + std::to_string(panel.id);
+    LabelGenerator label(name);
+    ImGui::SetNextWindowPos({float(tile.x), float(tile.y)});
+    ImGui::SetNextWindowSize({float(panel.target->width()), float(panel.target->height())});
+    ImGui::SetNextWindowBgAlpha(1.0f);
+    constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+        ImGuiWindowFlags_NoScrollWithMouse;
+    const bool visible = ImGui::Begin(name.c_str(), nullptr, flags);
+    bool drawn = false;
+    if (visible)
+    {
+        ImGuiErrorRecoveryState saved;
+        ImGui::ErrorRecoveryStoreState(&saved);
+        try
+        {
+            panel.draw(label);
+            drawn = true;
+        }
+        catch (...)
+        {
+            std::cerr << "UI callback failed for " << name << ", retaining its previous texture.\n";
+            auto& io = ImGui::GetIO();
+            const auto assertOnError = io.ConfigErrorRecoveryEnableAssert;
+            io.ConfigErrorRecoveryEnableAssert = false;
+            ImGui::ErrorRecoveryTryToRecoverState(&saved);
+            io.ConfigErrorRecoveryEnableAssert = assertOnError;
+        }
+    }
+    ImGui::End();
+    return drawn;
+}
+
+}
+
+struct TextureUserInterface::Impl {
+    draw::Engine& engine;
+    ImGuiContext* context = nullptr;
+    std::unique_ptr<ImGuiBackend> backend;
+    AtlasFrame atlas;
+
+    explicit Impl(draw::Engine& owner) : engine(owner)
+    {
+    }
+
+    bool initialize()
+    {
+        if (context)
+        {
+            ImGui::SetCurrentContext(context);
+            return true;
+        }
+        if (engine.backendType() == gpu::BackendType::Vulkan)
+        {
+            backend = createVulkanImGuiBackend();
+        }
+#ifdef BG2E_IS_MAC
+        else if (engine.backendType() == gpu::BackendType::Metal)
+        {
+            backend = createMetalImGuiBackend();
+        }
+#endif
+        if (!backend)
+        {
+            return false;
+        }
+        context = ImGui::CreateContext();
+        ImGui::SetCurrentContext(context);
+        auto& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.LogFilename = nullptr;
+        auto& style = ImGui::GetStyle();
+        style.WindowMinSize = {1, 1};
+        style.WindowRounding = 0;
+        style.WindowBorderSize = 0;
+        try
+        {
+            backend->initialize(engine);
+            return true;
+        }
+        catch (const std::exception& error)
+        {
+            std::cerr << "Cannot initialize texture UI: " << error.what() << '\n';
+            shutdown();
+            return false;
+        }
+    }
+
+    void shutdown()
+    {
+        if (context)
+        {
+            ImGui::SetCurrentContext(context);
+            backend->shutdown();
+            backend.reset();
+            ImGui::DestroyContext(context);
+            context = nullptr;
+        }
+    }
+
+    std::shared_ptr<gpu::Image> allocate(gpu::Size2D size, gpu::ImageUsage usage, const std::string& name)
+    {
+        auto* device = engine.device();
+        auto* surface = engine.surface();
+        if (!device || !surface || size.isZero())
+        {
+            return {};
+        }
+        const auto limit = device->renderingCapabilities().maxImageDimension2D;
+        const auto format = surface->colorFormat();
+        if (size.width > limit || size.height > limit || !device->formatCapabilities(format).supports(usage))
+        {
+            std::cerr << "Unsupported UI texture size or format for " << name << '\n';
+            return {};
+        }
+        gpu::ImageDescription description;
+        description.size = size;
+        description.usage = usage;
+        description.format = format;
+        description.debugName = name;
+        try
+        {
+            return device->createImage(description);
+        }
+        catch (const std::exception& error)
+        {
+            std::cerr << "Cannot create " << name << ": " << error.what() << '\n';
+            return {};
+        }
+    }
+
+    bool prepareAtlas(gpu::Size2D size)
+    {
+        if (atlas.isValid() && atlas.image->pixelFormat() == engine.surface()->colorFormat() &&
+            atlas.image->width() >= size.width && atlas.image->height() >= size.height)
+        {
+            return true;
+        }
+        auto image = allocate(size, gpu::ImageUsage::ColorAttachment | gpu::ImageUsage::TransferSrc,
+            "ui-panel-render-atlas");
+        if (!image || !image->isValid())
+        {
+            return false;
+        }
+        if (atlas.image)
+        {
+            engine.cleanupManager().defer([previous = atlas.image]() {});
+        }
+        atlas.image = std::move(image);
+        return true;
+    }
+};
+
+TextureUserInterface::TextureUserInterface(draw::Engine& engine)
+    : _impl(std::make_unique<Impl>(engine))
+{
+}
+
+TextureUserInterface::~TextureUserInterface()
+{
+    RestoreContext restore;
+    _impl->shutdown();
+}
+
+std::shared_ptr<gpu::Image> TextureUserInterface::createTarget(uint64_t id, gpu::Size2D size) const
+{
+    return _impl->allocate(size, gpu::ImageUsage::TransferDst | gpu::ImageUsage::Sampled |
+        gpu::ImageUsage::TransferSrc, "ui-panel-" + std::to_string(id) + "-texture");
+}
+
+bool TextureUserInterface::record(gpu::CommandBuffer& command, float delta, std::span<const Panel> panels)
+{
+    if (panels.empty())
+    {
+        return true;
+    }
+    auto& engine = _impl->engine;
+    if (!command.isValid() || command.hasActiveScope() || !engine.device() || !engine.surface() || !engine.surface()->isValid())
+    {
+        return false;
+    }
+    const auto limit = engine.device()->renderingCapabilities().maxImageDimension2D;
+    std::vector<Tile> tiles;
+    std::unordered_set<uint64_t> ids;
+    std::unordered_set<gpu::Image*> targets;
+    for (const auto& panel : panels)
+    {
+        const auto* image = panel.target;
+        const auto required = gpu::ImageUsage::Sampled | gpu::ImageUsage::TransferDst;
+        if (!panel.draw || !image || !image->isValid() || image->device() != engine.device() ||
+            image->pixelFormat() != engine.surface()->colorFormat() || image->isCubemap() ||
+            image->mipLevels() != 1 || image->size().isZero() || image->width() > limit || image->height() > limit ||
+            (image->usage() & required) != required || !ids.insert(panel.id).second || !targets.insert(panel.target).second)
+        {
+            std::cerr << "Invalid or duplicate texture UI panel " << panel.id << '\n';
+            continue;
+        }
+        tiles.push_back({&panel});
+    }
+    if (tiles.empty())
+    {
+        return false;
+    }
+    const auto size = pack(tiles, limit);
+    if (size.isZero() || !_impl->prepareAtlas(size))
+    {
+        std::cerr << "Cannot fit UI panels into the render atlas.\n";
+        return false;
+    }
+    RestoreContext restore;
+    if (!_impl->initialize())
+    {
+        return false;
+    }
+    auto& atlas = _impl->atlas;
+    _impl->backend->prepareFrame(&command, &atlas);
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {float(size.width), float(size.height)};
+    io.DeltaTime = std::isfinite(delta) && delta > 0 ? delta : 1.0f / 60.0f;
+    ImGui::NewFrame();
+    for (auto& tile : tiles)
+    {
+        tile.firstWindow = _impl->context->WindowsActiveCount;
+        tile.ready = drawPanel(tile);
+    }
+    ImGui::Render();
+    clipWindows(*_impl->context, tiles);
+
+    // A single backend draw advances the Vulkan upload ring once per submission.
+    auto* source = atlas.colorImage();
+    command.transition(source, gpu::ImageLayout::ColorAttachment);
+    command.beginRendering(source);
+    command.clearColor(0, {0, 0, 0, 1});
+    command.endRendering();
+    command.transition(source, gpu::ImageLayout::ColorAttachment);
+    _impl->backend->draw(command, atlas);
+    command.transition(source, gpu::ImageLayout::TransferSrc);
+
+    auto copy = gpu::vk::GuiAtlasCopy::record;
+#ifdef BG2E_IS_MAC
+    if (engine.backendType() == gpu::BackendType::Metal)
+    {
+        copy = gpu::metal::GuiAtlasCopy::record;
+    }
+#endif
+    bool complete = tiles.size() == panels.size();
+    for (const auto& tile : tiles)
+    {
+        if (!tile.ready)
+        {
+            complete = false;
+            continue;
+        }
+        auto* image = tile.panel->target;
+        command.transition(image, gpu::ImageLayout::TransferDst);
+        if (!copy(command, *source, *image, tile.x, tile.y))
+        {
+            std::cerr << "UI texture copy failed for panel " << tile.panel->id << '\n';
+            complete = false;
+        }
+        command.transition(image, gpu::ImageLayout::ShaderReadOnly);
+    }
+    return complete;
+}
+
+}

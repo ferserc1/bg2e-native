@@ -27,9 +27,15 @@
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
 #include <bg2e/gpu/Factory.hpp>
+#include <bg2e/gpu/Device.hpp>
+#include <bg2e/ui/Button.hpp>
+#include <bg2e/ui/UserInterface.hpp>
+#include "../lib/src/bg2e/ui/detail/TextureUserInterface.hpp"
 #include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 
+#include <array>
+#include <vector>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -54,6 +60,64 @@ public:
 
     unsigned losses = 0;
 };
+
+bool checkTexturePanels(bg2e::draw::Engine& engine)
+{
+    using namespace bg2e;
+    using Session = ui::detail::TextureUserInterface;
+    ui::UserInterface overlay;
+    overlay.init(&engine);
+    Session session(engine);
+    auto a = session.createTarget(1, {96, 96});
+    auto b = session.createTarget(2, {96, 96});
+    auto c = session.createTarget(3, {96, 96});
+    auto d = session.createTarget(4, {96, 96});
+    if (!a || !b || !c || !d)
+    {
+        return false;
+    }
+    const auto button = [](ui::LabelGenerator& label)
+    {
+        ui::Button::button(label("Power"));
+    };
+    const auto blank = [](ui::LabelGenerator&) {};
+    std::array<Session::Panel, 4> panels{{
+        {1, a.get(), button}, {2, b.get(), blank}, {3, c.get(), blank}, {4, d.get(), button}
+    }};
+    const auto render = [&](std::span<const Session::Panel> batch)
+    {
+        bool ok = false;
+        engine.device()->immediateSubmit([&](gpu::CommandBuffer* command)
+        {
+            ok = session.record(*command, 1.0f / 60.0f, batch);
+        });
+        // The setter verifies the active context and skips unchanged preferences.
+        ui::UserInterface::setToolbarConfiguration(ui::UserInterface::getToolbarConfiguration());
+        return ok;
+    };
+    const auto pixels = [](gpu::Image& image)
+    {
+        std::vector<uint8_t> result;
+        if (image.currentLayout() == gpu::ImageLayout::ShaderReadOnly)
+        {
+            image.readPixels(result, {});
+        }
+        return result;
+    };
+    if (!render(panels))
+    {
+        return false;
+    }
+    const auto filled = pixels(*a);
+    const auto empty = pixels(*b);
+    if (filled.empty() || empty.empty() || filled == empty || pixels(*c) != empty || pixels(*d) != filled)
+    {
+        return false;
+    }
+    panels[1].draw = button;
+    return render(std::span(panels).subspan(1, 1)) && pixels(*b) == filled &&
+        pixels(*a) == filled && pixels(*c) == empty && pixels(*d) == filled;
+}
 
 void checkSimulationCursor()
 {
@@ -161,6 +225,12 @@ int main(int argc, char** argv)
             if (probe == "draw_renderer_initialization")
             {
                 draw::tests::runInitializationPreferencesProbe(engine);
+                if (!checkTexturePanels(engine))
+                {
+                    std::cerr << "Shared UI texture rendering or panel isolation failed.\n";
+                    engine.cleanup();
+                    return 1;
+                }
             }
             else if (probe == "draw_renderer_lifecycle")
             {

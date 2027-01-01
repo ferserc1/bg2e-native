@@ -34,6 +34,7 @@
 #include <bg2e/gpu/CubeMap.hpp>
 #include <bg2e/gpu/Image.hpp>
 #include <bg2e/gpu/SurfaceFrame.hpp>
+#include "../GuiAtlas.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -845,6 +846,30 @@ void CommandBuffer::drawIndexed(uint32_t indexCount, uint32_t instanceCount,
     }
     flushPendingRendering();
     vkCmdDrawIndexed(_cmd, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+}
+
+bool GuiAtlasCopy::record(gpu::CommandBuffer& command, gpu::Image& atlas, gpu::Image& target, uint32_t x, uint32_t y)
+{
+    auto* buffer = dynamic_cast<CommandBuffer*>(&command);
+    auto* source = dynamic_cast<Image*>(&atlas);
+    auto* destination = dynamic_cast<Image*>(&target);
+    if (!buffer || !buffer->_recording || !buffer->handle() || !source || !destination ||
+        command.hasActiveScope() || buffer->_device != atlas.device() || !validGuiTile(atlas, target, x, y))
+    {
+        return false;
+    }
+    if (base::Log::deepDebugEnabled())
+    {
+        ++buffer->_diagnosticCopies;
+    }
+    VkImageCopy tile{};
+    tile.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    tile.srcOffset = {int32_t(x), int32_t(y), 0};
+    tile.dstSubresource = tile.srcSubresource;
+    tile.extent = {target.width(), target.height(), 1};
+    vkCmdCopyImage(buffer->handle(), source->handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        destination->handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &tile);
+    return true;
 }
 
 void CommandBuffer::copyImage(gpu::Image* source, gpu::Image* destination)

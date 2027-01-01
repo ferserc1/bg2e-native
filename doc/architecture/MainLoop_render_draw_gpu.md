@@ -395,8 +395,8 @@ remove GPU synchronization requirements for shared or cross-queue resources.
 UserInterface selects the SDL platform backend and private renderer from
 Engine::backendType. Shared implementation state stores the context, selected
 renderer, initialized/prepared flags and borrowed draw Engine. New-frame and draw
-calls require the same acquired command/frame pair. Only one current ImGui
-context is supported. UI wrappers keep ImGui types out of public headers.
+calls require the same acquired command/frame pair. Only one ImGui context
+is current on the UI thread at a time. UI wrappers keep ImGui types out of public headers.
 
 The UI adapters delegate to gpu::GuiRenderer using borrowed GPU primitives.
 The Vulkan bridge owns its descriptor pool, native instance/device/queue handles
@@ -473,6 +473,27 @@ and compiled with ARC; its provenance/local compatibility patches are recorded
 in [METAL_BACKEND_ORIGIN](../../lib/third_party/imgui/METAL_BACKEND_ORIGIN.md).
 UI components use canonical draw resources. ImGui/native implementation types
 remain absent from public engine headers.
+
+### Rendering panels to textures
+
+[TextureUserInterface](../../lib/src/bg2e/ui/TextureUserInterface.cpp) is an internal
+windowed rendering session. It lazily creates a second ImGui context and renderer
+without installing another SDL backend. It restores the caller's context after
+recording and shutdown. Keep one session per engine, record at most once per
+scene submission outside active GPU scopes, and drain GPU work before destruction.
+
+Each panel has a stable numeric ID, a target from `createTarget` and a callback
+taking a [LabelGenerator](../api/ui/Group.md#labelgenerator). The caller owns
+the target through command completion. Recreate it when its size or the window
+color format changes. Omit a panel from the batch to retain its last texture.
+
+The session packs the current batch into rows of a reusable color attachment.
+One backend draw per submission protects the Vulkan upload ring from wrapping
+within a frame. Vulkan image copies and Metal blits transfer each rectangle to
+its own shader-readable texture. The batch must fit in one atlas within the
+device's 2D image limit. If packing or allocation fails, recording returns
+`false` and the previous textures remain intact. A failed callback skips its
+own copy while other panels can still update.
 
 ## Invalidation, pause and asynchronous work
 

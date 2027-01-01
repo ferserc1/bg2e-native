@@ -32,6 +32,7 @@
 #include <bg2e/gpu/CubeMap.hpp>
 #include <bg2e/gpu/Image.hpp>
 #include <bg2e/gpu/SurfaceFrame.hpp>
+#include "../GuiAtlas.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1161,6 +1162,33 @@ void CommandBuffer::drawIndexed(uint32_t indexCount, uint32_t instanceCount,
         static_cast<NS::UInteger>(instanceCount),
         static_cast<NS::Integer>(vertexOffset),
         static_cast<NS::UInteger>(firstInstance));
+}
+
+bool GuiAtlasCopy::record(gpu::CommandBuffer& command, gpu::Image& atlas, gpu::Image& target, uint32_t x, uint32_t y)
+{
+    auto* buffer = dynamic_cast<CommandBuffer*>(&command);
+    auto* source = dynamic_cast<Image*>(&atlas);
+    auto* destination = dynamic_cast<Image*>(&target);
+    if (!buffer || !buffer->_recording || !buffer->handle() || !source || !destination ||
+        command.hasActiveScope() || buffer->_device != atlas.device() || !validGuiTile(atlas, target, x, y))
+    {
+        return false;
+    }
+    if (base::Log::deepDebugEnabled())
+    {
+        ++buffer->_diagnosticCopies;
+    }
+    buffer->omitBlitTiming();
+    auto* encoder = buffer->handle()->blitCommandEncoder();
+    if (!encoder)
+    {
+        return false;
+    }
+    encoder->setLabel(encoderLabel(buffer->handle(), "gui-atlas-copy"));
+    encoder->copyFromTexture(source->texture(), 0, 0, MTL::Origin{x, y, 0},
+        MTL::Size{target.width(), target.height(), 1}, destination->texture(), 0, 0, MTL::Origin{0, 0, 0});
+    encoder->endEncoding();
+    return true;
 }
 
 void CommandBuffer::copyImage(gpu::Image* source, gpu::Image* destination)
