@@ -9,3 +9,8 @@ Put this component at the feet of a direct child of a [domain](PhysicsDomainComp
 An AI or other component can call `setDesiredVelocity(glm::vec2)` in domain-local XZ metres per second, `jump()` for a single request, or `stop()` to cancel movement and pending jumps. This interface works without a player or camera on the character.
 
 The [virtual character](../physics/Characters.md) consumes planar velocity and jump intent. Add [FirstPersonControllerComponent](FirstPersonControllerComponent.md) on the same root for interactive control. The capsule participates through the character solver and must not be registered again as a static obstacle.
+
+`Settings::triggerMask` defaults to `0xffffffffu`. Set **Trigger layers** in
+Composer to choose which [sensors](TriggerBaseComponent.md#sensor-contract)
+can detect this visitor. A zero mask disables overlap notifications for this
+visitor while preserving physical collisions.

@@ -5,6 +5,8 @@ description: Create or extend C++ scene components in a bg2e application plugin,
 
 # Implement a bg2e application component
 
+For an in-world screen or control panel, follow the [UI component skill](../bg2e-sdk-ui-component/SKILL.md) for the panel base class, drawing callback, cloning and persistence. The direct `Component` examples below apply to ordinary scene behaviors.
+
 Resolve paths from the application root. Inspect `plugin/src/ApplicationPlugin.cpp` and an existing component. The starter `AxisRotateComponent.hpp` and `.cpp` show the complete pattern. If the project has replaced them, use `sdk/doc/sdk_quickstart_part_1.md` and verify signatures in `sdk/include/bg2e/`.
 
 1. Define the component under `plugin/src/` using `bg2e::scene::Component` and a unique, stable `BG2E_COMPONENT_TYPE_NAME`. Preserve existing type names, property keys and enum values used by saved scenes. Keep configuration separate from active timers, handles and cached node pointers.

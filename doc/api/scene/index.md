@@ -39,12 +39,14 @@ Composer uses it when assembling the simulation preview. See
 
 ## Physics components
 
-These registered components support detached cloning, reference serialization and dependency diagnostics. Use `validateNodeComponents()` to collect both placement and compatibility diagnostics after assembling the tree. The four components with nested `Settings` expose `const Settings& settings() const` and `void setSettings(const Settings& settings)`. Copy the settings, edit the copy and submit it together. Invalid values raise `std::invalid_argument`. See the [implementation](../../../lib/src/bg2e/scene/PhysicsComponents.cpp), [schema](../db/DrawableSceneFormat.md#physics-components) and [CPU runtime](../physics/index.md).
+These registered components support detached cloning, reference serialization and dependency diagnostics. Use `validateNodeComponents()` to collect both placement and compatibility diagnostics after assembling the tree. Components with nested `Settings` expose `const Settings& settings() const` and `void setSettings(const Settings& settings)`. Copy the settings, edit the copy and submit it together. Check the individual component pages for validation behavior. See the [implementation](../../../lib/src/bg2e/scene/PhysicsComponents.cpp), [schema](../db/DrawableSceneFormat.md#physics-components) and [CPU runtime](../physics/index.md).
 
 - [PhysicsDomainComponent](PhysicsDomainComponent.md) establishes the local frame.
 - [ColliderComponent](ColliderComponent.md) supplies a collision piece.
 - [RigidBodyComponent](RigidBodyComponent.md) groups pieces and specifies motion.
 - [CharacterControllerComponent](CharacterControllerComponent.md) resolves the walking capsule.
+- [TriggerComponent](TriggerComponent.md) broadcasts overlap events to both nodes.
+- [TriggerBaseComponent](TriggerBaseComponent.md) provides independent sensors for plugins and interaction stations.
 - [PlayerControllerComponent](Scene.md#camera-and-player-selection) provides activation and optional camera lookup.
 - [FirstPersonControllerComponent](FirstPersonControllerComponent.md) configures visitor input and eye placement.
 
@@ -57,7 +59,9 @@ These registered components support detached cloning, reference serialization an
 
 ## UI panels
 
-[UserInterfaceComponent](UserInterfaceComponent.md) draws C++ widgets on a physical panel in a windowed scene.
+- [UserInterfaceComponent](UserInterfaceComponent.md) draws C++ widgets on a physical panel in a windowed scene.
+- [UIInteractionComponent](UIInteractionComponent.md) controls camera placement and routes simulation input to panels.
+- [LabelGenerator](../ui/LabelGenerator.md) provides automatic and keyed widget IDs.
 
 ## Editable text
 
@@ -78,7 +82,7 @@ returns its realization; const component access returns const Drawable.
 `setDrawable` replaces geometry within its identity and `rebindResource` explicitly
 changes identity. Cross-device and duplicate-owner claims reject. CPU source
 references remain separate. Owner clones are independent; instance clones share
-geometry and copy appearance. Node::drawable excludes helpers, Text and instances;
+geometry and copy appearance. Node::drawable excludes helpers, Text, UI panels and instances;
 use drawableRender for common rendering/appearance and drawableInstance for the
 concrete instance. There is no alternate native scene Drawable accessor.
 

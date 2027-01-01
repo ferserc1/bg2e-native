@@ -64,6 +64,20 @@ The registered delegate receives one update per refreshed scene frame and
 `RenderLoop` stops it before render delegate cleanup. Leave local shortcuts
 unbound for uninterrupted playback.
 
+## Sensors and interaction
+
+The delegate discovers every [TriggerBaseComponent](../scene/TriggerBaseComponent.md)
+in the scene. Each tracks its own visitor pairs. A [TriggerComponent](../scene/TriggerComponent.md)
+also broadcasts transitions to both nodes. The delegate delivers queued
+transitions after the fixed steps. Keep sensor state changes in the callbacks
+so that inspector edits never activate a station.
+
+While a [UIInteractionComponent](../scene/UIInteractionComponent.md) owns
+input, the delegate routes keys and relative look motion to the station and
+suppresses ordinary player input. `captureCursor()` declines requests during
+interaction. Escape initiates the return and consumes the matching key-up.
+Once control returns, a fresh Escape press can invoke the stop shortcut.
+
 ## Simulation shortcuts and cursor control
 
 A standalone delegate starts without keyboard shortcuts. To opt in, configure local bindings before playback.
@@ -76,7 +90,7 @@ simulation->setShortcuts({
 });
 ```
 
-The graph receives the original input. During relative input, a modified shortcut with a competing plain-key action runs on key-down. The matching key-up does not fire either action again. Use `setShortcuts({})` to clear them. Composer registers these chords through its workspace actions once. Its stop action queues a workspace transition so preview cleanup happens at the frame boundary.
+Outside an active interaction station the graph receives the original input. During relative input, a modified shortcut with a competing plain-key action runs on key-down. The matching key-up does not fire either action again. Use `setShortcuts({})` to clear them. Composer registers these chords through its workspace actions once. Its stop action queues a workspace transition so preview cleanup happens at the frame boundary.
 
 Call `captureCursor()` or `releaseCursor()` on the running delegate. Both return a success flag. A component can call `setRelativeMouseMode(false)` when opening a menu and request capture again with `setRelativeMouseMode(true)`. During playback these requests use the same delegate. Override `mouseCaptureLost() noexcept` to clear held input without treating the window as unfocused.
 

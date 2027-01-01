@@ -18,7 +18,8 @@ GPU remains independent of UI and scene namespaces.
 ## Guides
 
 - [UserInterface](UserInterface.md), [quick start](quick_start.md), [reference](reference.md)
-- [Widget groups and LabelGenerator](Group.md#identifier-management)
+- [Widget groups](Group.md#identifier-management) and [LabelGenerator](LabelGenerator.md)
+- [3D UI panels](../scene/UserInterfaceComponent.md) and [interaction stations](../scene/UIInteractionComponent.md)
 - [Workspace](Workspace.md), [Window](Window.md), [menus](Menu.md)
 - [WorkspaceCollection and scoped actions](WorkspaceCollection.md)
 - [Toolbar/status](Toolbar_and_StatusBar.md), [Loader](Loader.md)

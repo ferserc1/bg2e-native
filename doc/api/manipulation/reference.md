@@ -114,7 +114,7 @@ cleanupDrawResources releases resources before device teardown.
 
 `GizmoAndSelectionRenderer::setCollidersEnabled(bool)` opts into strokes for enabled colliders. The default is off. `setColliderThickness(int)` clamps to 1–8 output pixels, initially 1. `setColliderColor(const glm::vec4&)` requires finite RGBA channels in [0, 1], initially cyan (0, 1, 1, 1). Read back with `getColliderThickness()` and `getColliderColor()`. Zero alpha skips drawing.
 
-The overlay includes collider-only nodes independently of selection and gizmo visibility. Hull and mesh strokes show oriented local bounds. The strokes have no pick IDs. See the [draw path](../../architecture/MainLoop_render_draw_gpu.md#collider-outlines) and [preferences](../ui/Settings_Windows.md#collider-outlines).
+The overlay draws each [sensor volume](../scene/TriggerBaseComponent.md) independently. An [interaction station](../scene/UIInteractionComponent.md) adds a screen marker on the local −Z face. The overlay includes collider-only nodes independently of selection and gizmo visibility. Hull and mesh strokes show oriented local bounds. The strokes have no pick IDs. See the [draw path](../../architecture/MainLoop_render_draw_gpu.md#collider-outlines) and [preferences](../ui/Settings_Windows.md#collider-outlines).
 
 ### Selection highlight modes
 

@@ -65,6 +65,9 @@ function(prepare_host stage host)
     file(COPY "${app}" DESTINATION "${stage}/sdk/baseline")
 endfunction()
 
+# Only these skill directories are SDK-owned during creation and maintenance.
+set(sdk_project_skills bg2e-sdk-component bg2e-sdk-ui-component)
+
 function(stage_project_guidance stage)
     set(template "${engine}/scripts/templates/application")
     file(COPY "${template}/AGENTS.md" "${template}/CLAUDE.md" DESTINATION "${stage}")
@@ -72,9 +75,11 @@ function(stage_project_guidance stage)
         PATTERN ".obsidian" EXCLUDE PATTERN ".DS_Store" EXCLUDE)
     sdk_require("${stage}/sdk/doc/index.md")
     foreach(client .agents .claude)
-        file(COPY "${engine}/scripts/templates/application-skills/bg2e-sdk-component"
-            DESTINATION "${stage}/${client}/skills")
-        sdk_require("${stage}/${client}/skills/bg2e-sdk-component/SKILL.md")
+        foreach(skill IN LISTS sdk_project_skills)
+            file(COPY "${engine}/scripts/templates/application-skills/${skill}"
+                DESTINATION "${stage}/${client}/skills")
+            sdk_require("${stage}/${client}/skills/${skill}/SKILL.md")
+        endforeach()
     endforeach()
 endfunction()
 

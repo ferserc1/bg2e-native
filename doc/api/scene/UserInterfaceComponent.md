@@ -1,5 +1,7 @@
 # UserInterfaceComponent
 
+[Public header](../../../lib/include/bg2e/scene/UserInterfaceComponent.hpp) · [Scene format](../db/DrawableSceneFormat.md#ui-panels) · [Interaction station](UIInteractionComponent.md)
+
 Add **User Interface** to a node in Composer or include
 `<bg2e/scene/UserInterfaceComponent.hpp>` and attach a
 `bg2e::scene::UserInterfaceComponent`. The registered scene type is
@@ -35,11 +37,39 @@ Later frames measure the distance to the nearest point on the transformed
 panel. A distant panel stays visible with its last image. The frustum check
 does not test occlusion by other meshes.
 
+## C++ configuration and resources
+
+The component derives from [DrawableRenderComponent](DrawableRenderComponent.md).
+Each property has a getter with the same name as the field and a float setter.
+
+```cpp
+auto panel = std::make_shared<bg2e::scene::UserInterfaceComponent>();
+panel->setWidth(0.1f);
+panel->setHeight(0.2f);
+panel->setPixelsPerUnit(2000.0f);
+panel->setUiScale(1.5f);
+panel->setUpdateDistance(5.0f);
+node->addComponent(panel);
+const auto pixels = panel->textureSize(); // glm::uvec2(200, 400)
+```
+
+Use positive finite dimensions and density that round to at least one pixel
+on each axis. Drag **UI Scale** or double-click to type an exact value.
+The renderer prepares the mesh and texture before extracting the draw queue.
+For custom integration, call `prepareResources(draw::Engine&)` at a stopped
+resource boundary. It returns true when resources changed. False can mean
+the resources were already current or preparation could not proceed.
+`releaseResources()` drops the target and resets the panel for a fresh paint.
+
+Pixel density determines the texture size. The scene renderer still projects
+the quad at its internal resolution, so upscaling can affect apparent sharpness.
+See [panel rendering](../../architecture/MainLoop_render_draw_gpu.md#rendering-panels-to-textures).
+
 ## C++ customization
 
 The base panel draws a centered greeting, counter and increment button.
 Override `onDrawUI` to replace the contents of the panel window. Use
-[LabelGenerator](../ui/Group.md#labelgenerator) for controls and
+[LabelGenerator](../ui/LabelGenerator.md) for controls and
 `bg2e::ui::Text` for ordinary text. The renderer owns the window and context.
 
 ```cpp
@@ -62,18 +92,17 @@ and regenerate the texture at runtime.
 
 ## Interaction during simulation
 
-Add **UI Interaction** (`UIInteractionComponent`) to a separate node in the
+Add [**UI Interaction**](UIInteractionComponent.md) to a separate node in the
 player's physics domain. Place the center of the box at the desired eye
 position, including for a seated station. The camera looks straight at the
 rectangle on the local −Z face. Arrange the screens with their +Z faces towards
 the station. Screens can belong to independent nodes or prefabs. A regular
 trigger on the station node can still control other behaviors.
 
-| Station property | Default | Meaning |
-|---|---|---|
-| `size` | 1 × 2 × 1 | Full local box dimensions |
-| `transitionSeconds` | 0.5 | Duration of each entry and return, minimum 0.5 seconds |
-| `freeLookKey` | Left Alt | Hold to turn the camera with the mouse. Choose a modifier, letter, digit or Space in Composer. |
+See [station settings and activation](UIInteractionComponent.md#configure-a-station)
+for the box size, transition duration, free look key and player requirements.
+The [Composer walkthrough](../../apps/composer/simulation.md#build-an-interaction-station)
+gives an example with explicit node positions.
 
 During simulation the active player's character starts the transition on
 entry. Once seated, the closest front-facing panel under the cursor receives

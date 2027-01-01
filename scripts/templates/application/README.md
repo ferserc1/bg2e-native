@@ -68,8 +68,12 @@ to customize. Update adds missing files and leaves existing ones untouched.
 
 For tutorials and API references, open `doc/index.md` in the engine checkout
 matching this project's SDK. Coding agents can use the [local reference](sdk/doc/index.md)
-and the component skill in `.agents/skills/bg2e-sdk-component/` or `.claude/skills/bg2e-sdk-component/`.
-Update replaces those two skill directories and `sdk/doc/`. Store your
+and two skills under both `.agents/skills/` and `.claude/skills/`.
+Use `bg2e-sdk-component` for general scene components and `bg2e-sdk-ui-component`
+for 3D displays and interactive panels. For example, ask your agent to create a
+pump panel with a running indicator, a power slider from 0 to 100 and a start/stop button.
+
+Update replaces both SDK skills in each client and `sdk/doc/`. Store your
 own skills alongside them and project documentation outside `sdk/`.
 
 ## Maintenance

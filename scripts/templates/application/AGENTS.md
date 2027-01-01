@@ -45,4 +45,6 @@ Start with the [documentation index](sdk/doc/index.md). The [first quickstart](s
 
 The documentation mirrors the engine checkout. Read paths under `scripts/templates/application/` relative to this project root and map `lib/include/` to `sdk/include/`. Links to engine implementation files, examples and SDK maintenance scripts may require the matching engine checkout. Older projects can lack starter examples because Update preserves the application plugin and content.
 
-Use the [component skill](.agents/skills/bg2e-sdk-component/SKILL.md) for custom components. Update refreshes `sdk/doc/` and the `bg2e-sdk-component` subdirectory of both `.agents/skills/` and `.claude/skills/`. Keep project-specific skills in sibling directories. Existing root instruction files are preserved.
+Use the [UI component skill](.agents/skills/bg2e-sdk-ui-component/SKILL.md) for in-world panels, displays and interactive consoles with custom widgets. Use the [component skill](.agents/skills/bg2e-sdk-component/SKILL.md) for general scene behaviors.
+
+Update refreshes `sdk/doc/` and both SDK skill directories under `.agents/skills/` and `.claude/skills/`. Keep project-specific skills in sibling directories. Existing root instruction files are preserved.

@@ -89,9 +89,13 @@ primarily gives coding agents local context when working in the application
 project. Some examples and source links refer to files in the engine checkout.
 
 Create and Update install the complete engine `doc/` tree in `sdk/doc/`
-and the same component skill under `.agents/skills/bg2e-sdk-component/`
-and `.claude/skills/bg2e-sdk-component/`. Update replaces these three
-directories, including local edits. Keep application documentation outside
+and two skills under both `.agents/skills/` and `.claude/skills/`.
+
+- [bg2e-sdk-component](templates/application-skills/bg2e-sdk-component/SKILL.md) covers general plugin components.
+- [bg2e-sdk-ui-component](templates/application-skills/bg2e-sdk-ui-component/SKILL.md) covers in-world UI components, widget layout, registration and simulation input. Its SDK documentation links resolve in the generated project.
+
+Update replaces the SDK documentation and both skill directories for each
+client, including local edits. Keep application documentation outside
 `sdk/` and custom skills in sibling directories. Client settings and other
 skills are preserved.
 

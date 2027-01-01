@@ -122,12 +122,41 @@ reports a recipe diagnostic while keeping available baked geometry.
 | --- | --- |
 | `PhysicsDomain` | `gravity`, `suspensionDistance` in metres (zero disables suspension), optional numeric `updateFrequency` (30, 60, 120 or 240 Hz, default 60) |
 | `Collider` | `kind` (`Box`, `Sphere`, `Capsule`, `Cylinder`, `ConvexHull` or `TriangleMesh`), `size`, `radius`, `height`, `offset`, `rotation` in degrees, `friction`, `restitution` and optional `bakedSurface` |
-| `RigidBody` | `mode` (`Dynamic` or `Kinematic`), optional `motionQuality` (`Discrete` or `LinearCast`, default `Discrete`), `useDensity`, `mass`, `density`, `friction`, `restitution`, `linearDamping`, `angularDamping`, `allowSleep`, `linearVelocity`, `angularVelocity` |
-| `CharacterController` | `maxSlopeDegrees`, `stepHeight`, `jumpSpeed` |
+| `RigidBody` | `mode` (`Dynamic` or `Kinematic`), optional `motionQuality` (`Discrete` or `LinearCast`, default `Discrete`), `useDensity`, `mass`, `density`, `friction`, `restitution`, `linearDamping`, `angularDamping`, `allowSleep`, `linearVelocity`, `angularVelocity`, `triggerMask` |
+| `CharacterController` | `maxSlopeDegrees`, `stepHeight`, `jumpSpeed`, `triggerMask` |
+| [`Trigger`](../scene/TriggerComponent.md) | `kind` (`Box`, `Sphere`, `Capsule` or `Cylinder`), `size`, `radius`, `height`, `offset`, `rotation` in degrees and `triggerMask` |
+| [`UIInteraction`](../scene/UIInteractionComponent.md) | `size` (default [1, 2, 1]), `transitionSeconds` (minimum and default 0.5), `freeLookKey` (string from `KeyEvent::keyName`, default `"KeyLeftAlt"`) |
 | `PlayerController` | Common component fields only. Provides player selection and optional camera lookup. |
 | `FirstPersonController` | `speed`, `sensitivity`, `pitchLimit`, `jumpKey` (`Space`, `E` or `J`) |
 
+`triggerMask` is a string of eight hexadecimal digits without a prefix.
+Missing masks default to `"ffffffff"`. A trigger with `"00000003"` detects a
+visitor with `"00000002"` because they share a bit. The abstract
+[TriggerBaseComponent](../scene/TriggerBaseComponent.md) has no scene type.
+A station uses a fixed all-bits mask and stores no references to screens.
+Active interactions and saved entry poses are transient.
+
 A generated `bakedSurface` stores `version` 1 and two strings. `positions` concatenates eight hexadecimal digits per binary32 coordinate bit pattern. `triangles` uses the same width per unsigned 32-bit vertex index. Each triple occupies 24 digits. The surface stays local to the node. Runtime handles, contact data and preview poses are transient. See the [codec](../../../lib/src/bg2e/scene/PhysicsComponents.cpp).
+
+### UI panels
+
+[UserInterfaceComponent](../scene/UserInterfaceComponent.md) stores five numeric
+properties alongside common component attributes. The following component
+uses the defaults. Older panels without `uiScale` load at 1.
+
+```json
+{
+  "type": "UserInterface",
+  "width": 0.4,
+  "height": 0.3,
+  "pixelsPerUnit": 2000,
+  "uiScale": 1,
+  "updateDistance": 5
+}
+```
+
+The generated quad, texture, widget IDs and sample counter are runtime data.
+A plugin with a custom callback uses its own registered component type.
 
 ### Drawable instance
 

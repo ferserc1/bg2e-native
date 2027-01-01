@@ -32,7 +32,9 @@ Start by asking who should drive the work. A node can be attached for the entire
 | Initialize and release per-session state | `simulationStarted`, `simulationStopped` |
 | Advance visual gameplay once per running scene frame | `simulationUpdate` |
 | Submit controller intent, then read the solved pose | `beforePhysicsStep`, `afterPhysicsStep` |
-| React to overlap transitions | `onTriggerEnter`, `onTriggerExit` |
+| Receive node broadcasts | `onTriggerEnter`, `onTriggerExit` |
+| Track a component's own sensor | [TriggerBaseComponent](TriggerBaseComponent.md) callbacks `onSensorEnter`, `onSensorExit` |
+| Draw widgets on a physical screen | [UserInterfaceComponent](UserInterfaceComponent.md) callback `onDrawUI` |
 | Respond to devices and reset held input | Keyboard, mouse, capture and focus callbacks |
 | Explain an invalid setup | `checkCompatibility`, `collectDependencyIssues` |
 | Duplicate, persist or realize the component | `clone`, `serialize`, `serializeReferences`, `deserialize`, `loadResources` |
@@ -233,9 +235,9 @@ void simulationUpdate(float delta) override
 
 ### Trigger events
 
-Derive from [TriggerBaseComponent](../../../lib/include/bg2e/scene/TriggerBaseComponent.hpp) to track an independent sensor. Implement `volume()` with a box, sphere, capsule or cylinder and `triggerMask()` with the accepted visitor layers. The nearest physics domain owns the sensor. Override `onSensorEnter(other)` and `onSensorExit(other)` to receive only that sensor's transitions after the fixed steps. Both take a weak node reference.
+Derive from [TriggerBaseComponent](TriggerBaseComponent.md) to track an independent sensor. Implement `volume()` with a box, sphere, capsule or cylinder and `triggerMask()` with the accepted visitor layers. The nearest physics domain owns the sensor. Override `onSensorEnter(other)` and `onSensorExit(other)` to receive only that sensor's transitions after the fixed steps. Both take a weak node reference.
 
-A specialized sensor keeps its transitions private by default. Override `broadcastsTriggerEvents()` to return `true` to also send the conventional events described below. `TriggerComponent` enables this broadcast. A separate sensor on the same node can therefore track a different volume without firing a conventional light switch. The `trigger()` shortcuts still select the conventional component.
+A specialized sensor keeps its transitions private by default. Override `broadcastsTriggerEvents()` to return `true` to also send the conventional events described below. [TriggerComponent](TriggerComponent.md) enables this broadcast. [UIInteractionComponent](UIInteractionComponent.md) uses private callbacks. A separate sensor on the same node can therefore track a different volume without firing a conventional light switch. The `trigger()` shortcuts still select the conventional component.
 
 `onTriggerEnter` and `onTriggerExit` each receive two `std::weak_ptr<bg2e::scene::Node>` arguments. Both sides receive the event with their **own** node first. A component on the visitor can react just as a component on the sensor can. The peer may already have expired on exit. Several fixed ticks can produce an enter and an exit in the same frame, both delivered after the last tick.
 

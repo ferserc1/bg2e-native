@@ -29,6 +29,7 @@ exported with `BG2E_API`.
    - [Layout](#layout)
    - [Text](#text)
    - [Group](#group)
+   - [LabelGenerator](#labelgenerator)
    - [Button](#button)
    - [Image, Icon and IconManager](#image-icon-and-iconmanager)
    - [Numeric](#numeric)
@@ -404,6 +405,17 @@ Static-only scoped helpers (begin/end or push/pop pairs).
 | `static bool collapsingHeader(const std::string& title, bool visible = true, bool allowOverlap = false)` | One-line header; `visible == true` starts it open. `allowOverlap` lets widgets drawn over the header row receive clicks. No pairing needed. |
 | `static void beginDisabled(bool disabled = true)` / `static void endDisabled()` | Disable a group of controls. |
 | `static void pushId(int id)` / `static void popId()` | ImGui ID stack (repeated labels). |
+
+### `LabelGenerator`
+
+**Header:** `<bg2e/ui/LabelGenerator.hpp>` · **Guide:** [LabelGenerator](LabelGenerator.md)
+
+| Member | Description |
+| --- | --- |
+| `explicit LabelGenerator(const std::string& prefix)` | Use a stable prefix for each panel or group. |
+| `std::string operator()(const std::string& text = {})` | Append `##prefix-ctrl_N`. The first call uses 1. |
+| `std::string operator()(const std::string& text, const std::string& key) const` | Append `###prefix-key_key`. The caption can change without changing identity. |
+| `void reset()` | Restart the automatic counter and retain the prefix. |
 
 ### `Button`
 

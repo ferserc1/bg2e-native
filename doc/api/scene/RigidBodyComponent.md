@@ -13,3 +13,8 @@ Place a moving root at any descendant level of a [domain](PhysicsDomainComponent
 `Frame frame() const` separates the accumulated domain-relative transform into `physics::Pose pose` and `glm::vec3 scale`. Avoid shear. `physics::BodySettings bodySettings() const` maps motion and material. Supply the frame pose and assembled shape before calling `World::createBody`. The engine handles this in [SimulationBody](../../../lib/src/bg2e/physics/SimulationBody.cpp).
 
 Dynamic poses are written back relative to the immediate parent, so moving a grouping node does not apply additional motion to a solved body. Kinematic targets follow the accumulated transforms. A runtime transfer moves one body to the destination domain as its direct child. Transfer independent descendant bodies in the same domain first.
+
+`Settings::triggerMask` defaults to `0xffffffffu`. Set **Trigger layers** in
+Composer to choose which [sensors](TriggerBaseComponent.md#sensor-contract)
+can detect this visitor. A zero mask disables overlap notifications for this
+visitor while preserving physical collisions.

@@ -79,11 +79,45 @@ To use the scene camera for this player, remove the Camera child. Enter Simulati
 | Space | Jump from walkable support. Release and press again for another jump after landing. The inspector also offers E and J. |
 | Option+Escape (macOS), Alt+Escape (other platforms) | **Simulation > Release Cursor** keeps playback and the current player active. |
 | Right-click | Release the FPS cursor while simulation continues. |
-| Escape | Stop and return to Scene. |
+| Escape | Leave an active interaction station. Outside interaction, stop and return to Scene. |
 
 Back in Scene, change **Walk speed**, undo and redo, then repeat playback with an unsaved change. Stop should preserve that edit and its dirty status. See [character setup](../../api/scene/CharacterControllerComponent.md) and [eye camera requirements](../../api/scene/FirstPersonControllerComponent.md).
 
 The [input routing](../../../apps/bg2e_composer/src/AppDelegate.cpp) sends viewport events to the scene graph. The [simulation delegate](../../../lib/src/bg2e/physics/SimulationDelegate.cpp) remembers whether the cursor was captured when Composer temporarily released it. A later explicit request by a component supersedes that decision. Losing focus suspends capture and clears held input. Click the viewport again to resume walking. A scene that starts with a free cursor keeps it free when you click.
+
+## Build an interaction station
+
+Start with the player and floor from [Walk and jump](#walk-and-jump). Use
+separate scene nodes for the station and screens. The following example
+assumes an unscaled Room with its floor at Y = 0.
+
+1. Under Room, place a node at (0, 1.2, 0) with zero rotation. Add
+   [**UI Interaction**](../../api/scene/UIInteractionComponent.md). Keep
+   **Size** at (1, 2, 1). Enable [collider outlines](../../api/ui/Settings_Windows.md#collider-outlines)
+   to see the box and the rectangle marking its −Z face. The center sets the
+   seated eye height. Keep the route into the box clear.
+2. Place another node under Room at (0, 1.2, −0.6) with zero rotation. Add
+   [**User Interface**](../../api/scene/UserInterfaceComponent.md). The screen
+   faces +Z toward the station. Its default 0.4 × 0.3 panel uses 800 × 600
+   pixels. Drag **UI Scale** to enlarge the text or double-click to type a value.
+   Editing previews the panel and keeps the node selected during resizing.
+3. Enter Simulation and walk toward −Z. The camera moves to the center of the
+   box in half a second. Click the button below the greeting and check that
+   the number increases. Hold **Left Alt** and move the mouse to look around.
+   Release the key to keep that view and use the pointer again.
+4. Press **Escape**. After the return, walk out of the box and back in to
+   reactivate it. To stop simulation instead, press **Escape** again after
+   the return finishes.
+
+Add more screens on independent nodes or prefabs. The closest front-facing
+panel under the pointer wins. Other scene meshes do not block panel input.
+Check **Update distance** if a screen stays frozen. A zero value removes
+the distance cutoff. An information display needs only **User Interface**,
+though any active station can reach it if it is in range and under the pointer.
+
+To switch on a lamp separately, add a [Trigger](../../api/scene/TriggerComponent.md)
+and a [light-switch behavior](../../sdk_quickstart_part_1.md#5-write-a-light-trigger)
+to the station node. The two volumes can have different sizes.
 
 ## Workshop fixture
 

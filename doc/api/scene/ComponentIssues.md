@@ -95,6 +95,8 @@ existing contract.
 | Text | No TextFonts in the document | Error | Add bundled font to the document root |
 | Text | Required font unconfigured, ambiguous or unavailable | Error | Configure bundled font when the identifier is absent |
 | Text | Another Drawable on the node | Warning | Manual separation |
+| [TriggerBaseComponent](TriggerBaseComponent.md) subclasses | Missing domain or invalid volume or transform (`physics.trigger`) | Error | Correct placement, dimensions or scale |
+| [UserInterface](UserInterfaceComponent.md) | Another scene renderable on the node (`ui.drawable.overlap`) | Warning | Move the panel to its own node |
 | Camera | No same-node Transform | Error | Add Transform |
 | OrbitCamera | No same-node Transform | Error | Add Transform |
 | OrbitCamera | No same-node Camera | Warning | Add perspective Camera and missing Transform |

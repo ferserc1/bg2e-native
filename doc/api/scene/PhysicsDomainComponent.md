@@ -13,7 +13,7 @@ Place [bodies](RigidBodyComponent.md) at any descendant level within their neare
 
 ## Finding a domain and converting coordinates
 
-On Node and Component, `physicsDomain()` searches from the current node through its ancestors for the nearest PhysicsDomainComponent. `physicsDomainNode()` returns its owner. Both return null outside a domain. The `rigidBody()`, `collider()` and `trigger()` shortcuts inspect only the current node. All Component shortcuts return null on a detached component.
+On Node and Component, `physicsDomain()` searches from the current node through its ancestors for the nearest PhysicsDomainComponent. `physicsDomainNode()` returns its owner. Both return null outside a domain. The `rigidBody()`, `collider()` and `trigger()` shortcuts inspect only the current node. `trigger()` selects only the [conventional trigger](TriggerComponent.md). Each [sensor](TriggerBaseComponent.md) resolves its domain independently. All Component shortcuts return null on a detached component.
 
 Conversions work in editing and playback. Pass a live node in the same tree as the domain. The source can lie in another branch. A null source, detached domain component or unrelated tree raises `std::invalid_argument`.
 
