@@ -16,7 +16,10 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/UIInteractionComponent.hpp>
 #include <bg2e/app/MainLoop.hpp>
+#include <bg2e/draw/DefaultRenderLoopDelegate.hpp>
+#include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/base/CpuProfile.hpp>
 #include <bg2e/base/PlatformTools.hpp>
 #include <bg2e/db/LibraryEditSession.hpp>
@@ -61,6 +64,27 @@ namespace app {
 static const char preferencesContext[] = "app";
 static constexpr char showSceneFpsKey[] = "showSceneFpsInWindowTitle";
 static constexpr bool defaultShowSceneFps = true;
+
+static bool releaseInteraction(Application& application)
+{
+    auto simulation = application.simulationDelegate();
+    auto* current = simulation ? simulation->scene() : nullptr;
+    // Composer runs its own preview session on the displayed scene.
+    if (!current)
+    {
+        if (auto* renderer = dynamic_cast<draw::DefaultRenderLoopDelegate*>(application.renderDelegate().get()))
+        {
+            auto root = renderer->scene();
+            current = root ? root->scene() : nullptr;
+        }
+    }
+    if (auto station = current ? scene::UIInteractionComponent::active(*current) : nullptr)
+    {
+        station->release();
+        return true;
+    }
+    return false;
+}
 
 SDL_Window* createSDLWindow(const WindowConfig& cfg, gpu::WindowType windowType)
 {
@@ -436,6 +460,7 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
     int storeWidth = _windowConfig.width;
     int storeHeight = _windowConfig.height;
     bool modalWasBlocking = false;
+    bool interactionEscape = false;
     std::bitset<SDL_NUM_SCANCODES> modalKeys;
 
     while (!quit)
@@ -542,6 +567,19 @@ int32_t MainLoop::runInternal(app::Application* application, std::unique_ptr<det
                 }
                 else if (!_operationStep && (event.type == SDL_KEYUP || event.type == SDL_KEYDOWN))
                 {
+                    // Consume both edges before application shortcuts can pause or stop the session.
+                    if (event.key.keysym.sym == SDLK_ESCAPE)
+                    {
+                        if (event.type == SDL_KEYDOWN && !event.key.repeat)
+                        {
+                            interactionEscape = !modalBlocking && releaseInteraction(*application);
+                        }
+                        if (interactionEscape)
+                        {
+                            interactionEscape = event.type != SDL_KEYUP;
+                            continue;
+                        }
+                    }
                     const auto scancode = static_cast<std::size_t>(event.key.keysym.scancode);
                     const bool tracked = scancode < modalKeys.size();
                     // Shortcut dispatch happens on release. Suppress the

@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/UIInteractionComponent.hpp>
 #include <bg2e/scene/Scene.hpp>
 #include <bg2e/scene/detail/ProjectSceneHost.hpp>
 #include <bg2e/app/MainLoop.hpp>
@@ -524,6 +525,10 @@ void Scene::setActivePlayer(PlayerControllerComponent* player)
     }
     if (previous)
     {
+        if (auto station = UIInteractionComponent::active(*this))
+        {
+            station->finish(false);
+        }
         _simulation->releaseCursor();
         previous->deactivated();
     }

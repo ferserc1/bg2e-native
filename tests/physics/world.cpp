@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/UIInteractionComponent.hpp>
 #include <bg2e/scene/CharacterControllerComponent.hpp>
 #include <bg2e/scene/InputVisitor.hpp>
 #include <bg2e/scene/OrbitCameraComponent.hpp>
@@ -1270,6 +1271,86 @@ void triggerSession()
         "Sensor failed to resume after a valid scale or broadcast a private exit");
 }
 
+void interactionSession()
+{
+    using Station = bg2e::scene::UIInteractionComponent;
+    using Key = bg2e::app::KeyEvent;
+    auto scene = std::make_shared<bg2e::scene::Scene>();
+    auto root = std::make_shared<Node>("Domain");
+    root->addComponent(new Domain());
+    root->getComponent<Domain>()->setGravity(glm::vec3(0));
+    auto zone = childOf(*root, "Station", {3, 1, 0});
+    zone->transform()->setMatrix(glm::rotate(zone->transform()->matrix(), glm::radians(90.0f), glm::vec3(0, 1, 0)));
+    zone->addComponent(new bg2e::scene::TriggerComponent());
+    auto station = std::make_shared<Station>();
+    zone->addComponent(station);
+    station->setSize({2, 2, 2});
+    station->setSize({0, 2, 2});
+    check(station->size().x == 2, "A draft size replaced the last valid interaction volume");
+    station->setSize({3, 2, 2});
+    Station restored;
+    restored.deserialize(bg2e::json::JsonParser(station->serialize({})->serialize()).parse(), {});
+    const auto* type = bg2e::reflection::TypeRegistry::get().type(station->typeName());
+    check(restored.size() == station->size() && zone->trigger() && type && type->property("size") &&
+        bg2e_composer::command::supportedComponent(restored), "Interaction registration or size round trip failed");
+
+    auto listener = std::make_shared<SimulationListener>();
+    root->addComponent(listener);
+    auto visitor = childOf(*root, "Character", {3.5f, 0, 0});
+    visitor->addComponent(new bg2e::scene::CharacterControllerComponent());
+    auto capsule = std::make_shared<Collider>();
+    Collider::Settings shape;
+    shape.kind = Collider::Kind::Capsule;
+    capsule->setSettings(shape);
+    childOf(*visitor, "Capsule", {0, 1, 0})->addComponent(capsule);
+    auto player = std::make_shared<bg2e::scene::PlayerControllerComponent>();
+    visitor->addComponent(player);
+    auto eyes = childOf(*visitor, "View", {0, 1.6f, 0});
+    eyes->addComponent(new bg2e::scene::CameraComponent());
+    eyes->camera()->setProjection(new bg2e::math::PerspectiveProjection());
+    scene->setSceneRoot(root);
+    scene->setMainCamera(eyes->camera());
+    scene->setMainPlayer(nullptr);
+    check(!Station::active(*scene), "Editing started an interaction");
+    SimulationDelegate simulation;
+    simulation.setShortcuts({.stop = {.key = Key::KeyEscape}});
+    simulation.start(scene);
+    const auto dt = simulation.world(0).stepSeconds();
+    simulation.update(dt);
+    check(!Station::active(*scene), "An inactive character took control");
+    simulation.teleport(*visitor, {8, 0, 0});
+    simulation.update(dt);
+    scene->setActivePlayer(player.get());
+    simulation.teleport(*visitor, {3.5, 0, 0});
+    simulation.update(dt);
+    const auto pose = visitor->transform()->matrix();
+    check(Station::active(*scene) == station && glm::length(glm::vec3(pose[3]) - glm::vec3(3, 0, 0)) < 0.001f &&
+        pose[2].x > 0.999f && eyes->transform()->matrix()[3].y == 1.6f, "Station alignment failed");
+    simulation.keyDown(Key::KeyW);
+    simulation.relativeMouseMove(5, 2);
+    simulation.keyUp(Key::KeyW);
+    simulation.keyDown(Key::KeyEscape);
+    simulation.keyDown(Key::KeyEscape);
+    simulation.keyUp(Key::KeyEscape);
+    check(!listener->presses && !listener->releases && listener->motion == glm::ivec2(0),
+        "Station input reached the simulation graph");
+    check(!Station::active(*scene) && simulation.isRunning() && visitor->transform()->matrix() == pose,
+        "Interaction Escape leaked to the stop shortcut or restored the old pose");
+    simulation.update(dt);
+    check(!Station::active(*scene), "Interaction restarted without a new entry");
+    simulation.teleport(*visitor, {8, 0, 0});
+    simulation.update(dt);
+    simulation.teleport(*visitor, {3.5, 0, 0});
+    simulation.update(dt);
+    check(Station::active(*scene) == station, "Interaction failed to restart on re-entry");
+    zone->setDisabled();
+    simulation.update(dt);
+    check(!Station::active(*scene), "Disabled station retained input");
+    simulation.keyDown(Key::KeyEscape);
+    simulation.keyUp(Key::KeyEscape);
+    check(!simulation.isRunning(), "Escape was still reserved after release");
+}
+
 void cameraAndPlayerSession()
 {
     using namespace bg2e::scene;
@@ -1824,6 +1905,7 @@ int main()
         locomotion(runtime);
         characterPlatform(runtime);
         triggerSession();
+        interactionSession();
         cameraAndPlayerSession();
         visitorSession();
         std::cout << "Physics probe passed with " << (runtime.usesDoublePositions() ? "double" : "float")

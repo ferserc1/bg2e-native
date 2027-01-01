@@ -128,6 +128,9 @@ private:
 
     bool releaseMouse(bool temporary) noexcept;
 
+    friend class scene::UIInteractionComponent;
+    std::weak_ptr<scene::UIInteractionComponent>& interaction();
+
     struct TriggerState;
     std::unique_ptr<TriggerState> _triggers;
 

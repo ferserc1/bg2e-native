@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/UIInteractionComponent.hpp>
 #include <bg2e/manipulation/GizmoAndSelectionRenderer.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/manipulation/SelectableComponent.hpp>
@@ -393,25 +394,41 @@ void GizmoAndSelectionRenderer::update(const draw::pipeline::OverlayContext& con
         }
         if (_collidersEnabled && _colliderColor.a > 0)
         {
-            const auto outline = [&](const scene::ColliderComponent::Settings& shape, detail::ColliderBounds bounds)
+            const auto outline = [&](const scene::ColliderComponent::Settings& shape, detail::ColliderBounds bounds, bool station)
             {
                 const auto clip = viewProjection * node->worldMatrix() * scene::detail::colliderTransform(shape);
-                detail::colliderEdges(shape, bounds, [&](glm::vec3 a, glm::vec3 b)
+                const auto line = [&](glm::vec3 a, glm::vec3 b)
                 {
                     detail::appendStroke(draws.strokes, clip * glm::vec4(a, 1), clip * glm::vec4(b, 1),
                         extent, _colliderThickness);
-                });
+                };
+                detail::colliderEdges(shape, bounds, line);
+                if (station)
+                {
+                    // Inset screen on the local -Z face and an arrow from the standing point.
+                    const auto h = shape.size * 0.5f;
+                    const float x = h.x * 0.7f;
+                    const float y = h.y * 0.45f;
+                    line({-x, -y, -h.z}, {x, -y, -h.z});
+                    line({x, -y, -h.z}, {x, y, -h.z});
+                    line({x, y, -h.z}, {-x, y, -h.z});
+                    line({-x, y, -h.z}, {-x, -y, -h.z});
+                    const glm::vec3 tip(0, -h.y, -0.8f * h.z);
+                    line({0, -h.y, 0}, tip);
+                    line(tip, {-0.2f * h.x, -h.y, -0.5f * h.z});
+                    line(tip, {0.2f * h.x, -h.y, -0.5f * h.z});
+                }
             };
             if (auto* collider = node->getComponent<scene::ColliderComponent>())
             {
                 const auto bounds = collider->usesMesh() ? _colliderCache->bounds(*node, *collider) : detail::ColliderBounds{};
-                outline(collider->settings(), bounds);
+                outline(collider->settings(), bounds, false);
             }
             for (const auto& component : node->orderedComponents())
             {
                 if (auto* sensor = dynamic_cast<const scene::TriggerBaseComponent*>(component.get()))
                 {
-                    outline(sensor->volume(), {});
+                    outline(sensor->volume(), {}, dynamic_cast<const scene::UIInteractionComponent*>(sensor) != nullptr);
                 }
             }
         }

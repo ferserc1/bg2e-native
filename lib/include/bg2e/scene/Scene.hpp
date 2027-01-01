@@ -41,6 +41,7 @@ namespace bg2e {
 namespace scene {
 
 class PlayerControllerComponent;
+class UIInteractionComponent;
 namespace detail { class ProjectSceneHost; }
 
 enum class SceneOpenResult {
@@ -56,6 +57,7 @@ class BG2E_API Scene {
     friend class physics::SimulationDelegate;
     friend class detail::ProjectSceneHost;
     friend class Component;
+    friend class UIInteractionComponent;
     friend class Node;
   public:
     ~Scene();

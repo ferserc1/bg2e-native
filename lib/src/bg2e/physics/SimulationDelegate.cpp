@@ -16,6 +16,7 @@
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <bg2e/scene/UIInteractionComponent.hpp>
 #include <bg2e/physics/SimulationDelegate.hpp>
 #include <bg2e/physics/DomainTransfer.hpp>
 #include <bg2e/scene/CharacterControllerComponent.hpp>
@@ -91,6 +92,9 @@ struct SimulationDelegate::TriggerState {
         bool entered;
     };
 
+    std::weak_ptr<scene::UIInteractionComponent> interaction;
+    bool escapeHeld = false;
+
     std::vector<Sensor> sensors;
     std::vector<std::pair<size_t, SimulationBody*>> rigid;
     std::set<Pair> active;
@@ -105,6 +109,11 @@ SimulationDelegate::SimulationDelegate()
 SimulationDelegate::~SimulationDelegate()
 {
     stop();
+}
+
+std::weak_ptr<scene::UIInteractionComponent>& SimulationDelegate::interaction()
+{
+    return _triggers->interaction;
 }
 
 bool SimulationDelegate::isRunning() const
@@ -206,7 +215,7 @@ void SimulationDelegate::setShortcuts(const Shortcuts& shortcuts)
 
 bool SimulationDelegate::captureCursor()
 {
-    if (!_scene || (!relativeMouseMode() && !setRelativeMouseMode(true)))
+    if (!_scene || (_triggers && !interaction().expired()) || (!relativeMouseMode() && !setRelativeMouseMode(true)))
     {
         return false;
     }
@@ -272,25 +281,37 @@ bool SimulationDelegate::releaseMouse(bool temporary) noexcept
 
 void SimulationDelegate::keyDown(const app::KeyEvent& event)
 {
-    if (_scene)
+    if (!_scene || (event.key() == app::KeyEvent::KeyEscape && _triggers->escapeHeld))
     {
-        _input.keyDown(_scene->rootNode(), event);
-        _shortcuts.keyDown(event);
+        return;
     }
+    if (auto station = interaction().lock())
+    {
+        if (event.key() == app::KeyEvent::KeyEscape)
+        {
+            _triggers->escapeHeld = true;
+            station->release();
+        }
+        return;
+    }
+    _input.keyDown(_scene->rootNode(), event);
+    _shortcuts.keyDown(event);
 }
 
 void SimulationDelegate::keyUp(const app::KeyEvent& event)
 {
-    if (_scene)
+    if (!_scene || (event.key() == app::KeyEvent::KeyEscape && std::exchange(_triggers->escapeHeld, false)) ||
+        !interaction().expired())
     {
-        _input.keyUp(_scene->rootNode(), event);
-        _shortcuts.keyUp(event);
+        return;
     }
+    _input.keyUp(_scene->rootNode(), event);
+    _shortcuts.keyUp(event);
 }
 
 void SimulationDelegate::mouseMove(int x, int y)
 {
-    if (_scene)
+    if (_scene && interaction().expired())
     {
         _input.mouseMove(_scene->rootNode(), x, y);
     }
@@ -298,7 +319,7 @@ void SimulationDelegate::mouseMove(int x, int y)
 
 void SimulationDelegate::relativeMouseMove(int dx, int dy)
 {
-    if (_scene)
+    if (_scene && interaction().expired())
     {
         _input.relativeMouseMove(_scene->rootNode(), dx, dy);
     }
@@ -306,7 +327,7 @@ void SimulationDelegate::relativeMouseMove(int dx, int dy)
 
 void SimulationDelegate::mouseButtonDown(int button, int x, int y)
 {
-    if (_scene)
+    if (_scene && interaction().expired())
     {
         _input.mouseButtonDown(_scene->rootNode(), button, x, y);
     }
@@ -314,7 +335,7 @@ void SimulationDelegate::mouseButtonDown(int button, int x, int y)
 
 void SimulationDelegate::mouseButtonUp(int button, int x, int y)
 {
-    if (_scene)
+    if (_scene && interaction().expired())
     {
         _input.mouseButtonUp(_scene->rootNode(), button, x, y);
     }
@@ -322,7 +343,7 @@ void SimulationDelegate::mouseButtonUp(int button, int x, int y)
 
 void SimulationDelegate::mouseWheel(int dx, int dy)
 {
-    if (_scene)
+    if (_scene && interaction().expired())
     {
         _input.mouseWheel(_scene->rootNode(), dx, dy);
     }
@@ -334,6 +355,7 @@ void SimulationDelegate::focusLost()
     {
         _shortcuts.resetModifiers();
         releaseIfNeeded();
+        _triggers->escapeHeld = false;
         _input.focusLost(_scene->rootNode());
     }
 }
@@ -1059,6 +1081,10 @@ void SimulationDelegate::update(float seconds)
     if (!std::isfinite(seconds) || seconds < 0)
     {
         throw std::invalid_argument("Invalid simulation frame duration");
+    }
+    if (auto station = interaction().lock(); station && !enabledInScene(station->ownerNode(), _scene->rootNode()))
+    {
+        station->release();
     }
     if (_scene->_activePlayer.lock() && !_scene->activePlayer())
     {

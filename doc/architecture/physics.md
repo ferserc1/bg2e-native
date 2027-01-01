@@ -37,6 +37,12 @@ A visitor keeps its feet in world space. Convert momentum separately from comman
 
 The [scene](../api/scene/Scene.md#camera-and-player-selection) owns the configured camera and player. A player searches its own node and enabled descendants for a usable camera. The scene resolves the fallback. The simulation delegate forwards input through the graph and calls component lifecycle hooks. Player and AI code submit the same movement commands to the character component. The active FPS requests capture at startup and on later activation. Applications can [suspend and restore capture](../api/physics/index.md#simulation-shortcuts-and-cursor-control) without stopping physics.
 
+### UI interaction stations
+
+`UIInteractionComponent` is a private box sensor. Its reflected `size` gives the full local extents. A conventional `TriggerComponent` can share the node and broadcast events independently. Place the bottom face at floor level and put the screens in the direction of local −Z. The collider overlay marks that face and the standing direction.
+
+Only the active player's character can enter interaction during simulation. The first station takes control, centers the character's feet on the bottom face, aligns the view while preserving the eye offset and releases mouse capture. The first Escape dismisses interaction before pause or stop shortcuts. The character keeps the new pose and the previous mouse capture is restored. Remaining inside does not reactivate the station. Leaving the volume, disabling the station, switching players or stopping simulation also ends interaction.
+
 ## Snapshot and restoration
 
 [SimulationLifecycle](../../apps/bg2e_composer/src/SimulationLifecycle.cpp) settles interactions at a frame boundary. The [evaluated snapshot](../../apps/bg2e_composer/src/EvaluatedSceneSnapshot.cpp) copies enabled state and appearance and leases resident geometry. [SimulationSession](../../apps/bg2e_composer/src/SimulationSession.cpp) maps the configured camera and player onto the copied nodes. Drawable instances borrow geometry while keeping editable material state separate. The session restores the previous texture cache flags on exit or failed startup. The original stage remains the document. The preview keeps cameras and behavior components. The deferred renderer resolves `Scene::mainCamera()` each frame. During simulation the active player can provide its own camera. Otherwise the configured scene camera remains in use. Invalid frames, unsupported components, projection failures and snapshot warnings reject entry before playback.
