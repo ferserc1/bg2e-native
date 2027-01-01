@@ -20,6 +20,9 @@
 #include "detail/TextureUserInterface.hpp"
 #include "detail/ImGuiBackend.hpp"
 #include "../gpu/GuiAtlas.hpp"
+#include <bg2e/draw/RenderQueue.hpp>
+#include <bg2e/scene/Node.hpp>
+#include <bg2e/scene/UserInterfaceComponent.hpp>
 #include <bg2e/gpu/CleanupManager.hpp>
 #include <bg2e/gpu/Device.hpp>
 #include <bg2e/gpu/SurfaceFrame.hpp>
@@ -28,6 +31,8 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <iostream>
 #include <iterator>
@@ -36,6 +41,57 @@
 
 namespace bg2e::ui::detail {
 namespace {
+
+// The four corners form a parallelogram even under scaled, rotated ancestors.
+using Corners = std::array<glm::dvec3, 4>;
+
+bool outsideFrustum(const Corners& corners, const glm::dmat4& viewProjection)
+{
+    unsigned common = 63;
+    for (const auto& corner : corners)
+    {
+        const auto p = viewProjection * glm::dvec4(corner, 1);
+        // Right-handed clip space with a zero-to-one depth range.
+        common &= (p.x < -p.w ? 1u : 0u) | (p.x > p.w ? 2u : 0u) |
+            (p.y < -p.w ? 4u : 0u) | (p.y > p.w ? 8u : 0u) |
+            (p.z < 0 ? 16u : 0u) | (p.z > p.w ? 32u : 0u);
+    }
+    return common != 0;
+}
+
+bool withinDistance(const Corners& corners, const glm::dvec3& camera, double distance)
+{
+    if (distance == 0)
+    {
+        return true;
+    }
+    const auto normal = glm::cross(corners[1] - corners[0], corners[3] - corners[0]);
+    const double limit = distance * distance;
+    const auto height = glm::dot(normal, camera - corners[0]);
+    if (height * height > limit * glm::dot(normal, normal))
+    {
+        return false;
+    }
+    // The projected camera is either inside the panel or closest to an edge.
+    bool inside = true;
+    for (size_t i = 0; i < corners.size(); ++i)
+    {
+        const auto edge = corners[(i + 1) % corners.size()] - corners[i];
+        const auto delta = camera - corners[i];
+        const double lengthSquared = glm::dot(edge, edge);
+        if (lengthSquared == 0)
+        {
+            return false;
+        }
+        const auto offset = delta - edge * std::clamp(glm::dot(delta, edge) / lengthSquared, 0.0, 1.0);
+        if (glm::dot(offset, offset) <= limit)
+        {
+            return true;
+        }
+        inside = inside && glm::dot(glm::cross(edge, delta), normal) >= 0;
+    }
+    return inside;
+}
 
 struct RestoreContext {
     ImGuiContext* previous = ImGui::GetCurrentContext();
@@ -197,6 +253,7 @@ struct TextureUserInterface::Impl {
     ImGuiContext* context = nullptr;
     std::unique_ptr<ImGuiBackend> backend;
     AtlasFrame atlas;
+    std::atomic_bool hasTargets{false};
 
     explicit Impl(draw::Engine& owner) : engine(owner)
     {
@@ -323,8 +380,63 @@ TextureUserInterface::~TextureUserInterface()
 
 std::shared_ptr<gpu::Image> TextureUserInterface::createTarget(uint64_t id, gpu::Size2D size) const
 {
-    return _impl->allocate(size, gpu::ImageUsage::TransferDst | gpu::ImageUsage::Sampled |
+    _impl->hasTargets = true;
+    return _impl->allocate(size, gpu::ImageUsage::ColorAttachment | gpu::ImageUsage::TransferDst | gpu::ImageUsage::Sampled |
         gpu::ImageUsage::TransferSrc, "ui-panel-" + std::to_string(id) + "-texture");
+}
+
+void TextureUserInterface::recordScene(const draw::FrameContext& frame, const draw::RenderQueue& queue,
+    const glm::mat4& view, const glm::mat4& projection)
+{
+    if (!_impl->hasTargets || queue.items().empty())
+    {
+        return;
+    }
+    const auto determinant = glm::determinant(view);
+    if (!std::isfinite(determinant) || determinant == 0)
+    {
+        return;
+    }
+    const auto camera = glm::dvec3(glm::inverse(glm::dmat4(view))[3]);
+    const auto viewProjection = glm::dmat4(projection) * glm::dmat4(view);
+    std::vector<Panel> batch;
+    std::vector<std::shared_ptr<scene::UserInterfaceComponent>> owners;
+    for (const auto& item : queue.items())
+    {
+        if (item.submeshIndex != 0)
+        {
+            continue;
+        }
+        auto node = item.node.lock();
+        auto* panel = node ? dynamic_cast<scene::UserInterfaceComponent*>(node->drawableRender()) : nullptr;
+        if (!panel || !panel->_target || panel->_target.get() != item.textureImages[0])
+        {
+            continue;
+        }
+        const auto world = glm::dmat4(item.worldMatrix);
+        const auto center = glm::dvec3(world[3]);
+        const auto x = glm::dvec3(world[0]) * (panel->_loadedSize.x * 0.5);
+        const auto y = glm::dvec3(world[1]) * (panel->_loadedSize.y * 0.5);
+        const Corners corners{center - x - y, center + x - y, center + x + y, center - x + y};
+        if (outsideFrustum(corners, viewProjection) ||
+            (panel->_painted && !withinDistance(corners, camera, panel->updateDistance())))
+        {
+            continue;
+        }
+        // Keep plugin instances alive even when a sibling callback edits the scene.
+        owners.push_back(std::static_pointer_cast<scene::UserInterfaceComponent>(panel->shared_from_this()));
+        batch.push_back({panel->_id, panel->_target.get(), [panel](LabelGenerator& label)
+        {
+            panel->onDrawUI(label);
+        }});
+    }
+    if (record(frame.commandBuffer, frame.sceneDeltaSeconds, batch))
+    {
+        for (auto& owner : owners)
+        {
+            owner->_painted = true;
+        }
+    }
 }
 
 bool TextureUserInterface::record(gpu::CommandBuffer& command, float delta, std::span<const Panel> panels)

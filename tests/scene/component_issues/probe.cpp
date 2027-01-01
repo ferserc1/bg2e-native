@@ -44,6 +44,42 @@ ComponentIssue issue(const Node& node, const std::string& code)
     throw std::runtime_error("Expected issue was not reported: " + code);
 }
 
+void userInterfacePanel()
+{
+    auto node = std::make_shared<Node>();
+    auto panel = std::dynamic_pointer_cast<UserInterfaceComponent>(editing::createComponent("UserInterface"));
+    require(panel && !panel->resourcesLoaded(), "UI factory must work without graphics");
+    node->addComponent(panel);
+    panel->setWidth(0.1f);
+    panel->setHeight(0.2f);
+    require(node->drawableRender() == panel.get() && panel->textureSize() == glm::uvec2(200, 400),
+        "UI dimensions must use local engine units");
+    const auto mesh = panel->geometry();
+    require(mesh && mesh->vertices.size() == 4 && mesh->indices.size() == 6 &&
+        mesh->vertices[0].position == glm::vec3(-0.05f, 0.1f, 0) &&
+        mesh->vertices[2].position == glm::vec3(0.05f, -0.1f, 0) &&
+        mesh->vertices[0].texCoord0 == glm::vec2(0) && mesh->vertices[2].texCoord0 == glm::vec2(1) &&
+        mesh->vertices[0].normal == glm::vec3(0, 0, 1), "Incorrect panel orientation or UVs");
+    panel->setWidth(0);
+    require(panel->geometry() == mesh && panel->width() == 0.1f, "Zero draft replaced a valid panel");
+    panel->setWidth(0.15f);
+    panel->setPixelsPerUnit(1000);
+    panel->setUpdateDistance(0);
+    require(panel->textureSize() == glm::uvec2(150, 200), "Valid UI edit did not recover");
+    UserInterfaceComponent restored;
+    restored.deserialize(panel->serializeReferences({}), {});
+    require(restored.textureSize() == panel->textureSize() && restored.width() == panel->width() &&
+        restored.updateDistance() == 0 && restored.pixelsPerUnit() == 1000, "UI settings failed to round-trip");
+    auto copy = std::static_pointer_cast<UserInterfaceComponent>(editing::cloneComponent(*panel));
+    require(!copy->ownerNode() && copy->geometry() != panel->geometry() &&
+        copy->textureSize() == panel->textureSize(), "UI clone did not isolate panel resources");
+    for (const char* key : {"width", "height", "pixelsPerUnit", "updateDistance"})
+    {
+        editing::PropertyEdit edit{{{panel->typeName(), key, {}, false}}, reflection::PropertyType::Float, 1.0f};
+        require(!editing::validateProperty(*panel, edit), "UI field unavailable to the inspector");
+    }
+}
+
 void proceduralPrimitives()
 {
     auto node = std::make_shared<Node>();
@@ -261,6 +297,7 @@ int main()
 {
     try
     {
+        userInterfacePanel();
         proceduralPrimitives();
         sunRepair(false);
         sunRepair(true);

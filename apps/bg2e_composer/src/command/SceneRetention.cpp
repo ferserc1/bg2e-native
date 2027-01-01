@@ -25,6 +25,7 @@
 #include <bg2e/base/Log.hpp>
 #include <bg2e/scene/GeometryBuilderComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
+#include <bg2e/scene/UserInterfaceComponent.hpp>
 #include <bg2e/manipulation/GizmoComponent.hpp>
 #include <bg2e/plugin/PluginManager.hpp>
 #include <algorithm>
@@ -220,6 +221,10 @@ void SceneRetention::release(StageScene& stage)
         if (auto primitive = std::dynamic_pointer_cast<bg2e::scene::PrimitiveDrawableComponent>(component))
         {
             primitive->releaseResources();
+        }
+        else if (auto panel = std::dynamic_pointer_cast<bg2e::scene::UserInterfaceComponent>(component))
+        {
+            panel->releaseResources();
         }
         else if (auto text = std::dynamic_pointer_cast<bg2e::scene::TextComponent>(component))
         {

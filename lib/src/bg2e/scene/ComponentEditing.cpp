@@ -44,6 +44,7 @@
 #include <bg2e/scene/PolarTransformController.hpp>
 #include <bg2e/scene/RigidBodyComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
+#include <bg2e/scene/UserInterfaceComponent.hpp>
 #include <bg2e/scene/TextFontComponent.hpp>
 #include <bg2e/scene/TransformComponent.hpp>
 #include <bg2e/scene/TriggerComponent.hpp>
@@ -158,7 +159,8 @@ bool supportsComponent(const Component& component)
         return true;
     }
     return type == typeid(TransformComponent) || type == typeid(DrawableComponent) || type == typeid(DrawableInstanceComponent) ||
-        type == typeid(PrimitiveDrawableComponent) || type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
+        type == typeid(UserInterfaceComponent) || type == typeid(PrimitiveDrawableComponent) ||
+        type == typeid(TextComponent) || type == typeid(TextFontComponent) ||
         type == typeid(TriggerComponent) || type == typeid(ColliderComponent) || type == typeid(RigidBodyComponent) ||
         type == typeid(CharacterControllerComponent) || type == typeid(PlayerControllerComponent) ||
         type == typeid(FirstPersonControllerComponent) ||
@@ -237,7 +239,8 @@ bool validValue(const reflection::PropertyInfo& field, const std::any& value)
 
 std::optional<std::string> specializedEdit(Component& component, const PropertyEdit& edit)
 {
-    if (dynamic_cast<DrawableRenderComponent*>(&component) || edit.type == PropertyType::Resource ||
+    if ((dynamic_cast<DrawableRenderComponent*>(&component) && !dynamic_cast<UserInterfaceComponent*>(&component)) ||
+        edit.type == PropertyType::Resource ||
         edit.type == PropertyType::Object || edit.type == PropertyType::PolymorphicObject ||
         (edit.type == PropertyType::Path && !dynamic_cast<EnvironmentCaptureComponent*>(&component)))
     {

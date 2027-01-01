@@ -23,6 +23,8 @@
 // surface positions as geometric guides, without receiver albedo.
 
 #include <bg2e/scene/PrimitiveDrawableComponent.hpp>
+#include <bg2e/scene/UserInterfaceComponent.hpp>
+#include "../ui/detail/TextureUserInterface.hpp"
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/DrawableInstanceComponent.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
@@ -81,11 +83,20 @@ class SceneInputs : public scene::NodeVisitor {
         }
     }
 
+    Engine* preparePanels = nullptr;
+    bool panelsChanged = false;
     scene::CameraComponent* camera = nullptr;
     scene::EnvironmentComponent* environment = nullptr;
 
     void visit(scene::Node* node) override
     {
+        if (preparePanels)
+        {
+            if (auto* panel = dynamic_cast<scene::UserInterfaceComponent*>(node->drawableRender()))
+            {
+                panelsChanged = panel->prepareResources(*preparePanels) || panelsChanged;
+            }
+        }
         if (!camera)
         {
             camera = node->camera();
@@ -1003,17 +1014,23 @@ bool RendererDeferred::prepareFrame()
         overlayChanged = overlay->prepareFrame() || overlayChanged;
     }
     base::CpuProfileScope::count("renderer.preparedOverlays", _configuration.overlays.size());
-    if (!_generator)
-    {
-        return overlayChanged;
-    }
     if (!_scene)
     {
         return overlayChanged;
     }
     overlayProfile.next("renderer.env");
     SceneInputs inputs(_scene.get());
+    inputs.preparePanels = _engine;
     _scene->accept(&inputs);
+    if (inputs.panelsChanged)
+    {
+        invalidateHistories();
+        overlayChanged = true;
+    }
+    if (!_generator)
+    {
+        return overlayChanged;
+    }
     try
     {
         const bool generated = _generator->synchronize(inputs.environment);
@@ -1334,6 +1351,10 @@ std::shared_ptr<gpu::Image> RendererDeferred::recordLinear(const FrameContext& f
         throw std::logic_error("Update the acquired renderer slot before recording");
     }
     beginDebugFrame(frame);
+    if (auto* panels = ui::detail::TextureUserInterface::forEngine(frame.engine))
+    {
+        panels->recordScene(frame, slot.queue, slot.camera.view, slot.camera.projection);
+    }
     // Resolve the predecessor at recording time, after any intervening ordered
     // submission. Fingerprint queries and update-only work never publish it.
     auto correspondence = _temporalCorrespondence->record(*slot.preparedCorrespondence,

@@ -55,6 +55,10 @@ These registered components support detached cloning, reference serialization an
 - [OrbitCameraComponent capture](OrbitCameraComponent.md) documents input forwarding
   for tools that arbitrate pointer gestures.
 
+## UI panels
+
+[UserInterfaceComponent](UserInterfaceComponent.md) draws C++ widgets on a physical panel in a windowed scene.
+
 ## Editable text
 
 - [TextFontComponent](TextFontComponent.md): scene-wide declaration collections, source paths and notices.

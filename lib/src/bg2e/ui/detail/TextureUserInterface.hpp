@@ -20,11 +20,17 @@
 
 #include <bg2e/draw/Engine.hpp>
 #include <bg2e/gpu/Image.hpp>
+#include <bg2e/math/glm.hpp>
 #include <bg2e/ui/LabelGenerator.hpp>
 
 #include <functional>
 #include <memory>
 #include <span>
+
+namespace bg2e::draw {
+class RenderQueue;
+struct FrameContext;
+}
 
 namespace bg2e::gpu {
 class CommandBuffer;
@@ -42,6 +48,8 @@ public:
         std::function<void(LabelGenerator&)> draw;
     };
 
+    static TextureUserInterface* forEngine(draw::Engine& engine);
+
     explicit TextureUserInterface(draw::Engine& engine);
     ~TextureUserInterface();
 
@@ -49,6 +57,9 @@ public:
     TextureUserInterface& operator=(const TextureUserInterface&) = delete;
 
     std::shared_ptr<gpu::Image> createTarget(uint64_t id, gpu::Size2D size) const;
+
+    void recordScene(const draw::FrameContext& frame, const draw::RenderQueue& queue,
+        const glm::mat4& view, const glm::mat4& projection);
 
     // Record once per scene submission. Callers retain the targets through GPU
     // completion. Omitted panels keep their last output in shader-read layout.

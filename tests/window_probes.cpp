@@ -25,6 +25,8 @@
 #include "draw/update_synchronization/probe.hpp"
 
 #include <bg2e/draw/Engine.hpp>
+#include <bg2e/draw/RenderQueue.hpp>
+#include <bg2e/scene/UserInterfaceComponent.hpp>
 #include <bg2e/draw/RendererDeferred.hpp>
 #include <bg2e/gpu/Factory.hpp>
 #include <bg2e/gpu/Device.hpp>
@@ -61,13 +63,73 @@ public:
     unsigned losses = 0;
 };
 
+class PanelProbe final : public bg2e::scene::UserInterfaceComponent {
+public:
+    unsigned draws = 0;
+
+protected:
+    void onDrawUI(bg2e::ui::LabelGenerator& label) override
+    {
+        ++draws;
+        UserInterfaceComponent::onDrawUI(label);
+    }
+};
+
+bool checkScenePanel(bg2e::draw::Engine& engine, bg2e::ui::detail::TextureUserInterface& session)
+{
+    using namespace bg2e;
+    auto node = std::make_shared<scene::Node>("Panel");
+    auto panel = std::make_shared<PanelProbe>();
+    node->addComponent(panel);
+    panel->setPixelsPerUnit(500);
+    panel->setUpdateDistance(0.1f);
+    panel->loadResources(engine);
+    if (!panel->renderable() || panel->prepareResources(engine))
+    {
+        return false;
+    }
+    const auto image = panel->drawMaterial(0)->albedoTexture()->imageResource();
+    const auto submit = [&](float x)
+    {
+        draw::RenderQueue queue;
+        queue.beginFrame(engine);
+        queue.enqueue(*node, *panel, 0, glm::translate(glm::mat4(1), glm::vec3(x, 0, -0.5f)));
+        engine.device()->immediateSubmit([&](gpu::CommandBuffer* command)
+        {
+            draw::FrameContext frame{engine, *command, *image, image->size()};
+            session.recordScene(frame, queue, glm::mat4(1), glm::scale(glm::mat4(1), glm::vec3(1, 1, -1)));
+        });
+    };
+    submit(0.19f);
+    submit(0.19f);
+    if (panel->draws != 1)
+    {
+        return false;
+    }
+    panel->setUpdateDistance(0.501f);
+    submit(0.19f); // Closest point is in range even though the center is farther away.
+    panel->setUpdateDistance(0);
+    submit(2); // Outside the frustum.
+    submit(0);
+    const auto geometry = panel->geometry();
+    panel->setPixelsPerUnit(1000);
+    return panel->draws == 3 && image->currentLayout() == gpu::ImageLayout::ShaderReadOnly &&
+        panel->prepareResources(engine) && panel->geometry() == geometry &&
+        panel->drawMaterial(0)->albedoTexture()->imageResource()->size() == gpu::Size2D{400, 300};
+}
+
 bool checkTexturePanels(bg2e::draw::Engine& engine)
 {
     using namespace bg2e;
     using Session = ui::detail::TextureUserInterface;
     ui::UserInterface overlay;
     overlay.init(&engine);
-    Session session(engine);
+    auto* active = Session::forEngine(engine);
+    if (!active)
+    {
+        return false;
+    }
+    auto& session = *active;
     auto a = session.createTarget(1, {96, 96});
     auto b = session.createTarget(2, {96, 96});
     auto c = session.createTarget(3, {96, 96});
@@ -116,7 +178,8 @@ bool checkTexturePanels(bg2e::draw::Engine& engine)
     }
     panels[1].draw = button;
     return render(std::span(panels).subspan(1, 1)) && pixels(*b) == filled &&
-        pixels(*a) == filled && pixels(*c) == empty && pixels(*d) == filled;
+        pixels(*a) == filled && pixels(*c) == empty && pixels(*d) == filled &&
+        checkScenePanel(engine, session);
 }
 
 void checkSimulationCursor()

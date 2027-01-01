@@ -49,6 +49,7 @@
 #include <bg2e/scene/PlayerControllerComponent.hpp>
 #include <bg2e/scene/DrawableComponent.hpp>
 #include <bg2e/scene/TextComponent.hpp>
+#include <bg2e/scene/UserInterfaceComponent.hpp>
 #include <bg2e/scene/EnvironmentComponent.hpp>
 #include <bg2e/scene/LightComponent.hpp>
 #include <bg2e/scene/TransformComponent.hpp>
@@ -489,6 +490,10 @@ void cleanupTree(bg2e::scene::Node& node)
         {
             primitive->releaseResources();
         });
+    }
+    if (auto* panel = node.getComponent<bg2e::scene::UserInterfaceComponent>())
+    {
+        panel->releaseResources();
     }
     if (auto* text = node.getComponent<bg2e::scene::TextComponent>())
     {

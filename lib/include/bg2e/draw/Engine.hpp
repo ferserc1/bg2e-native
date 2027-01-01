@@ -39,6 +39,10 @@ class OffscreenSurface;
 class CleanupManager;
 }
 
+namespace ui::detail {
+class TextureUserInterface;
+}
+
 namespace draw {
 
 class DrawableCache;
@@ -75,6 +79,8 @@ class BG2E_API Engine {
     std::shared_ptr<DrawableCache> createDrawableCache();
 
   private:
+    friend class ui::detail::TextureUserInterface;
+
     void initialize(SDL_Window* window, gpu::Size2D extent, gpu::Backend& backend,
         const EngineConfig& config, bool offscreen);
 

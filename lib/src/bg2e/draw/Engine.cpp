@@ -17,6 +17,7 @@
  */
 
 #include <bg2e/draw/Engine.hpp>
+#include "../ui/detail/TextureUserInterface.hpp"
 #include <bg2e/draw/DrawableCache.hpp>
 
 #include <bg2e/gpu/Backend.hpp>
@@ -46,6 +47,7 @@ struct Engine::Impl {
     std::unique_ptr<gpu::Device> device;
     std::unique_ptr<gpu::Surface> surface;
     std::unique_ptr<gpu::CleanupManager> cleanupManager;
+    std::unique_ptr<ui::detail::TextureUserInterface> panels;
     std::shared_ptr<DrawableCache> drawableCache;
     std::vector<std::weak_ptr<DrawableCache>> drawableCaches;
     EngineConfig config;
@@ -186,6 +188,10 @@ void Engine::initialize(SDL_Window* window, gpu::Size2D extent, gpu::Backend& ba
         _impl->cleanupManager = std::make_unique<gpu::CleanupManager>(_impl->surface.get());
         _impl->initialized = true;
         _impl->drawableCache = createDrawableCache();
+        if (!offscreen)
+        {
+            _impl->panels = std::make_unique<ui::detail::TextureUserInterface>(*this);
+        }
     }
     catch (...)
     {
@@ -232,6 +238,7 @@ void Engine::cleanup()
                     _impl->device->waitIdle();
                 });
     }
+    _impl->panels.reset();
     // Cache handles and pinned history/job realizations are invalidated while
     // their native buffers/materials/BLAS can still release against this device.
     for (const auto& weak : _impl->drawableCaches)
@@ -386,4 +393,13 @@ std::shared_ptr<DrawableCache> Engine::createDrawableCache()
 }
 
 }
+}
+
+namespace bg2e::ui::detail {
+
+TextureUserInterface* TextureUserInterface::forEngine(draw::Engine& engine)
+{
+    return engine._impl->panels.get();
+}
+
 }
